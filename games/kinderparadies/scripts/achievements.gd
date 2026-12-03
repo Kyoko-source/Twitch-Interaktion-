@@ -22,6 +22,7 @@ const LIST:=[
  {"id":"ending_2","title":"Die Wahrheit hinter der Tür","text":"Finde heraus, was im Archiv liegt.","secret":true},
  {"id":"ending_3","title":"Ich bin dann mal weg","text":"Verlasse Happyland auf eigene Faust.","secret":true},
  {"id":"ending_4","title":"Alle wieder da","text":"Bringe alle Kinder zurück nach Happyland.","secret":true},
+ {"id":"brutal_13","title":"Fotografisches Gedächtnis","text":"Schaffe alle 13 Rundgänge im ultra brutalen Modus."},
  {"id":"plushes","title":"Puppensammler","text":"Finde alle fünf Puppen in einer Schicht.","secret":true},
  {"id":"nightwatch_first","title":"Wieder an seinem Platz","text":"Behebe im Nightwatch Protocol deine erste Anomalie."},
  {"id":"nightwatch_10","title":"Wachsames Auge","text":"Behebe 10 Anomalien in einer Nacht."},

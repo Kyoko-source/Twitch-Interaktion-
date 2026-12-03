@@ -1,4 +1,4 @@
-class_name HappylandExterior
+﻿class_name HappylandExterior
 extends Node3D
 
 const ROOT:="res://assets/atmosphere-v320/"
@@ -15,6 +15,8 @@ var clock:=0.
 var count:=0
 var boards: Array[MeshInstance3D]=[]
 var drapes: Array[MeshInstance3D]=[]
+# 5.9.0: lot fences and the bare wing wall that the brutal-mode yard replaces.
+var replaced: Array[Node3D]=[]
 
 func part(p: Vector3,size_value: Vector3,material: Material,solid: bool=false) -> MeshInstance3D:
  count+=1;return w.box(self,p,size_value,material,solid)
@@ -154,20 +156,20 @@ func _parking(metal: Material) -> void:
     w.venue.text(self,"%02d"%(i+1+(0 if row> -10 else 3)),Vector3(x-1.275,.009,row+1.5),.32,Color("92947d")).rotation.x=-PI/2
  for i in range(13):part(Vector3(-5.9+i*.6,.08,-1.12),Vector3(.57,.16,.29),concrete)
  # Building wing conceals the maintenance room rather than overlapping it.
- part(Vector3(2.12,1.8,-15.0),Vector3(.20,3.6,30),w.materials.wall)
+ replaced.append(part(Vector3(2.12,1.8,-15.0),Vector3(.20,3.6,30),w.materials.wall))
  # The old entrance joins the same parking lot beyond its west facade.
  part(Vector3(-6.28,1.8,-3.20),Vector3(.16,3.6,4.4),w.materials.wall)
  part(Vector3(-10.1,-.10,-18.0),Vector3(7.8,.18,24.),asphalt,true).set_meta("foot_surface","concrete")
  for z in [-9.,-14.,-19.,-24.,-29.]:
-  w.tube(self,Vector3(-11.7,0,z),Vector3(-11.7,1.8,z),.027,metal)
- for y in [.25,1.6]:w.tube(self,Vector3(-11.7,y,-6.),Vector3(-11.7,y,-29.9),.020,metal)
+  replaced.append(w.tube(self,Vector3(-11.7,0,z),Vector3(-11.7,1.8,z),.027,metal))
+ for y in [.25,1.6]:replaced.append(w.tube(self,Vector3(-11.7,y,-6.),Vector3(-11.7,y,-29.9),.020,metal))
  for z in [-11.,-19.,-27.]:part(Vector3(-7.6,.003,z),Vector3(2.9,.004,.075),paint)
  for z in [-4.,-12.,-20.,-28.]:
   part(Vector3(1.99,1.2,z),Vector3(.025,.08,1.1),metal)
  for i in range(18):
   var x:=-6.1+i*.46
-  w.tube(self,Vector3(x,0,-29.9),Vector3(x,2.3,-29.9),.018,metal)
- for y in [.2,2.2]:w.tube(self,Vector3(-6.2,y,-29.9),Vector3(1.95,y,-29.9),.022,metal)
+  replaced.append(w.tube(self,Vector3(x,0,-29.9),Vector3(x,2.3,-29.9),.018,metal))
+ for y in [.2,2.2]:replaced.append(w.tube(self,Vector3(-6.2,y,-29.9),Vector3(1.95,y,-29.9),.022,metal))
  for x in [-5.7,-1.6]:
   part(Vector3(x,.08,-3.3),Vector3(.25,.16,.5),concrete)
   w.tube(self,Vector3(x,.16,-3.3),Vector3(x,.85,-3.3),.047,metal)

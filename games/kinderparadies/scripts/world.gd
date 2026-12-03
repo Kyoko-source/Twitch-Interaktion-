@@ -69,6 +69,12 @@ var child_art: ChildDrawings
 var wall_decay: WallDecay
 var party: HappylandParty
 var mechanics: MechanicalProps
+# 5.9.0: only in the brutal mode, built after the world for that round.
+var yard: HappylandYard
+
+func build_yard(anomaly_id: String) -> void:
+ if yard:return
+ yard=HappylandYard.new();add_child(yard);yard.build(self,anomaly_id)
 
 func bevel(size: Vector3) -> ArrayMesh:
  var key:=str(size)

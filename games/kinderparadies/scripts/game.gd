@@ -79,6 +79,7 @@ var ending_preview:=false
 var NORMAL_SAVE:=""
 var ENDLESS_SAVE:=""
 var endless_request:=false
+var hard_request:=false
 var endless_warning:=0
 var achievements: AfterPlayAchievements
 var nightwatch: Nightwatch
@@ -149,7 +150,10 @@ func _retire_world(old: Node) -> void:
  if is_instance_valid(old): old.free()
 
 func _connect_world(anomaly: String) -> void:
- world.set_anomaly("none" if anomaly=="detail" else anomaly)
+ world.set_anomaly("none" if anomaly=="detail" or anomaly.begins_with("yard_") else anomaly)
+ if player:player.camera.far=70.
+ # 5.9.0: the brutal mode opens the yard behind the old main entrance.
+ if state.hard and not state.endless:world.build_yard(anomaly)
  world.chalk.restore(chalk_drawing)
  world.party.reboot_until=party_reboot_until
  _sync_lift_floor()
@@ -166,7 +170,7 @@ func _connect_world(anomaly: String) -> void:
  world.quality(int(settings.quality))
  if player: player.reset_pose()
  if room_audio: _apply_settings()
- if anomaly=="detail" and state.endless:
+ if anomaly=="detail" and (state.endless or state.hard):
   var applied:=EndlessDetails.apply(world,state.detail)
   if not applied.is_empty():state.detail.text=applied.text;state.detail.target=applied.target;state.detail.kind=applied.kind
 
@@ -231,8 +235,16 @@ func endless_save_info() -> Dictionary:
  return {"round":check.round_number(),"lives":check.lives}
 
 func _start_patrol_state() -> void:
- if endless_request:state.begin_endless()
- else:state.endless=false;state.start()
+ if endless_request:state.hard=false;state.begin_endless()
+ else:state.endless=false;state.hard=hard_request and not mp_starting;state.start()
+
+# 5.9.0: "Fotografisches Gedächtnis", the brutal difficulty of the normal shift.
+func _start_hard_shift() -> void:
+ if world_loading:return
+ hard_request=true;_request_shift();hard_request=false
+
+func _exit_unlocked() -> bool:
+ return archive.parking_key_found or state.hard
 
 func _request_shift() -> void:
  ending_preview=false
@@ -364,6 +376,7 @@ func _new_shift() -> void:
  _start_patrol_state();has_session=true;intro_pending=true;wake_pending=false;arrival_pending=false
  if menu_reference_ready and state.current=="none":
   menu_reference_ready=false;world.archive.sync(archive,1);world.film.sync(false);player.reset_pose()
+  if state.hard:world.build_yard("none")
  else:menu_reference_ready=false;_build_world(state.current)
  _sync_parking_key();_begin_intro()
 
@@ -384,6 +397,7 @@ func _intro_finished() -> void:
  if phase!="intro": return
  intro_pending=false;_resume();_save()
  if state.endless:_announce("Endlosmodus · Runde 1 · 3 Leben. Anfangs sind die Anomalien laut, später winzig.",7)
+ elif state.hard:_announce("Fotografisches Gedächtnis · Die Glastür am alten Haupteingang ist offen.",9)
  else:_announce("Erster Rundgang. Verlasse den Fahrstuhl und präge dir den normalen Zustand ein.",7)
 
 func _persistent_text(path: String) -> String:
@@ -407,13 +421,13 @@ func _can_continue_shift() -> bool:
 
 # A saved normal shift: {"round","minutes"} or {} (5.8.0 main menu card).
 func shift_save_info() -> Dictionary:
- if has_session and not state.endless:return {"round":state.round_number(),"minutes":int(state.seconds/60.)}
+ if has_session and not state.endless:return {"round":state.round_number(),"minutes":int(state.seconds/60.),"hard":state.hard}
  var saved:=_persistent_text(NORMAL_SAVE)
  if saved.is_empty():return {}
  var data=JSON.parse_string(saved)
  var check:=PatrolState.new()
  if not (data is Dictionary and check.restore(data.get("patrol",{})) and not check.endless):return {}
- return {"round":check.round_number(),"minutes":int(check.seconds/60.)}
+ return {"round":check.round_number(),"minutes":int(check.seconds/60.),"hard":check.hard}
 
 func _can_continue() -> bool:
  if has_session: return true
@@ -466,7 +480,7 @@ func _continue() -> void:
    for lane in range(2):
     if absf(p.x-PatrolPassage.CENTERS[lane])<1.04:
      p.x+=PatrolPassage.SHIFTS[lane]*clampf((PatrolPassage.ENTRY_Z-p.z-1.4)/2.6,0.,1.);break
-  if p.is_finite() and ((p.x>-10 and p.x<19.5 and p.z>-12 and p.z<17 and p.y>-1 and p.y<7.2) or world.annex.safe_pose(p) or world.archive.safe_pose(p) or world.server_room.safe_pose(p) or world.backstage.safe_pose(p) or world.passages.safe_pose(p) or world.life.safe_pose(p) or (p.x> -9.1 and p.x< -6.9 and p.z>=17 and p.z<20.2 and p.y>-.1 and p.y<2.5)):
+  if p.is_finite() and ((p.x>-10 and p.x<19.5 and p.z>-12 and p.z<17 and p.y>-1 and p.y<7.2) or world.annex.safe_pose(p) or world.archive.safe_pose(p) or world.server_room.safe_pose(p) or world.backstage.safe_pose(p) or world.passages.safe_pose(p) or world.life.safe_pose(p) or (world.yard!=null and world.yard.safe_pose(p)) or (p.x> -9.1 and p.x< -6.9 and p.z>=17 and p.z<20.2 and p.y>-.1 and p.y<2.5)):
    if world.details.clear_pose(p) and world.life.clear_pose(p) and world.revamp.clear_pose(p) and world.venue.clear_pose(p) and world.graphics.clear_pose(p) and world.arrival_design.clear_pose(p) and world.craft.clear_pose(p) and world.party.clear_pose(p): player.position=p
    player.rotation.y=float(pose[3]);player.camera.rotation.x=clampf(float(pose[4]),-1.35,1.35)
    if world.tubes.contains(p) or world.climbing.low_clearance(p): player.set_crouch(true);player.camera.position.y=.8
@@ -775,6 +789,7 @@ func _process(delta: float) -> void:
  world.terrors.tick(delta,phase=="play" and not tutoring_now,player)
  if mic_warden:mic_warden.tick(delta,phase=="play" and player.active and archive.ending!="recording" and not tutoring_now)
  world.backstage.tick(delta,phase=="play",player)
+ if world.yard:world.yard.tick(delta,phase=="play",player)
  var celebrating:=phase=="ending" and is_instance_valid(end_credits) and end_credits.afterglow is PatrolPartyOutro and not end_credits.done
  world.party.tick(delta,celebrating or phase=="play" and archive.ending!="recording",celebrating or phase in ["play","pause","settings","inventory","help","code"],bool(settings.strobe))
  world.archive.tick(delta,phase=="play")
@@ -818,7 +833,7 @@ func _process(delta: float) -> void:
   elif target=="archive_recording": prompt.text="E · Aufnahme abspielen" if archive.ending=="idle" else "Aufnahme läuft · ESC pausiert" if archive.ending=="recording" else "Die Aufnahme ist zu Ende"
   elif target.begins_with("paper:"): prompt.text="E · "+str(ArchiveState.document(target.trim_prefix("paper:")).title)+" einsammeln"
   elif target in ["archive_door","archive_lock"]: prompt.text="Archiv · Verriegelt bis zum Ende der Aufnahme" if world.archive.playback_locked() else "Archiv · Offen" if archive.unlocked else "E · Zahlenschloss untersuchen"
-  elif target=="delivery_exit": prompt.text="E · Glastür zum Parkplatz "+("schließen" if world.backstage.exit_open else "öffnen") if archive.parking_key_found else "Glastür verschlossen · Parkplatzschlüssel fehlt"
+  elif target=="delivery_exit": prompt.text="E · Glastür zum Parkplatz "+("schließen" if world.backstage.exit_open else "öffnen") if _exit_unlocked() else "Glastür verschlossen · Parkplatzschlüssel fehlt"
   elif target.begins_with("story:"): prompt.text="E · "+str(BackstageExpansion.DOCS[target.trim_prefix("story:")].title)+" lesen"
   if target=="":
    if SecretPlushEnding.plush_id(player.carried)!="": prompt.text="E · Ins Inventar   |   G · Loslassen   |   Mausrad / R · Drehen"
@@ -838,7 +853,7 @@ func _refresh_hud() -> void:
  _sync_lift_floor()
  if tutoring():
   notice.offset_top=25;round_label.offset_left=-275;round_label.add_theme_color_override("font_color",AfterPlayTutorial.PURPLE);round_label.text=AfterPlayLanguage.t("TUTORIAL");return
- notice.offset_top=78 if state.endless else 25
+ notice.offset_top=78 if state.endless or state.hard else 25
  notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if state.endless else TextServer.AUTOWRAP_OFF
  if state.endless:
   round_label.offset_left=-760
@@ -852,6 +867,9 @@ func _refresh_hud() -> void:
  round_label.add_theme_color_override("font_color",Color("eee7d6"))
  round_label.offset_left=-440 if state.completed else -275
  round_label.text=AfterPlayLanguage.t("13 / 13 · ZURÜCK AM ANFANG" if state.completed else "RUNDGANG %02d / 13"%mini(13,state.streak+1))
+ if state.hard and not state.completed:
+  round_label.offset_left=-560;round_label.add_theme_color_override("font_color",Color("e8a08c"))
+  round_label.text=AfterPlayLanguage.t("RUNDGANG %02d / 13 · ULTRA BRUTAL"%mini(13,state.streak+1))
 
 func _sync_lift_floor() -> void:
  var floor_number:=(state.streak%13)+1 if state.endless else clampi(state.streak+1,1,13)
@@ -977,11 +995,13 @@ func _show_archive_ending() -> void:
  _show_ending(2)
 
 func _escape_happyland() -> void:
- if phase!="play" or archive.ending=="recording" or tutoring():return
+ # 5.9.0: on Fotografisches Gedächtnis the yard is part of the patrol.
+ if phase!="play" or archive.ending=="recording" or tutoring() or state.hard:return
  secret_ending=true;_show_ending(3)
 
 func _show_patrol_ending() -> void:
  if mp:mp.event("Alle 13 Runden geschafft!")
+ if state.hard and not ending_preview:achievements.unlock("brutal_13")
  _show_ending(1)
 
 func _show_ending(number: int) -> void:
@@ -1036,7 +1056,7 @@ func _unhandled_input(event: InputEvent) -> void:
   elif phase=="nightwatch": _nightwatch_pause()
   elif phase=="nightwatch_pause": _nightwatch_resume()
   elif phase in ["nightwatch_menu","zombies_menu","endless"]: NightMenus.modes(self)
-  elif phase in ["nightwatch_over","zombies_over","modes","tutorial_menu"]: _main_menu()
+  elif phase in ["nightwatch_over","zombies_over","modes","tutorial_menu","difficulty"]: _main_menu()
   elif phase=="zombies": _zombies_pause()
   elif phase=="zombies_pause": _zombies_resume()
   get_viewport().set_input_as_handled()
@@ -1097,8 +1117,8 @@ func _interact_target(target: String) -> void:
    _save();_announce("Partymodus eingeschaltet." if world.party.enabled else "Partymodus ausgeschaltet · Systemneustart dauert 15 Minuten.",4)
   else:_announce(world.party.reboot_text(),3)
  elif target=="delivery_exit":
-  if not archive.parking_key_found:dialogue.request("locked")
-  if not archive.parking_key_found:_announce("Verschlossen. Der Parkplatzschlüssel hängt am Schlüsselbrett im Personalgang.",5)
+  if not _exit_unlocked():dialogue.request("locked")
+  if not _exit_unlocked():_announce("Verschlossen. Der Parkplatzschlüssel hängt am Schlüsselbrett im Personalgang.",5)
   else:player.foley.play("keys");world.backstage.interact_exit(player);_save()
  elif target.begins_with("story:"): _environment_note(target.trim_prefix("story:"))
 
@@ -1106,7 +1126,7 @@ func _close_chalk() -> void:
  world.chalk.finish_stroke();_save();_resume()
 
 func _sync_parking_key() -> void:
- world.details.sync_parking_key(archive.parking_key_found);world.backstage.exit_key_owned=archive.parking_key_found
+ world.details.sync_parking_key(archive.parking_key_found);world.backstage.exit_key_owned=_exit_unlocked()
 
 func _show_memory_wall() -> void:
  dialogue.request("memories")

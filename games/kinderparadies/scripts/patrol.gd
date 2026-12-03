@@ -74,6 +74,22 @@ const ANOMALIES := [
  {"id":"party_burst","name":"Die Ballons blähen sich bei Annäherung mit einem Knall auf.","zone":"Party Raum"},
  {"id":"horse_rocks","name":"Das verlassene Schaukelpferd schaukelt von alleine.","zone":"Empfang"}
 ]
+# 5.9.0 brutal mode ("Fotografisches Gedächtnis"): anomalies out in the yard.
+# They only exist in that mode, beside tiny detail changes and the quiet
+# catalogue anomalies. The loud first tier never appears there.
+const YARD:=[
+ {"id":"yard_wheel_reverse","name":"Das Riesenrad dreht sich rückwärts.","zone":"Parkplatz"},
+ {"id":"yard_wheel_stopped","name":"Das Riesenrad steht still.","zone":"Parkplatz"},
+ {"id":"yard_gondola_missing","name":"Am Riesenrad fehlt eine Gondel.","zone":"Parkplatz"},
+ {"id":"yard_wheel_red","name":"Alle Lichter am Riesenrad leuchten rot.","zone":"Parkplatz"},
+ {"id":"yard_train_stops","name":"Ein Zug hält am Bahnhof, statt durchzufahren.","zone":"Bahnhof"},
+ {"id":"yard_passengers","name":"Die Fahrgäste stehen an den Fenstern und starren heraus.","zone":"Bahnhof"},
+ {"id":"yard_train_dark","name":"Die Züge fahren ohne Licht durch den Bahnhof.","zone":"Bahnhof"},
+ {"id":"yard_clock","name":"Die Bahnhofsuhr läuft rückwärts.","zone":"Bahnhof"},
+ {"id":"yard_board","name":"Die Anzeigetafel kündigt einen Halt an.","zone":"Bahnhof"},
+ {"id":"yard_car","name":"Das abgedeckte Auto steht auf einem anderen Parkplatz.","zone":"Parkplatz"},
+ {"id":"yard_sign","name":"Auf dem Bahnhofsschild fehlt ein Buchstabe.","zone":"Bahnhof"},
+]
 
 var rng := RandomNumberGenerator.new()
 var streak := 0
@@ -113,6 +129,8 @@ var flawless:=0
 var detail_row:=0
 var last_life_rounds:=0
 var over:=false
+# 5.9.0: the thirteen-round shift on "Fotografisches Gedächtnis".
+var hard:=false
 
 static func catalog() -> Array:
  var rows: Array=[]
@@ -211,10 +229,33 @@ func _next() -> void:
   # Restored decks keep their order so updates never reroll a saved shift.
   deck.assign(["normal","normal","normal","normal","normal","anomaly","anomaly","anomaly","anomaly","anomaly","anomaly","anomaly"])
   _shuffle(deck)
+ detail={}
  if deck.pop_back()=="normal":
   current="none"
  else:
-  current=_draw_unseen()
+  current=_draw_hard() if hard else _draw_unseen()
+
+# Detail size in brutal mode: small from the start, tiny by the last rounds.
+func hard_strength() -> float:
+ return lerpf(.42,.14,clampf(streak/12.,0.,1.))
+
+# Brutal mode: a tiny detail change, a yard anomaly or a quiet catalogue
+# anomaly. Nothing repeats within one attempt.
+func _draw_hard() -> String:
+ var seen:=_seen()
+ var roll:=rng.randf()
+ var pool: Array[String]=[]
+ if roll<.45:
+  detail={"seed":rng.randi(),"strength":hard_strength()};return "detail"
+ if roll<.75:
+  for anomaly in YARD:
+   if anomaly.id not in seen:pool.append(anomaly.id)
+ if pool.is_empty():
+  for anomaly in ANOMALIES:
+   if tier_of(anomaly.id)>=2 and anomaly.id not in seen:pool.append(anomaly.id)
+ if pool.is_empty():
+  detail={"seed":rng.randi(),"strength":hard_strength()};return "detail"
+ return pool[rng.randi_range(0,pool.size()-1)]
 
 # Ids already drawn in this attempt of the shift (since the last wrong door).
 func _seen() -> Array:
@@ -288,7 +329,7 @@ func decide(red: bool) -> Dictionary:
  if endless:return _decide_endless(red)
  var anomaly := current!="none"
  var correct := red==anomaly
- var detail := describe(current)
+ var detail := describe_current()
  rounds+=1
  if correct: streak+=1;best=maxi(best,streak)
  else: streak=0;errors+=1
@@ -300,12 +341,12 @@ func decide(red: bool) -> Dictionary:
  return result
 
 static func describe(id: String) -> String:
- for anomaly in ANOMALIES:
+ for anomaly in ANOMALIES+YARD:
   if anomaly.id==id: return anomaly.zone+": "+anomaly.name
  return "Es gab keine Anomalie. Der Rundgang war normal."
 
 func serialize() -> Dictionary:
- return {"endless":endless,"lives":lives,"round_time":round_time,"detail":detail,"tier_bags":tier_bags,"flawless":flawless,"detail_row":detail_row,"last_life_rounds":last_life_rounds,"over":over,"version":1,"horse_override":horse_override,"streak":streak,"best":best,"errors":errors,"rounds":rounds,"seconds":seconds,"current":current,"visited":visited,"deck":deck,"bag":bag,"completed":completed,"history":history,"rng":str(rng.state),"plan":plan}
+ return {"endless":endless,"hard":hard,"lives":lives,"round_time":round_time,"detail":detail,"tier_bags":tier_bags,"flawless":flawless,"detail_row":detail_row,"last_life_rounds":last_life_rounds,"over":over,"version":1,"horse_override":horse_override,"streak":streak,"best":best,"errors":errors,"rounds":rounds,"seconds":seconds,"current":current,"visited":visited,"deck":deck,"bag":bag,"completed":completed,"history":history,"rng":str(rng.state),"plan":plan}
 
 func restore(data: Dictionary) -> bool:
  var valid_ids: Array[String]=["none"]
@@ -313,8 +354,12 @@ func restore(data: Dictionary) -> bool:
  valid_ids.append_array(REPLACEMENTS.keys())
  valid_ids.append("detail")
  var endless_save:=bool(data.get("endless",false))
+ var hard_save: bool=data.get("hard",false)==true and not endless_save
+ if hard_save:
+  for anomaly in YARD:valid_ids.append(anomaly.id)
  var limit:=ENDLESS_GOAL if endless_save else GOAL
- if data.get("current","")=="detail" and not endless_save:return false
+ if data.get("current","")=="detail" and not endless_save and not hard_save:return false
+ if hard_save and data.get("current","")=="detail" and not data.get("detail",{}) is Dictionary:return false
  if data.get("version")!=1 or data.get("current","") not in valid_ids: return false
  if int(data.get("streak",-1))<0 or int(data.get("streak",9999))>limit: return false
  if not data.get("visited",[]) is Array or not data.get("deck",[]) is Array or not data.get("bag",[]) is Array: return false
@@ -335,12 +380,12 @@ func restore(data: Dictionary) -> bool:
  streak=int(data.streak);best=int(data.get("best",0));errors=int(data.get("errors",0));rounds=int(data.get("rounds",0));seconds=float(data.get("seconds",0));current=REPLACEMENTS.get(data.current,data.current)
  visited.assign(data.get("visited",[]).map(func(zone):return "Party Raum" if zone=="Partyraum" else zone));deck.assign(data.get("deck",[]));bag.assign(data.get("bag",[]).map(func(id):return REPLACEMENTS.get(id,id)).reduce(func(acc,id):return acc if id in acc else acc+[id],[]));completed=streak==limit
  history=data.get("history",[]);rng.state=int(data.get("rng","1"))
- endless=endless_save
+ endless=endless_save;hard=hard_save
  if endless:
   lives=int(data.lives);round_time=float(data.get("round_time",0));detail=data.get("detail",{});over=bool(data.get("over",false))
   flawless=int(data.get("flawless",0));detail_row=int(data.get("detail_row",0));last_life_rounds=int(data.get("last_life_rounds",0))
   for key in tier_bags:tier_bags[key]=Array(data.tier_bags.get(key,[]))
- else:lives=LIVES;round_time=0;detail={};over=false;flawless=0;detail_row=0;last_life_rounds=0
+ else:lives=LIVES;round_time=0;detail=data.get("detail",{}) if hard else {};over=false;flawless=0;detail_row=0;last_life_rounds=0
  plan.clear()
  var saved_plan=data.get("plan",[])
  if saved_plan is Array and saved_plan.size()==GOAL and saved_plan.all(func(id):return id in valid_ids):plan.assign(saved_plan)

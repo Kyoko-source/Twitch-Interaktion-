@@ -1005,6 +1005,8 @@ func run(game: Node3D) -> void:
   await v270_views(game,output);game._quit();return
  if "--v260-qa" in OS.get_cmdline_user_args():
   await v260_views(game,output);game._quit();return
+ if "--yard-qa" in OS.get_cmdline_user_args():
+  await yard_views(game,output);game._quit();return
  if "--menu-only" in OS.get_cmdline_user_args():
   await game.get_tree().create_timer(5).timeout;await capture(game,output,"main-menu");game._quit();return
  if "--v250-qa" in OS.get_cmdline_user_args():
@@ -1115,6 +1117,37 @@ func run(game: Node3D) -> void:
  var file:=FileAccess.open(output.path_join("report.json"),FileAccess.WRITE);file.store_string(JSON.stringify(report," "))
  print("NATIVE RENDER QA ",JSON.stringify(report))
  game._quit()
+
+# 5.9.0: the brutal-mode yard: door, wheel, station, a passing train.
+func yard_views(game: Node3D, output: String) -> void:
+ game._main_menu();NightMenus.difficulty(game);await game.get_tree().create_timer(.6).timeout;await capture(game,output,"yard-00-difficulty")
+ game._start_hard_shift()
+ while game.world_loading:await game.get_tree().process_frame
+ game.intro.skip();await game.get_tree().create_timer(1.).timeout
+ var yard: HappylandYard=game.world.yard;var guard: NightGuard=game.player
+ game.world.backstage.interact_exit(guard)
+ var views:=[
+  ["yard-01-door",Vector3(-13.5,0,9.4),PI*.5,.02],
+  ["yard-02-outside",Vector3(-19.,0,9.4),PI*.5,.05],
+  ["yard-03-wheel",Vector3(-22.,0,8.),.19,.32],
+  ["yard-04-wheel-close",Vector3(-34.,1.1,-48.2),0.,.75],
+  ["yard-05-station",Vector3(-42.,0,2.),PI*.5+.25,.04],
+  ["yard-06-platform",Vector3(-58.4,.55,-2.),PI*.5+.5,.0],
+  ["yard-07-facade",Vector3(-40.,0,-6.),-PI*.5+.2,.08]]
+ for v in views:
+  guard.position=v[1];guard.rotation.y=v[2];guard.camera.rotation.x=v[3];guard.velocity=Vector3.ZERO
+  for i in range(6):yard.tick(1.,true,guard)
+  await game.get_tree().create_timer(1.2).timeout;await capture(game,output,v[0])
+ # A train passing close to the camera on the platform.
+ var train: YardTrain=yard.trains[0]
+ guard.position=Vector3(-61.8,.55,-34.);guard.rotation.y=PI*.5+.35;guard.camera.rotation.x=.02
+ yard.clock=(330.-HappylandYard.STATION_Z+30.)/YardTrain.SPEED;await game.get_tree().create_timer(.6).timeout;await capture(game,output,"yard-08-train")
+ yard.configure("yard_passengers")
+ yard.clock=(330.-HappylandYard.STATION_Z+55.)/YardTrain.SPEED;await game.get_tree().create_timer(.4).timeout;await capture(game,output,"yard-09-stare")
+ yard.configure("none")
+ guard.position=Vector3(-58.,.55,-60.);guard.rotation.y=PI*.95;guard.camera.rotation.x=.0
+ yard.clock=(330.-60.)/YardTrain.SPEED;await game.get_tree().create_timer(.4).timeout;await capture(game,output,"yard-10-approach")
+ print("YARD QA ",JSON.stringify(yard.snapshot()))
 
 func capture(game: Node3D, output: String, name: String) -> void:
  # Skinned close-up meshes need the skeleton update before the render frame.

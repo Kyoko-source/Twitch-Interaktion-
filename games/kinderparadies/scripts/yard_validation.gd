@@ -1,0 +1,129 @@
+extends RefCounted
+
+# 5.9.0 brutal mode: difficulty menu, the yard (wheel, station, trains), the
+# open glass door without an escape ending, yard anomalies, saves.
+
+func settle(game: Node3D,frames: int=20) -> void:
+ for i in range(frames):await game.get_tree().physics_frame
+
+func walk(game: Node3D,to: Vector3,frames: int=700) -> bool:
+ var guard: NightGuard=game.player;guard.active=true
+ Input.action_press("forward")
+ for i in range(frames):
+  var d:=to-guard.position;guard.rotation.y=atan2(-d.x,-d.z)
+  if Vector2(d.x,d.z).length()<.2:break
+  await game.get_tree().physics_frame
+ Input.action_release("forward")
+ await settle(game,10)
+ var reached:=Vector2(guard.position.x-to.x,guard.position.z-to.z).length()<.45
+ print("YARD WALK ",to," -> ",guard.position," ",reached)
+ return reached
+
+func run(game: Node3D,verify: Callable) -> void:
+ # Difficulty menu. Earlier suites may leave the game loop paused.
+ game.set_process(true);game.player.set_physics_process(true);game._main_menu();(game.menu.find_child("MainMenuAction0",true,false) as Button).pressed.emit()
+ var normal:=game.menu.find_child("Difficulty_normal",true,false) as Button
+ var brutal:=game.menu.find_child("Difficulty_brutal",true,false) as Button
+ verify.call(game.phase=="difficulty" and normal!=null and brutal!=null,"New night shift does not ask for the difficulty")
+ verify.call(brutal!=null and brutal.text==NightMenus.BRUTAL and normal.text=="Normal","Difficulty names are wrong")
+ # Brutal shift.
+ var started:=Time.get_ticks_usec()
+ game._start_hard_shift()
+ while game.world_loading:await game.get_tree().process_frame
+ game.intro.skip();game._resume();game.player.active=false
+ var w: PlayWorld=game.world;var yard: HappylandYard=w.yard
+ print("YARD BUILD ms ",(Time.get_ticks_usec()-started)/1000.)
+ verify.call(game.state.hard and yard!=null,"Brutal mode does not build the yard")
+ if yard==null:return
+ verify.call(yard.wheel.gondolas.size()==32 and yard.trains.size()==2 and yard.chimes.size()==2,"Wheel, trains or platform speakers are missing")
+ verify.call(yard.fence_panels.size()>60 and yard.signs.size()==4 and yard.board_lines.size()==4 and yard.hands.size()==2,"Fences, station signs, board or clock are missing")
+ verify.call(w.backstage.exit_key_owned and game._exit_unlocked() and not game.archive.parking_key_found,"The glass door is still locked in brutal mode")
+ verify.call(game.round_label.text.contains("ULTRA BRUTAL"),"HUD does not show the brutal mode: "+game.round_label.text)
+ game._refresh_hud()
+ # Through the open door into the yard: no escape ending.
+ var guard: NightGuard=game.player
+ w.backstage.interact_exit(guard);await settle(game,90)
+ verify.call(w.backstage.exit_open,"The entrance door does not open")
+ guard.position=Vector3(-13.,0,9.4);guard.velocity=Vector3.ZERO;await settle(game,4)
+ var out_ok:bool=await walk(game,Vector3(-24.,0,9.4))
+ await settle(game,30)
+ verify.call(out_ok and game.phase=="play" and not game.secret_ending,"Leaving through the door still ends the shift")
+ verify.call(HappylandYard.is_outside(guard.position) and guard.is_on_floor() and guard.position.y>-.1,"The guard is not standing in the yard: "+str(guard.position))
+ # Up the ramp onto the platform, then along it.
+ var ramp_ok:bool=await walk(game,Vector3(-58.4,0,9.4),1400)
+ verify.call(ramp_ok and guard.position.y>HappylandYard.PLATFORM_TOP-.05,"The station ramp does not lead onto the platform: "+str(guard.position))
+ var along_ok:bool=await walk(game,Vector3(-58.4,0,-30.),1800)
+ verify.call(along_ok,"The platform cannot be walked along")
+ var space:=game.get_world_3d().direct_space_state
+ var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-62.,1.6,-20.),Vector3(-67.,1.6,-20.)))
+ verify.call(not hit.is_empty() and absf(hit.position.x-HappylandYard.EDGE_X)<.2,"Nothing keeps the guard off the tracks")
+ # Outdoors the air clears and the view reaches the wheel.
+ for i in range(5):yard.tick(1.,true,guard)
+ verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.02,"The yard keeps the indoor fog or a short view distance")
+ # A train through the station: lit, moving, with passengers in the windows.
+ var train: YardTrain=yard.trains[0]
+ yard.clock=(330.-HappylandYard.STATION_Z)/YardTrain.SPEED-.05;train.tick(yard.clock,true)
+ verify.call(train.visible and absf(train.head-HappylandYard.STATION_Z)<3. and train.speed_now>25.,"Track 1 train does not run through the station at speed: "+JSON.stringify(train.snapshot()))
+ verify.call(train.lights.all(func(l):return l.visible) and train.people[0].visible and not train.people[1].visible,"Train interior is dark or shows the wrong passengers")
+ verify.call(train.cues.has("chime") and train.cues.has("horn"),"No platform gong or horn before the run-through")
+ verify.call(train.period<40. and yard.trains[1].offset>0,"Trains do not come every few seconds")
+ # Several trains pass without stopping.
+ var heads: Array=[]
+ for k in range(6):train.tick(yard.clock+k*.5,true);heads.append(train.head)
+ verify.call(heads[5]<heads[0]-60.,"The train does not keep running")
+ # Ferris wheel turns, gondolas stay level.
+ var a0:=yard.wheel.angle;yard.wheel.tick(2.,true)
+ verify.call(yard.wheel.angle>a0 and absf(yard.wheel.gondolas[5].rotation.z)<.05,"The Ferris wheel does not turn or the gondolas tip")
+ var bottom:=yard.wheel.position.y-YardWheel.RADIUS-2.45
+ verify.call(bottom>.9 and bottom<1.3,"The lowest gondola does not meet the boarding deck: "+str(bottom))
+ # Inside again: the hall fog returns.
+ guard.position=Vector3(-5.,0,8.);for i in range(4):yard.tick(1.,true,guard)
+ verify.call(yard.outdoor<.01,"Indoor fog does not return")
+ verify.call(yard.safe_pose(Vector3(-30,0,0)) and not yard.safe_pose(Vector3(-5,0,0)) and not yard.safe_pose(Vector3(-34,0,-56)),"Yard safe poses are wrong")
+ # Save and continue keeps the brutal mode and the yard.
+ game._save();var saved=JSON.parse_string(game._persistent_text(game.SAVE))
+ var check:=PatrolState.new()
+ verify.call(saved is Dictionary and check.restore(saved.patrol) and check.hard,"Brutal mode is lost in the save")
+ verify.call(game.shift_save_info().get("hard",false),"Continue card does not know the brutal mode")
+ # Yard anomalies, each on a freshly built world.
+ for id in HappylandYard.IDS:
+  game.state.current=id;game._build_world(id);game.player.active=false
+  var y: HappylandYard=game.world.yard
+  verify.call(y!=null and y.anomaly==id,"Yard anomaly is not applied: "+id)
+  if y==null:continue
+  match id:
+   "yard_wheel_reverse":verify.call(y.wheel.spin_speed()<0,"Wheel does not turn backwards")
+   "yard_wheel_stopped":verify.call(y.wheel.spin_speed()==0,"Wheel keeps turning")
+   "yard_gondola_missing":verify.call(y.wheel.snapshot().visible_gondolas==31,"No gondola is missing")
+   "yard_wheel_red":verify.call(float(y.wheel.bulbs.get_shader_parameter("mode"))==1.,"Wheel lights are not red")
+   "yard_train_stops":
+    var t: YardTrain=y.trains[0]
+    var dwell_at:=-1.
+    for k in range(1600):
+     if t.dwell_time(k*.05)>=4.:dwell_at=k*.05;break
+    t.tick(dwell_at-t.offset,true)
+    verify.call(t.stopping() and t.speed_now==0. and t.door_open>.9 and absf(t.head-HappylandYard.STOP_HEAD)<.5,"The train does not stop with open doors: "+JSON.stringify(t.snapshot()))
+    verify.call(not y.trains[1].stopping(),"Both trains stop")
+   "yard_passengers":verify.call(y.trains[0].people[1].visible and not y.trains[0].people[0].visible,"Passengers do not stand at the windows")
+   "yard_train_dark":verify.call(y.trains.all(func(t):return t.dark and not t.lights[0].visible and not t.beam.visible),"Trains still have their lights on")
+   "yard_clock":
+    var s0:=y.station_seconds();y.clock+=10.
+    verify.call(y.station_seconds()<s0,"Station clock runs forwards")
+   "yard_board":verify.call(y.board_lines[0].text==HappylandYard.BOARD_WRONG[0],"Departure board unchanged")
+   "yard_car":verify.call(y.car.position.distance_to(HappylandYard.CAR_BAY_WRONG)<.1,"Covered car did not move")
+   "yard_sign":verify.call(y.signs.all(func(l):return l.text==HappylandYard.SIGN_WRONG),"Station sign unchanged")
+ # Brutal deck: only quiet catalogue anomalies, details and yard anomalies.
+ var deck:=PatrolState.new();deck.hard=true;deck.start(5900)
+ var seen: Array=[]
+ for r in range(12):
+  deck.decide(deck.current!="none")
+  if deck.current!="none":seen.append(deck.current)
+ verify.call(not seen.is_empty() and seen.all(func(id):return id=="detail" or id.begins_with("yard_") or PatrolState.tier_of(id)>=2),"Brutal mode draws loud anomalies: "+str(seen))
+ verify.call(deck.hard_strength()<=.42,"Brutal details are too large")
+ # The normal shift has no yard and keeps its escape ending.
+ game._request_shift()
+ while game.world_loading:await game.get_tree().process_frame
+ game.intro.skip();game.player.active=false
+ verify.call(not game.state.hard and game.world.yard==null and not game._exit_unlocked(),"Normal mode builds the yard or unlocks the door")
+ verify.call(game.player.camera.far<100.,"Normal mode keeps the yard view distance")
+ game._main_menu()

@@ -48,7 +48,7 @@ func begin(id: String,hit: Vector3) -> bool:
  if id not in ["red","green","delivery_exit","parking_key","party_control","archive_lock","archive_door","cinema_projector","archive_recording"] and not id.begins_with("paper:") and not id.begins_with("mechanical:"):return false
  var g:=guard.get_parent()
  if id.begins_with("mechanical:") and g.world.mechanics.busy(id):return false
- if id=="delivery_exit" and not g.archive.parking_key_found:return false
+ if id=="delivery_exit" and not g._exit_unlocked():return false
  if id=="red" and g.world.red_locked():return false
  kind=id;clock=0.;duration=1.05 if id.begins_with("paper:") or id=="parking_key" else .9 if id=="delivery_exit" else .64;count+=1
  if id=="mechanical:gum":duration=1.55

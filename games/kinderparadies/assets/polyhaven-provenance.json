@@ -1066,5 +1066,461 @@
         "bytes": 273368
       }
     ]
+  },
+  {
+    "id": "covered_car",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/covered_car",
+    "files": [
+      {
+        "path": "models/covered_car/covered_car.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/covered_car/covered_car_1k.gltf",
+        "sha256": "80b210b08673833a8085812b9ee71286213b2af92654886e5a1a368977265aa7",
+        "bytes": 9687
+      },
+      {
+        "path": "models/covered_car/covered_car.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/covered_car/covered_car.bin",
+        "sha256": "dcbd7bf82d415e30d02c3e7056013b44729de7b712868b5ab9bf29f2b3b8bc57",
+        "bytes": 394464
+      },
+      {
+        "path": "models/covered_car/textures/covered_car_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_nor_gl_1k.jpg",
+        "sha256": "6769694abe28c53e5c35ad1cefdd462b56416e7d89a6bcf5a9d9f6c922b46d05",
+        "bytes": 641340
+      },
+      {
+        "path": "models/covered_car/textures/covered_car_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_arm_1k.jpg",
+        "sha256": "e77f73234311701dd8088ec572e61d4ec7838bd28e9ea13ffe5e28f79da8e085",
+        "bytes": 745781
+      },
+      {
+        "path": "models/covered_car/textures/covered_car_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_diff_1k.jpg",
+        "sha256": "c4616a5c7c1327e4bc127b600e59d9dcb2123f8926f1570a1ca4a068d97f4d34",
+        "bytes": 558004
+      }
+    ]
+  },
+  {
+    "id": "street_lamp_02",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/street_lamp_02",
+    "files": [
+      {
+        "path": "models/street_lamp_02/street_lamp_02.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/street_lamp_02/street_lamp_02_1k.gltf",
+        "sha256": "3a8a42486c5dc4538a8b44aeeef502c64a1c9d0d42fa5610e37886c355337ff8",
+        "bytes": 6429
+      },
+      {
+        "path": "models/street_lamp_02/textures/street_lamp_02_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_lamp_02/street_lamp_02_diff_1k.jpg",
+        "sha256": "19882567313dd43fef60f9fa41a4c55f81a957f9fee539e931fc36a32e386b6c",
+        "bytes": 303714
+      },
+      {
+        "path": "models/street_lamp_02/textures/street_lamp_02_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_lamp_02/street_lamp_02_arm_1k.jpg",
+        "sha256": "a1e2d654e7d5d48a1fdfbf720840192d171df54e5ea5f055145d0472d617eede",
+        "bytes": 657710
+      },
+      {
+        "path": "models/street_lamp_02/street_lamp_02.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/street_lamp_02/street_lamp_02.bin",
+        "sha256": "e544c04855dcf728ff2724f691f6784690b8ba3ac323a9a332e56b271ffe1d7c",
+        "bytes": 530092
+      },
+      {
+        "path": "models/street_lamp_02/textures/street_lamp_02_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_lamp_02/street_lamp_02_nor_gl_1k.jpg",
+        "sha256": "fdd9fb26ca853020ed156fdd84e90ce3f9a68bf94edf71c0ffe72add67e316c6",
+        "bytes": 372301
+      }
+    ]
+  },
+  {
+    "id": "modular_street_seating",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/modular_street_seating",
+    "files": [
+      {
+        "path": "models/modular_street_seating/modular_street_seating.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/modular_street_seating/modular_street_seating_1k.gltf",
+        "sha256": "ae0c5b89927446dd3c3dc8fc021c5a6042448b785f340affaa132307d8a7b18d",
+        "bytes": 29629
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_supports_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_supports_diff_1k.jpg",
+        "sha256": "3d2dc8a4ac499b540445be6277a1fa7c84fb7cdbf0fbe04d9738d806393393e4",
+        "bytes": 721380
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_armrests_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_armrests_nor_gl_1k.jpg",
+        "sha256": "1625c7492bfdc6fb97a49a09e5f958bfc62d46b7fc97bdcda97ba83fc13f18c4",
+        "bytes": 324073
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_timber_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_timber_arm_1k.jpg",
+        "sha256": "07b108f3c6ee8afe56c9c23592d48f80344992bd0512080a1cc2bf37e7c7cb84",
+        "bytes": 762344
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_supports_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_supports_nor_gl_1k.jpg",
+        "sha256": "5396d42fc24e0bf0e038767dc0548c4562b359930a9f8ade61897d18192ec929",
+        "bytes": 477177
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_timber_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_timber_diff_1k.jpg",
+        "sha256": "2dce35474445e91743ec1e5a1ffbc405cdd3b7ec94be945d93d684e23e127be3",
+        "bytes": 596026
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_connectors_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_connectors_nor_gl_1k.jpg",
+        "sha256": "1debc33dce0a35acee944281a712b90ce3ba0a1914e0d30201dc45e4639ecd28",
+        "bytes": 398150
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_armrests_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_armrests_diff_1k.jpg",
+        "sha256": "1df79fcf237bcca5dcbd6af8e283e775125e723d2782dee3184550564905990f",
+        "bytes": 612860
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_supports_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_supports_arm_1k.jpg",
+        "sha256": "8dbdaf063699c6d81319a9f0ac2fa5997236981fa703103fdadb008570df8de2",
+        "bytes": 734095
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_connectors_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_connectors_diff_1k.jpg",
+        "sha256": "0b869d0b8d85d89e79fdb74794a45532b64b32221272c3777089730ca9097003",
+        "bytes": 212785
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_armrests_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_armrests_arm_1k.jpg",
+        "sha256": "0016585de0b1d3accd9b204f912e76e03385901410e02e5c8dd3186333ff882f",
+        "bytes": 622643
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_timber_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_timber_nor_gl_1k.jpg",
+        "sha256": "b7d0fff50ca56f12a3ebc3056c0c8104be84efce118a38094608d8e15af27d9a",
+        "bytes": 557669
+      },
+      {
+        "path": "models/modular_street_seating/textures/modular_street_seating_connectors_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_street_seating/modular_street_seating_connectors_arm_1k.jpg",
+        "sha256": "30af91ae8f610ce5ffc15289005b1e6eaf7e904048ad7cd129dcd6e68163512c",
+        "bytes": 591917
+      },
+      {
+        "path": "models/modular_street_seating/modular_street_seating.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/modular_street_seating/modular_street_seating.bin",
+        "sha256": "968558aa808b6cf74783b375d32a346a4de2ce9c118c0f17fba24c6999f03547",
+        "bytes": 977224
+      }
+    ]
+  },
+  {
+    "id": "modular_chainlink_fence",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/modular_chainlink_fence",
+    "files": [
+      {
+        "path": "models/modular_chainlink_fence/modular_chainlink_fence.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/modular_chainlink_fence/modular_chainlink_fence_1k.gltf",
+        "sha256": "4204f151f809b4abd41ea0b18b1b6a5d9c23e6bcc0b6a81e44d03690f26604e9",
+        "bytes": 41838
+      },
+      {
+        "path": "models/modular_chainlink_fence/modular_chainlink_fence.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/modular_chainlink_fence/modular_chainlink_fence.bin",
+        "sha256": "be9ea1817089fd35b0927a8271358f6abd2ec80b306a085de435613d936fcb9a",
+        "bytes": 3168016
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_posts_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_posts_nor_gl_1k.jpg",
+        "sha256": "b43b8214c90a55bb84222d2a27430b31080d68dc14879632b86dbd316cb5f060",
+        "bytes": 505743
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_wire_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_wire_arm_1k.jpg",
+        "sha256": "88af8364890b0645cd730eca11b30e6cd1c7578ad3aa1f012bb84915b9be5a03",
+        "bytes": 694743
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_wire_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_wire_nor_gl_1k.jpg",
+        "sha256": "5cbf280f80e948de2422f0bb2fe2223a3b6f8e6fc75f54b00cd8d3e070938230",
+        "bytes": 664165
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_wire_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_wire_diff_1k.jpg",
+        "sha256": "79253847a00b67a616148d753df8f4e44ba4615f848b82310426618b5a8dd79b",
+        "bytes": 670536
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_posts_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_posts_arm_1k.jpg",
+        "sha256": "1694ecc2746ddaa93951ea5d2f2b830f544adf929f7ac9fae855f8b8fdfbad50",
+        "bytes": 839858
+      },
+      {
+        "path": "models/modular_chainlink_fence/textures/modular_chainlink_fence_posts_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modular_chainlink_fence/modular_chainlink_fence_posts_diff_1k.jpg",
+        "sha256": "ec273fedef04fbcac26460b996beeeceeff3f91c1bea73ed2c6db1d0fdb30b73",
+        "bytes": 707116
+      }
+    ]
+  },
+  {
+    "id": "security_light",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/security_light",
+    "files": [
+      {
+        "path": "models/security_light/security_light.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/security_light/security_light_1k.gltf",
+        "sha256": "d82d2191df1e30a75c2f2ce07a8abefcd52b0e8eabc819e2ac854da0f16fba18",
+        "bytes": 6556
+      },
+      {
+        "path": "models/security_light/textures/security_light_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/security_light/security_light_nor_gl_1k.jpg",
+        "sha256": "7d14ecdf5f6c70152ca6fdfc290c72a28553248f0e5a79e7b77c8f601b00ddc2",
+        "bytes": 788815
+      },
+      {
+        "path": "models/security_light/security_light.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/security_light/security_light.bin",
+        "sha256": "3d45d473d7ad4ace4ce93790db96dd7d6decbd0180b59a7a2774c690594e70e2",
+        "bytes": 141352
+      },
+      {
+        "path": "models/security_light/textures/security_light_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/security_light/security_light_diff_1k.jpg",
+        "sha256": "2e7064d89f03ef51bffda6f78c86baac1edba3346f82f243aa0c33b20fa8b0e5",
+        "bytes": 588463
+      },
+      {
+        "path": "models/security_light/textures/security_light_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/security_light/security_light_arm_1k.jpg",
+        "sha256": "4f8fe251eb31144de0eff820a7aef205d306b3b5dd4a19aff0ad4e87ca50a767",
+        "bytes": 865226
+      }
+    ]
+  },
+  {
+    "id": "concrete_road_barrier",
+    "kind": "model",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/concrete_road_barrier",
+    "files": [
+      {
+        "path": "models/concrete_road_barrier/concrete_road_barrier.gltf",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/concrete_road_barrier/concrete_road_barrier_1k.gltf",
+        "sha256": "c371e87d303fff3f0c9fbe88520f7837514364e5c66aac3244e115ffa673d061",
+        "bytes": 2868
+      },
+      {
+        "path": "models/concrete_road_barrier/textures/concrete_road_barrier_nor_gl_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_road_barrier/concrete_road_barrier_nor_gl_1k.jpg",
+        "sha256": "c1072f51ff5c3d7158f0fbb0aa26e82b816b745b9f03639c4816832af2b37c52",
+        "bytes": 961760
+      },
+      {
+        "path": "models/concrete_road_barrier/textures/concrete_road_barrier_arm_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_road_barrier/concrete_road_barrier_arm_1k.jpg",
+        "sha256": "b940847648012f2db8c24b16e07ad1e39b3bd33ea493203364deca209606e4b4",
+        "bytes": 619502
+      },
+      {
+        "path": "models/concrete_road_barrier/textures/concrete_road_barrier_diff_1k.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_road_barrier/concrete_road_barrier_diff_1k.jpg",
+        "sha256": "88b2d79829ffec7b11ac4d9c8554328f30b665d2c17f634197fde4f1ca8696fe",
+        "bytes": 792641
+      },
+      {
+        "path": "models/concrete_road_barrier/concrete_road_barrier.bin",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/concrete_road_barrier/concrete_road_barrier.bin",
+        "sha256": "64a4f9bc6e4af64d714a252c3c13428c430a60569deba3d52ca6b7dd3aa70d8c",
+        "bytes": 1374016
+      }
+    ]
+  },
+  {
+    "id": "asphalt_02",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "files": [
+      {
+        "path": "pbr/asphalt_02/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+        "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+        "bytes": 731707
+      },
+      {
+        "path": "pbr/asphalt_02/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+        "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+        "bytes": 1240122
+      },
+      {
+        "path": "pbr/asphalt_02/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg",
+        "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+        "bytes": 544032
+      }
+    ]
+  },
+  {
+    "id": "gravel_stones",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/gravel_stones",
+    "files": [
+      {
+        "path": "pbr/gravel_stones/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_stones/gravel_stones_diff_1k.jpg",
+        "sha256": "b77a4c0824f4c860b9230949baca764fdb0651fa0016b2644cd07490f82fac43",
+        "bytes": 802344
+      },
+      {
+        "path": "pbr/gravel_stones/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_stones/gravel_stones_nor_gl_1k.jpg",
+        "sha256": "49b4a592f021e7eb44f1638be5309ef6f0c3c8a51e7c857ffb54dc4836a8a070",
+        "bytes": 1485214
+      },
+      {
+        "path": "pbr/gravel_stones/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_stones/gravel_stones_rough_1k.jpg",
+        "sha256": "874b326f617f4ce59b3522871482dfc569d37624d1948f521a46d7668bdef950",
+        "bytes": 643561
+      }
+    ]
+  },
+  {
+    "id": "leafy_grass",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/leafy_grass",
+    "files": [
+      {
+        "path": "pbr/leafy_grass/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+        "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+        "bytes": 1195394
+      },
+      {
+        "path": "pbr/leafy_grass/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+        "sha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6",
+        "bytes": 1466049
+      },
+      {
+        "path": "pbr/leafy_grass/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+        "sha256": "0c2a1d91aacb8e54a496051b59854e51e456fe858abeade778e308359ef16463",
+        "bytes": 511385
+      }
+    ]
+  },
+  {
+    "id": "concrete_wall_006",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/concrete_wall_006",
+    "files": [
+      {
+        "path": "pbr/concrete_wall_006/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_diff_1k.jpg",
+        "sha256": "fea247dd085cd05d8deb335234c834764d622029da351f8bcc8913935316bacd",
+        "bytes": 769415
+      },
+      {
+        "path": "pbr/concrete_wall_006/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_nor_gl_1k.jpg",
+        "sha256": "4ff16bb96fc2df3ef71d22007151aff1d8bf7cb10a493d3f8e973213a99dd428",
+        "bytes": 1195078
+      },
+      {
+        "path": "pbr/concrete_wall_006/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_006/concrete_wall_006_rough_1k.jpg",
+        "sha256": "ceee98c940b8f1e49169af880497aa60eaae5de0ac5b3603aa753b76f687c455",
+        "bytes": 255004
+      }
+    ]
+  },
+  {
+    "id": "hexagonal_concrete_paving",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/hexagonal_concrete_paving",
+    "files": [
+      {
+        "path": "pbr/hexagonal_concrete_paving/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hexagonal_concrete_paving/hexagonal_concrete_paving_diff_1k.jpg",
+        "sha256": "1d89b35e8effa4485158984a3981d4e7d8997ff06539dee48aa43f00974c247a",
+        "bytes": 965054
+      },
+      {
+        "path": "pbr/hexagonal_concrete_paving/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hexagonal_concrete_paving/hexagonal_concrete_paving_nor_gl_1k.jpg",
+        "sha256": "aec58589aa31a6b21f1aaccd9f007edf2634df3b62855cb2976eb928abaa4d0b",
+        "bytes": 868896
+      },
+      {
+        "path": "pbr/hexagonal_concrete_paving/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hexagonal_concrete_paving/hexagonal_concrete_paving_rough_1k.jpg",
+        "sha256": "8fc6e98ab2a7435e0ae79ce1bcbf66c19f63ba2250c561d1c03cff9207540695",
+        "bytes": 719938
+      }
+    ]
+  },
+  {
+    "id": "corrugated_iron_02",
+    "kind": "material",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/corrugated_iron_02",
+    "files": [
+      {
+        "path": "pbr/corrugated_iron_02/albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_diff_1k.jpg",
+        "sha256": "7a7b43099d015c1b08ebb175da5965caeae44b86de65a727b3fffa20a7c69a93",
+        "bytes": 568492
+      },
+      {
+        "path": "pbr/corrugated_iron_02/normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_nor_gl_1k.jpg",
+        "sha256": "9743c93668689c36a67e9c4dc8d6a0870fe91202f82dcdaf70ddc330c12f9ecb",
+        "bytes": 489773
+      },
+      {
+        "path": "pbr/corrugated_iron_02/roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_rough_1k.jpg",
+        "sha256": "56ec8d8b04bac56b5d85ee2f35256b7b00d8c7a0ef13e6791cdabc5c05ed2f4b",
+        "bytes": 793854
+      }
+    ]
   }
 ]

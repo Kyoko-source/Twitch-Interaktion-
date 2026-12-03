@@ -245,9 +245,9 @@ static func home(g: Node3D) -> void:
   for state in ["normal","disabled"]:card.add_theme_stylebox_override(state,warm)
   for state in ["hover","pressed","focus"]:card.add_theme_stylebox_override(state,lit)
   card.position=Vector2(100,y);card.size=Vector2(600,96)
-  var where: Label=g._label("Rundgang %02d von 13 · %d Min. im Dienst"%[int(info.round),int(info.minutes)],19,Color("d6cdb2"));where.name="MainMenuContinueInfo";where.add_theme_font_override("font",menu_font(500,1));where.position=Vector2(29,56);where.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(where)
+  var where: Label=g._label(("Rundgang %02d von 13 · %d Min. im Dienst · Ultra Brutal" if info.get("hard",false) else "Rundgang %02d von 13 · %d Min. im Dienst")%[int(info.round),int(info.minutes)],19,Color("e8a08c") if info.get("hard",false) else Color("d6cdb2"));where.name="MainMenuContinueInfo";where.add_theme_font_override("font",menu_font(500,1));where.position=Vector2(29,56);where.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(where)
   y+=96+14
- var primary: Array=[[0,"Neue Nachtschicht",g._request_shift],[2,"Weitere Spielmodi",func():modes(g)],[3,"Tutorial",func():tutorials(g)]]
+ var primary: Array=[[0,"Neue Nachtschicht",func():difficulty(g)],[2,"Weitere Spielmodi",func():modes(g)],[3,"Tutorial",func():tutorials(g)]]
  for row in primary:
   var button:=home_button(g,row[0],row[1],row[2],29)
   var height:=maxf(54.,button.get_combined_minimum_size().y);button.position=Vector2(100,y);button.size=Vector2(600,height);y+=height+4
@@ -271,7 +271,25 @@ static func home(g: Node3D) -> void:
   advice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;advice.add_theme_font_override("font",menu_font());advice.add_theme_font_size_override("font_size",15);advice.add_theme_color_override("font_color",Color("d6b98c"))
   advice.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);advice.offset_left=-620;advice.offset_right=-35;advice.offset_top=-110;advice.offset_bottom=-80
   advice.grow_horizontal=Control.GROW_DIRECTION_BEGIN;advice.grow_vertical=Control.GROW_DIRECTION_BEGIN;advice.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;advice.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;g.menu.add_child(advice)
- var version: Label=g._label("v5.8.1",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
+ var version: Label=g._label("v5.9.0",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
+
+# 5.9.0: a new night shift asks for its difficulty first.
+const BRUTAL:="Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist"
+static func difficulty(g: Node3D) -> void:
+ g.phase="difficulty";clear(g);backdrop(g,true)
+ var column:=VBoxContainer.new();column.name="DifficultyMenu";column.position=Vector2(110,120);column.custom_minimum_size=Vector2(1000,0);column.add_theme_constant_override("separation",14);g.menu.add_child(column)
+ var title: Label=g._label("SCHWIERIGKEIT",62,Color("e8e1c8"));title.add_theme_font_override("font",menu_font(500,3));column.add_child(title)
+ var spacer:=Control.new();spacer.custom_minimum_size.y=12;column.add_child(spacer)
+ var normal: Button=g._button("Normal",g._request_shift,true);normal.name="Difficulty_normal";normal.custom_minimum_size=Vector2(700,58);column.add_child(normal)
+ var normal_line: Label=g._label("Dreizehn Rundgänge durch Happyland. Die Anomalien, die du kennst.",17,Color("a9a796"));normal_line.add_theme_font_override("font",menu_font());column.add_child(normal_line)
+ var gap:=Control.new();gap.custom_minimum_size.y=10;column.add_child(gap)
+ var brutal: Button=g._button(BRUTAL,g._start_hard_shift);brutal.name="Difficulty_brutal";brutal.custom_minimum_size=Vector2(1000,74);brutal.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ brutal.add_theme_color_override("font_color",Color("f0b09c"));column.add_child(brutal)
+ var brutal_line: Label=g._paragraph("Winzige Details statt lauter Anomalien. Die Glastür am alten Haupteingang ist offen: Draußen dreht sich ein riesiges Riesenrad, gegenüber rast alle paar Sekunden ein Zug durch den Bahnhof. Auch dort kann sich alles verändern. Ein Entkommen gibt es nicht.",18)
+ brutal_line.custom_minimum_size.x=1000;brutal_line.add_theme_color_override("font_color",Color("c99a8c"));column.add_child(brutal_line)
+ var gap2:=Control.new();gap2.custom_minimum_size.y=16;column.add_child(gap2)
+ var back: Button=g._button("Zurück",g._main_menu);back.name="DifficultyBack";back.custom_minimum_size=Vector2(700,56);column.add_child(back)
+ normal.grab_focus();g._telemetry()
 
 # 5.8.0: albums, achievements and credits, one click below the main menu.
 static func extras(g: Node3D) -> void:

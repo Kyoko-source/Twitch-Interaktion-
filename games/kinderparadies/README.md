@@ -1,5 +1,17 @@
 # After Play — Kinderparadies
 
+## Fotografisches Gedächtnis (5.9.0)
+
+- „Neue Nachtschicht“ fragt nach dem Schwierigkeitsgrad (`NightMenus.difficulty`): **Normal** wie bisher, oder „Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist“ (`PatrolState.hard`, im Spielstand gespeichert).
+- Im brutalen Modus: 13 Rundgänge mit winzigen Detail-Anomalien (`EndlessDetails`, Stärke 0,42 → 0,14), leisen Katalog-Anomalien (nie Stufe 1) und elf neuen Anomalien draußen (`PatrolState.YARD`).
+- Die Glastür am alten Haupteingang ist ohne Schlüssel offen, das Flucht-Ende (Ende 3) gibt es dort nicht. Draußen liegt `HappylandYard`:
+  - ein 48-m-Riesenrad mit 32 Gondeln, Lichterketten, Einstiegsplattform, Kasse und Torbogen (`YardWheel`);
+  - der Bahnhof Happyland mit Dach, Uhr, Anzeigetafel, Schildern, Bänken und Automaten;
+  - zwei Gleise mit Oberleitung und Signalen. Alle ~18 s rast ein beleuchteter Regionalzug mit Fahrgästen durch (`YardTrain`).
+  - Außerdem: Parkplatz, Fassade, Zäune, Wald, Sternenhimmel und Regen.
+- Neue Assets: CC0-Modelle und -Texturen von Poly Haven (`tools/fetch-after-play-yard-v590.py`) sowie synthetische Geräusche (`tools/make-after-play-yard-audio-v590.py`).
+- Erfolg „Fotografisches Gedächtnis“. Test: `--yard-only`. Bilder: `--render-qa --yard-qa`.
+
 ## Feststecken behoben (5.8.1)
 
 - Klettergerüst: Die vier Rampen (`ClimbingExpansion.ramp`) sind jetzt geschlossene Platten mit Unterseite, Endkappen und beidseitiger Kollision. Vorher waren sie von unten unsichtbar und man konnte hineinlaufen und stecken bleiben.

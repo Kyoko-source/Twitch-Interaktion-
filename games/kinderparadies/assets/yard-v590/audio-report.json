@@ -1,0 +1,38 @@
+{
+  "train-roll": {
+    "seconds": 6.56,
+    "peak_dbfs": -2.5,
+    "loop": true,
+    "sha256": "6b51a098905515ba7f477140b1dfd0d5002cbe1bba4392c05ee72578ddb9dd3b"
+  },
+  "train-horn": {
+    "seconds": 1.6,
+    "peak_dbfs": -1.5,
+    "loop": false,
+    "sha256": "12ad6c2a55c7aac5c4da61ce81e94e110aa2395592279f07fc0919d50a89aaaf"
+  },
+  "train-brake": {
+    "seconds": 7.0,
+    "peak_dbfs": -3.0,
+    "loop": false,
+    "sha256": "4ff8192f232e46dae01966ecd08054e15cb2220cfabfceec7bb78cbfa5fd3ebd"
+  },
+  "station-chime": {
+    "seconds": 3.4,
+    "peak_dbfs": -4.0,
+    "loop": false,
+    "sha256": "08d33ae503c4bf135cc261acb4587601ddeb70e88c84cf1724c8d959c0706b13"
+  },
+  "wheel-hum": {
+    "seconds": 9.6,
+    "peak_dbfs": -6.0,
+    "loop": true,
+    "sha256": "0141d220f2962e2e13ab014e172e3a3662f70deafe2bf2e7658901ac8d7d5868"
+  },
+  "fair-organ": {
+    "seconds": 34.286,
+    "peak_dbfs": -7.0,
+    "loop": true,
+    "sha256": "c4ea580dc28fd5374f251c983a343f32e9a49df4a3f46575aa22d03e52883806"
+  }
+}
