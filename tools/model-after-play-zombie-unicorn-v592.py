@@ -1,10 +1,16 @@
-"""Original zombie unicorn for the brutal-mode difficulty card, After Play 5.9.2.
+"""Original zombie unicorn for the brutal-mode difficulty card, After Play 5.9.2/5.9.3.
 
-A pale, rotting unicorn: organic body built from a skin-modifier skeleton,
-an exposed rib cage on its left flank, a cracked spiral horn, a matted faded
-pink mane and tail, one glowing eye and one empty socket, stitches across
-the neck and a broken foreleg with bone showing. Blender 4.5.
-Run: tools/blender-portable/.../blender.exe -b -P tools/model-after-play-zombie-unicorn-v592.py
+5.9.3 rebuild:
+- Horse anatomy from a skin-modifier skeleton (barrel, croup, long neck,
+  shaped head with a hanging open jaw and teeth, jointed legs, one broken).
+- A baked coat texture: mottled lilac-grey hide, rot, bruises, raw flesh
+  and dirt rising up the legs.
+- A spiral horn with grooves and cracks.
+- Flowing mane, forelock and tail from tapered curve strands.
+- Exposed ribs and skull bone, stitches, a torn ear, one glowing eye and
+  one empty socket.
+Blender 4.5:
+    blender -b -P tools/model-after-play-zombie-unicorn-v592.py
 """
 import bpy, bmesh, math, random
 from mathutils import Vector
@@ -13,8 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'games/kinderparadies/assets/menu-v592'
 OUT.mkdir(parents=True, exist_ok=True)
-rng = random.Random(592)
+rng = random.Random(593)
 bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
 
 
 def mat(name, col, rough=.7, metal=0., emit=None, strength=0.):
@@ -29,143 +36,231 @@ def mat(name, col, rough=.7, metal=0., emit=None, strength=0.):
     return m
 
 
-COAT = mat('ZombieCoat', (.2, .17, .23), .8)
-ROT = mat('RotPatch', (.26, .05, .06), .5)
-FLESH = mat('RawFlesh', (.36, .07, .07), .45)
-BONE = mat('Bone', (.86, .82, .7), .55)
-HORN = mat('CrackedHorn', (1., .8, .3), .25, .4, emit=(1., .75, .3), strength=.3)
-MANE = mat('FadedMane', (.85, .25, .55), .9)
-HOOF = mat('Hoof', (.12, .11, .1), .6)
-EYE = mat('GlowEye', (.6, .95, 1.), .2, emit=(.55, .95, 1.), strength=6.)
+FLESH = mat('RawFlesh', (.34, .05, .06), .35)
+BONE = mat('Bone', (.82, .77, .64), .55)
+HORN = mat('SpiralHorn', (.92, .72, .32), .3, .45, emit=(1., .7, .3), strength=.25)
+MANE = mat('Mane', (.86, .22, .55), .85)
+MANE_TIP = mat('ManeTip', (.62, .5, .78), .9)
+HOOF = mat('Hoof', (.09, .08, .08), .5)
+EYE = mat('GlowEye', (.6, .95, 1.), .2, emit=(.55, .95, 1.), strength=8.)
 VOID = mat('EmptySocket', (.01, .01, .01), 1.)
-STITCH = mat('Stitch', (.05, .04, .04), .8)
+STITCH = mat('Stitch', (.04, .03, .03), .8)
+TOOTH = mat('Tooth', (.78, .72, .55), .45)
 
 
-def skin_body():
-    # (position, radius) nodes and the edges between them.
-    nodes = {
-        'tail': ((0, -.95, 1.28), .26), 'hip': ((0, -.62, 1.3), .4), 'mid': ((0, -.05, 1.24), .43),
-        'chest': ((0, .5, 1.3), .41), 'withers': ((0, .78, 1.48), .3),
-        'neck1': ((0, .98, 1.78), .22), 'neck2': ((0, 1.12, 2.02), .19), 'poll': ((0, 1.22, 2.18), .17),
-        'face': ((0, 1.45, 2.06), .15), 'muzzle': ((0, 1.66, 1.9), .12),
-        'fl_sh': ((.2, .55, 1.0), .15), 'fl_kn': ((.22, .62, .58), .09), 'fl_ft': ((.23, .6, .1), .075),
-        'fr_sh': ((-.2, .55, 1.0), .15), 'fr_kn': ((-.25, .7, .6), .09), 'fr_ft': ((-.42, .82, .22), .07),
-        'rl_sh': ((.22, -.68, 1.02), .2), 'rl_kn': ((.24, -.86, .62), .1), 'rl_ft': ((.23, -.74, .1), .075),
-        'rr_sh': ((-.22, -.68, 1.02), .2), 'rr_kn': ((-.24, -.9, .62), .1), 'rr_ft': ((-.23, -.78, .1), .075),
+def smooth(o):
+    for p in o.data.polygons:
+        p.use_smooth = True
+
+
+def activate(o):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+
+
+# ---------------------------------------------------------------- body
+def body():
+    n = {
+        'tail': ((0, -.98, 1.36), .17, .17), 'rump': ((0, -.74, 1.36), .36, .4), 'loin': ((0, -.36, 1.38), .34, .37),
+        'barrel': ((0, .04, 1.27), .41, .46), 'girth': ((0, .4, 1.28), .37, .44), 'withers': ((0, .6, 1.5), .24, .3),
+        'n1': ((0, .8, 1.72), .22, .27), 'n2': ((.02, .95, 1.9), .18, .22), 'n3': ((.04, 1.06, 2.05), .15, .18), 'poll': ((.05, 1.14, 2.14), .13, .15),
+        'brow': ((.06, 1.28, 2.13), .14, .14), 'cheek': ((.06, 1.34, 2.02), .15, .17), 'nose': ((.07, 1.56, 1.88), .1, .11), 'muzzle': ((.07, 1.69, 1.8), .085, .09),
+        'fl_sh': ((.2, .5, 1.1), .16, .16), 'fl_el': ((.21, .44, .84), .11, .12), 'fl_kn': ((.22, .5, .55), .075, .08), 'fl_fe': ((.22, .53, .2), .06, .06), 'fl_ho': ((.22, .56, .11), .065, .065),
+        'fr_sh': ((-.2, .5, 1.1), .16, .16), 'fr_el': ((-.22, .46, .84), .11, .12), 'fr_kn': ((-.25, .58, .56), .075, .08), 'fr_fe': ((-.35, .74, .26), .06, .06), 'fr_ho': ((-.39, .8, .15), .065, .065),
+        'rl_hi': ((.22, -.7, 1.14), .21, .24), 'rl_st': ((.25, -.52, .84), .14, .15), 'rl_hk': ((.24, -.9, .56), .085, .09), 'rl_fe': ((.23, -.84, .2), .06, .06), 'rl_ft': ((.23, -.82, .11), .065, .065),
+        'rr_hi': ((-.22, -.7, 1.14), .21, .24), 'rr_st': ((-.25, -.52, .84), .14, .15), 'rr_hk': ((-.24, -.92, .56), .085, .09), 'rr_fe': ((-.23, -.86, .2), .06, .06), 'rr_ft': ((-.23, -.84, .11), .065, .065),
     }
-    edges = [('tail', 'hip'), ('hip', 'mid'), ('mid', 'chest'), ('chest', 'withers'), ('withers', 'neck1'), ('neck1', 'neck2'),
-             ('neck2', 'poll'), ('poll', 'face'), ('face', 'muzzle'),
-             ('chest', 'fl_sh'), ('fl_sh', 'fl_kn'), ('fl_kn', 'fl_ft'), ('chest', 'fr_sh'), ('fr_sh', 'fr_kn'), ('fr_kn', 'fr_ft'),
-             ('hip', 'rl_sh'), ('rl_sh', 'rl_kn'), ('rl_kn', 'rl_ft'), ('hip', 'rr_sh'), ('rr_sh', 'rr_kn'), ('rr_kn', 'rr_ft')]
-    names = list(nodes)
-    mesh = bpy.data.meshes.new('UnicornBody')
-    mesh.from_pydata([nodes[n][0] for n in names], [(names.index(a), names.index(b)) for a, b in edges], [])
-    ob = bpy.data.objects.new('UnicornBody', mesh); bpy.context.collection.objects.link(ob)
-    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
-    skin = ob.modifiers.new('Skin', 'SKIN')
-    for i, n in enumerate(names):
-        r = nodes[n][1]
-        ob.data.skin_vertices[0].data[i].radius = (r, r * (1.15 if n in ('mid', 'chest', 'hip') else 1.))
-    ob.data.skin_vertices[0].data[names.index('mid')].use_root = True
-    sub = ob.modifiers.new('Smooth', 'SUBSURF'); sub.levels = 3; sub.render_levels = 3
-    bpy.ops.object.modifier_apply(modifier='Skin'); print('AFTER SKIN', len(ob.data.vertices))
-    bpy.ops.object.modifier_apply(modifier='Smooth'); print('AFTER SUBSURF', len(ob.data.vertices))
-    # Lumpy, sunken surface.
+    e = [('tail', 'rump'), ('rump', 'loin'), ('loin', 'barrel'), ('barrel', 'girth'), ('girth', 'withers'), ('withers', 'n1'), ('n1', 'n2'), ('n2', 'n3'), ('n3', 'poll'),
+         ('poll', 'brow'), ('brow', 'cheek'), ('cheek', 'nose'), ('nose', 'muzzle')]
+    for leg in ['fl', 'fr']:
+        e += [('girth', leg + '_sh'), (leg + '_sh', leg + '_el'), (leg + '_el', leg + '_kn'), (leg + '_kn', leg + '_fe'), (leg + '_fe', leg + '_ho')]
+    for leg in ['rl', 'rr']:
+        e += [('rump', leg + '_hi'), (leg + '_hi', leg + '_st'), (leg + '_st', leg + '_hk'), (leg + '_hk', leg + '_fe'), (leg + '_fe', leg + '_ft')]
+    names = list(n)
+    mesh = bpy.data.meshes.new('Body'); mesh.from_pydata([n[k][0] for k in names], [(names.index(a), names.index(b)) for a, b in e], [])
+    ob = bpy.data.objects.new('Body', mesh); bpy.context.collection.objects.link(ob); activate(ob)
+    ob.modifiers.new('Skin', 'SKIN')
+    for i, k in enumerate(names):
+        ob.data.skin_vertices[0].data[i].radius = (n[k][1], n[k][2])
+    ob.data.skin_vertices[0].data[names.index('barrel')].use_root = True
+    sub = ob.modifiers.new('Sub', 'SUBSURF'); sub.levels = 3; sub.render_levels = 3
+    bpy.ops.object.modifier_apply(modifier='Skin'); bpy.ops.object.modifier_apply(modifier='Sub')
+    # Emaciated, lumpy hide: shallow noise, rib furrows, a sunken belly.
     bm = bmesh.new(); bm.from_mesh(ob.data)
     for v in bm.verts:
-        n = math.sin(v.co.x * 23) * math.cos(v.co.y * 17) * math.sin(v.co.z * 19)
-        v.co += v.normal * n * .012
+        c = v.co
+        bump = math.sin(c.x * 29) * math.cos(c.y * 23) * math.sin(c.z * 31) * .008
+        if -.25 < c.y < .45 and 1.05 < c.z < 1.55 and abs(c.x) > .25:
+            bump -= .018 * max(0, math.sin(c.y * 46)) * max(0, 1 - abs(c.z - 1.3) * 3)
+        if abs(c.x) > .3 and -.1 < c.y < .3 and c.z < 1.15:
+            bump -= .02
+        v.co += v.normal * bump
     bm.to_mesh(ob.data); bm.free()
-    ob.data.materials.append(COAT); ob.data.materials.append(ROT)
-    # Rot patches: faces in a few blotches get the second material.
-    centres = [Vector((.3, -.3, 1.3)), Vector((-.32, .2, 1.15)), Vector((.15, 1.05, 1.85)), Vector((-.2, -.75, .9)), Vector((0, -.4, 1.62)), Vector((-.18, .62, .8)), Vector((.1, 1.5, 2.0)), Vector((.28, -.8, .7))]
-    for poly in ob.data.polygons:
-        c = poly.center
-        if any((c - k).length < .1 + .03 * math.sin(c.x * 40) for k in centres):
-            poly.material_index = 1
-    for poly in ob.data.polygons:
-        poly.use_smooth = True
+    smooth(ob)
     return ob
 
 
-def tube(name, a, b, r, m, segs=10):
-    a, b = Vector(a), Vector(b)
-    d = b - a
-    bpy.ops.mesh.primitive_cylinder_add(vertices=segs, radius=r, depth=d.length, location=(a + b) / 2)
+def bake_coat(ob):
+    # Procedural coat -> emission -> baked into a 2K albedo texture.
+    activate(ob)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.01)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    m = bpy.data.materials.new('ZombieCoat'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); em = nt.nodes.new('ShaderNodeEmission')
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+
+    def noise(scale, detail=6, rough=.6):
+        t = nt.nodes.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = scale; t.inputs['Detail'].default_value = detail; t.inputs['Roughness'].default_value = rough
+        nt.links.new(geo.outputs['Position'], t.inputs['Vector']); return t
+
+    def ramp(src, stops):
+        r = nt.nodes.new('ShaderNodeValToRGB'); nt.links.new(src, r.inputs['Fac'])
+        el = r.color_ramp.elements
+        el[0].position, el[0].color = stops[0][0], (*stops[0][1], 1)
+        el[1].position, el[1].color = stops[-1][0], (*stops[-1][1], 1)
+        for pos, col in stops[1:-1]:
+            x = el.new(pos); x.color = (*col, 1)
+        return r
+
+    def mix(a, b, fac):
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'
+        nt.links.new(fac, mx.inputs['Factor']); nt.links.new(a, mx.inputs[6]); nt.links.new(b, mx.inputs[7]); return mx.outputs[2]
+
+    hide = ramp(noise(9.).outputs['Fac'], [(.3, (.34, .3, .38)), (.55, (.5, .46, .54)), (.75, (.62, .58, .64))])
+    blotch = ramp(noise(2.6, 4).outputs['Fac'], [(.58, (0, 0, 0)), (.64, (1, 1, 1))])
+    rot = ramp(noise(14.).outputs['Fac'], [(.3, (.16, .05, .05)), (.6, (.32, .08, .08)), (.8, (.42, .25, .2))])
+    bruise = ramp(noise(3.4, 3).outputs['Fac'], [(.62, (0, 0, 0)), (.7, (1, 1, 1))])
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(geo.outputs['Position'], sep.inputs[0])
+    dirt = nt.nodes.new('ShaderNodeMapRange'); dirt.inputs['From Min'].default_value = .75; dirt.inputs['From Max'].default_value = .15
+    nt.links.new(sep.outputs['Z'], dirt.inputs['Value'])
+    col = mix(hide.outputs['Color'], rot.outputs['Color'], blotch.outputs['Color'])
+    purple = nt.nodes.new('ShaderNodeRGB'); purple.outputs[0].default_value = (.28, .16, .32, 1)
+    col = mix(col, purple.outputs[0], bruise.outputs['Color'])
+    mud = nt.nodes.new('ShaderNodeRGB'); mud.outputs[0].default_value = (.13, .1, .08, 1)
+    col = mix(col, mud.outputs[0], dirt.outputs['Result'])
+    nt.links.new(col, em.inputs['Color']); nt.links.new(em.outputs[0], out.inputs['Surface'])
+    img = bpy.data.images.new('ZombieCoatAlbedo', 2048, 2048)
+    tex = nt.nodes.new('ShaderNodeTexImage'); tex.image = img; nt.nodes.active = tex
+    ob.data.materials.clear(); ob.data.materials.append(m)
+    scene.render.engine = 'CYCLES'; scene.cycles.samples = 1; scene.cycles.device = 'CPU'
+    bpy.ops.object.bake(type='EMIT', margin=8)
+    img.filepath_raw = str(OUT / 'zombie-unicorn-coat.png'); img.file_format = 'PNG'; img.save()
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); p = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
+    nt.links.new(t.outputs['Color'], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .82
+    nt.links.new(p.outputs[0], out.inputs['Surface'])
+
+
+def tube(name, a, b, r, m, segs=10, r2=None):
+    a, b = Vector(a), Vector(b); d = b - a
+    bpy.ops.mesh.primitive_cone_add(vertices=segs, radius1=r, radius2=r if r2 is None else r2, depth=d.length, location=(a + b) / 2)
     o = bpy.context.object; o.name = name
     o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
-    o.data.materials.append(m)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return o
+    o.data.materials.append(m); smooth(o); return o
 
 
 def ball(name, at, r, m, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=r, location=at)
-    o = bpy.context.object; o.name = name; o.scale = scale; o.data.materials.append(m)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return o
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=r, location=at)
+    o = bpy.context.object; o.name = name; o.scale = scale; o.data.materials.append(m); smooth(o); return o
 
 
-parts = [skin_body()]
-# Exposed rib cage on the left flank: a raw cavity and bare ribs over it.
-parts.append(ball('Cavity', (.33, .1, 1.22), .26, FLESH, (.35, 1.25, .9)))
+def horn(base, tip):
+    # Rings along the axis; grooves spiral three times round the horn.
+    bm = bmesh.new(); axis = (tip - base); length = axis.length; axis.normalize()
+    x = axis.cross(Vector((1, 0, 0))).normalized(); y = axis.cross(x)
+    rings, seg = 40, 20; verts = []
+    for i in range(rings + 1):
+        t = i / rings; r = .1 * (1 - t) ** .85 + .002
+        row = []
+        for k in range(seg):
+            a = math.tau * k / seg
+            groove = 1 + .16 * math.sin(3 * a + t * math.tau * 4)
+            crack = .9 if (k == 4 and .3 < t < .55) else 1.
+            row.append(bm.verts.new(base + axis * (t * length) + (x * math.cos(a) + y * math.sin(a)) * r * groove * crack))
+        verts.append(row)
+    for i in range(rings):
+        for k in range(seg):
+            bm.faces.new((verts[i][k], verts[i][(k + 1) % seg], verts[i + 1][(k + 1) % seg], verts[i + 1][k]))
+    me = bpy.data.meshes.new('Horn'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('Horn', me); bpy.context.collection.objects.link(o); o.data.materials.append(HORN); smooth(o); return o
+
+
+def strand(name, pts, r0, m):
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r0; cu.bevel_resolution = 2; cu.resolution_u = 6
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        bp = sp.bezier_points[i]; bp.co = p; bp.handle_left_type = bp.handle_right_type = 'AUTO'; bp.radius = max(.08, 1 - i / (len(pts) - 1))
+    o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o)
+    o.data.materials.append(m)
+    activate(o); bpy.ops.object.convert(target='MESH'); smooth(o); return o
+
+
+parts = []
+coat_body = body(); bake_coat(coat_body); parts.append(coat_body)
+
+# Exposed ribs over a raw cavity on the left flank.
+parts.append(ball('Cavity', (.36, .08, 1.24), .27, FLESH, (.3, 1.2, .85)))
 for i in range(6):
-    y = -.18 + i * .1
-    bpy.ops.mesh.primitive_torus_add(major_radius=.3, minor_radius=.018, major_segments=24, minor_segments=6,
-                                     location=(.06, y, 1.24), rotation=(0, math.radians(90), 0))
-    rib = bpy.context.object; rib.name = 'Rib'; rib.data.materials.append(BONE)
-    # Keep only the outer arc on the flank.
-    bm = bmesh.new(); bm.from_mesh(rib.data)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -.05 or abs(v.co.y) > .26], context='VERTS')
-    bm.to_mesh(rib.data); bm.free(); parts.append(rib)
-# Broken foreleg: bone pokes out at the knee.
-parts.append(tube('BoneShard', (-.25, .7, .6), (-.3, .8, .78), .03, BONE, 8))
-parts.append(ball('Wound', (-.25, .7, .62), .1, FLESH, (1, 1, 1.2)))
-# Hooves.
-for at in [(.23, .6, .06), (-.42, .82, .17), (.23, -.74, .06), (-.23, -.78, .06)]:
-    parts.append(tube('Hoof', (at[0], at[1], at[2] - .05), (at[0], at[1], at[2] + .07), .085, HOOF, 12))
-# Cracked spiral horn from the forehead.
-base, tip = Vector((0, 1.4, 2.3)), Vector((0, 1.82, 3.1))
-bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=.1, radius2=.004, depth=(tip - base).length, location=(base + tip) / 2)
-horn = bpy.context.object; horn.name = 'Horn'
-horn.rotation_mode = 'QUATERNION'; horn.rotation_quaternion = Vector((0, 0, 1)).rotation_difference((tip - base).normalized())
-horn.data.materials.append(HORN)
-parts.append(horn)
-for k in range(14):
-    t = k / 14.
-    p = base.lerp(tip, t)
-    a = t * math.tau * 3
-    off = Vector((math.cos(a), 0, math.sin(a))) * .1 * (1 - t)
-    parts.append(ball('HornRidge', p + off, .012 * (1 - t) + .006, HOOF))
-# Ears, one torn.
-parts.append(tube('Ear', (.08, 1.2, 2.3), (.12, 1.14, 2.48), .035, COAT, 8))
-parts.append(tube('TornEar', (-.08, 1.2, 2.3), (-.11, 1.18, 2.38), .035, ROT, 8))
-# Eyes: one glowing, one empty socket.
-parts.append(ball('Eye', (.11, 1.42, 2.13), .035, EYE))
-parts.append(ball('Socket', (-.11, 1.42, 2.13), .04, VOID, (1, 1, .8)))
-# Matted mane down the neck and a thin, ragged tail.
-for i in range(22):
-    t = i / 21.
-    at = Vector((0, 1.2, 2.2)).lerp(Vector((0, .72, 1.6)), t)
-    for k in range(5):
-        side = rng.uniform(-.08, .08)
-        end = at + Vector((side * 2, rng.uniform(-.12, .02), -rng.uniform(.18, .38)))
-        parts.append(tube('Mane', at + Vector((side, 0, .04)), end, rng.uniform(.03, .05), MANE, 6))
-for k in range(9):
-    a = Vector((0, -1.0, 1.32))
-    parts.append(tube('Tail', a, a + Vector((rng.uniform(-.12, .12), -rng.uniform(.1, .3), -rng.uniform(.6, .95))), rng.uniform(.015, .025), MANE, 6))
-# Stitches across the neck.
+    y = -.16 + i * .095
+    pts = [Vector((.3, y, 1.5)), Vector((.43, y + .01, 1.32)), Vector((.41, y + .02, 1.08)), Vector((.3, y + .03, .98))]
+    parts.append(strand('Rib', pts, .02, BONE))
+# Skull bone showing through the muzzle, a hanging jaw with teeth.
+parts.append(ball('SkullPatch', (.15, 1.48, 1.98), .07, BONE, (.6, 1.4, .7)))
+parts.append(tube('LowerJaw', (.07, 1.3, 1.92), (.07, 1.62, 1.66), .06, FLESH, 12, .045))
 for k in range(7):
-    p = Vector((.15, .92 + k * .045, 1.72 + k * .05))
-    parts.append(tube('Stitch', p + Vector((.02, -.03, 0)), p + Vector((.02, .03, .02)), .006, STITCH, 4))
+    t = k / 6.
+    p = Vector((.07, 1.36, 1.95)).lerp(Vector((.07, 1.64, 1.76)), t)
+    for side in (-1, 1):
+        parts.append(tube('Tooth', p + Vector((side * .045, 0, 0)), p + Vector((side * .045, .01, -.05)), .012, TOOTH, 6, .002))
+# Broken foreleg: bone through the skin.
+parts.append(tube('BoneShard', (-.27, .62, .55), (-.34, .74, .74), .028, BONE, 8, .012))
+parts.append(ball('Wound', (-.26, .6, .56), .09, FLESH, (1, 1, 1.3)))
+# Hooves.
+for at in [(.22, .56, .05), (-.39, .8, .09), (.23, -.82, .05), (-.23, -.84, .05)]:
+    parts.append(tube('Hoof', (at[0], at[1], at[2] - .06), (at[0], at[1], at[2] + .07), .085, HOOF, 16, .07))
+# The horn.
+parts.append(horn(Vector((.06, 1.33, 2.26)), Vector((.08, 1.72, 3.02))))
+# Ears: one upright, one torn and drooping.
+parts.append(tube('Ear', (.13, 1.2, 2.25), (.17, 1.16, 2.47), .045, FLESH, 10, .006))
+parts.append(tube('TornEar', (-.02, 1.2, 2.25), (-.12, 1.25, 2.31), .045, FLESH, 10, .02))
+# Eyes: one glowing with a lid, one empty socket.
+parts.append(ball('Eye', (.18, 1.38, 2.1), .034, EYE))
+parts.append(ball('Socket', (-.07, 1.38, 2.1), .04, VOID, (1, 1, .75)))
+bpy.ops.mesh.primitive_torus_add(major_radius=.042, minor_radius=.012, location=(.19, 1.38, 2.1), rotation=(0, math.radians(90), 0))
+lid = bpy.context.object; lid.data.materials.append(FLESH); parts.append(lid)
+# Mane falling on both sides of the neck, forelock, and the tail.
+for i in range(34):
+    t = i / 33.
+    root = Vector((.05, 1.16, 2.16)).lerp(Vector((0, .62, 1.56)), t)
+    for k in range(2):
+        side = 1 if (i + k) % 3 else -1
+        length = rng.uniform(.3, .55) * (1.1 - .4 * t)
+        out = Vector((side * .12, rng.uniform(-.08, .02), 0))
+        pts = [root, root + out * .6 + Vector((0, -.04, -.05)), root + out + Vector((0, -.08, -length * .5)), root + out * 1.2 + Vector((rng.uniform(-.04, .04), -.12, -length))]
+        parts.append(strand('Mane', pts, rng.uniform(.016, .026), MANE if rng.random() < .75 else MANE_TIP))
+for k in range(9):
+    root = Vector((.06 + rng.uniform(-.04, .04), 1.2, 2.2))
+    pts = [root, root + Vector((rng.uniform(-.05, .05), .08, .02)), root + Vector((rng.uniform(-.08, .08), .16, -.08)), root + Vector((rng.uniform(-.1, .1), .2, -.2))]
+    parts.append(strand('Forelock', pts, .014, MANE))
+for k in range(26):
+    root = Vector((0, -1.0, 1.38))
+    sway = rng.uniform(-.14, .14)
+    pts = [root, root + Vector((sway * .3, -.14, -.12)), root + Vector((sway, -.26, -.5)), root + Vector((sway * 1.3, -.24, -.85 - rng.uniform(0, .2)))]
+    parts.append(strand('Tail', pts, rng.uniform(.014, .022), MANE if k % 4 else MANE_TIP))
+# Stitches across the neck and the belly.
+for k in range(8):
+    p = Vector((.17, .86 + k * .045, 1.7 + k * .05))
+    parts.append(tube('Stitch', p + Vector((.0, -.03, -.02)), p + Vector((.02, .03, .02)), .006, STITCH, 4))
+for k in range(7):
+    p = Vector((.28, -.2 + k * .07, .96))
+    parts.append(tube('Stitch', p + Vector((0, -.02, -.03)), p + Vector((0, .02, .03)), .006, STITCH, 4))
 
 for o in bpy.data.objects:
-    o.select_set(True)
-bpy.context.view_layer.objects.active = parts[0]
+    o.select_set(o.type == 'MESH')
+bpy.context.view_layer.objects.active = coat_body
 bpy.ops.object.join()
-body = bpy.context.object; body.name = 'ZombieUnicorn'
+body_obj = bpy.context.object; body_obj.name = 'ZombieUnicorn'
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-bpy.ops.export_scene.gltf(filepath=str(OUT / 'zombie-unicorn.glb'), export_format='GLB', use_selection=False, export_apply=True)
-print('ZOMBIE UNICORN', len(body.data.vertices), 'verts')
+bpy.ops.export_scene.gltf(filepath=str(OUT / 'zombie-unicorn.glb'), export_format='GLB', use_selection=True, export_apply=True)
+print('ZOMBIE UNICORN', len(body_obj.data.vertices), 'verts')

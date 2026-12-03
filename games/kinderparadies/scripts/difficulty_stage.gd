@@ -101,16 +101,21 @@ func _dreamcore() -> void:
  # The unicorn.
  var holder:=Node3D.new();holder.name="ZombieUnicorn";viewport.add_child(holder)
  subject=(load("res://assets/menu-v592/zombie-unicorn.glb") as PackedScene).instantiate();holder.add_child(subject)
- _fit(subject,2.4)
+ _fit(subject,2.7)
+ # The baked coat reads too pale under the bright pastel sky: darken the hide.
+ for mesh: MeshInstance3D in subject.find_children("*","MeshInstance3D",true,false):
+  for i in range(mesh.mesh.get_surface_count()):
+   var m:=mesh.get_active_material(i) as StandardMaterial3D
+   if m and m.albedo_texture:m=m.duplicate();m.albedo_color=Color(.62,.58,.68);mesh.set_surface_override_material(i,m)
  holder.rotation.y=2.6
 
 func _frame() -> void:
  if kind=="normal":camera.position=Vector3(0,1.5,5.2);camera.look_at(Vector3(0,1.2,0),Vector3.UP)
- else:camera.position=Vector3(0,1.35,7.2);camera.look_at(Vector3(0,1.25,0),Vector3.UP)
+ else:camera.position=Vector3(0,1.45,6.6);camera.look_at(Vector3(0,1.25,0),Vector3.UP)
 
 func _process(delta: float) -> void:
  clock+=delta;hover=move_toward(hover,1. if hovered else 0.,delta*3.)
- var base:=Vector3(0,1.5,5.2) if kind=="normal" else Vector3(0,1.35,7.2)
+ var base:=Vector3(0,1.5,5.2) if kind=="normal" else Vector3(0,1.45,6.6)
  camera.position=base*(1.-.12*hover)+Vector3(sin(clock*.25)*.25,sin(clock*.31)*.05,0)
  camera.look_at(Vector3(0,1.2,0),Vector3.UP)
  if subject and kind=="brutal":
@@ -156,7 +161,7 @@ func _dream_extras(rng: RandomNumberGenerator) -> void:
  # A pale sun with a soft halo, and a faded rainbow.
  var sun_shader:=Shader.new();sun_shader.code="shader_type spatial;render_mode unshaded,blend_add,depth_draw_never,cull_disabled,fog_disabled;void fragment(){vec2 d=UV*2.-1.;float r=length(d);ALBEDO=vec3(1.,.93,.85)*(smoothstep(.22,.2,r)*1.4+exp(-r*4.)*.55);ALPHA=1.;}"
  var sun_m:=ShaderMaterial.new();sun_m.shader=sun_shader
- var sun:=MeshInstance3D.new();var sq:=QuadMesh.new();sq.size=Vector2(60,60);sun.mesh=sq;sun.material_override=sun_m;viewport.add_child(sun);sun.look_at_from_position(Vector3(48,46,-150),Vector3(0,1.35,7.2),Vector3.UP);sun.rotate_object_local(Vector3.UP,PI)
+ var sun:=MeshInstance3D.new();var sq:=QuadMesh.new();sq.size=Vector2(60,60);sun.mesh=sq;sun.material_override=sun_m;viewport.add_child(sun);sun.look_at_from_position(Vector3(48,46,-150),Vector3(0,1.45,6.6),Vector3.UP);sun.rotate_object_local(Vector3.UP,PI)
  var bow_shader:=Shader.new();bow_shader.code="shader_type spatial;render_mode unshaded,blend_add,depth_draw_never,cull_disabled,fog_disabled;varying vec3 p;void vertex(){p=VERTEX;}vec3 hue(float h){return clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);}void fragment(){float r=length(p.xz);float t=clamp((r-36.)/6.,0.,1.);float edge=smoothstep(0.,.15,t)*smoothstep(1.,.85,t);ALBEDO=hue(t*.8)*edge*.28;ALPHA=1.;}"
  var bow_m:=ShaderMaterial.new();bow_m.shader=bow_shader
  var bow:=MeshInstance3D.new();var torus:=TorusMesh.new();torus.inner_radius=36.;torus.outer_radius=42.;torus.rings=96;torus.ring_segments=4;bow.mesh=torus;bow.material_override=bow_m

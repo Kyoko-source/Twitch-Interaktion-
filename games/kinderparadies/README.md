@@ -1,5 +1,13 @@
 # After Play — Kinderparadies
 
+## Aufwendigeres Zombie-Einhorn (5.9.3)
+
+- Das Einhorn ist neu gebaut (`tools/model-after-play-zombie-unicorn-v592.py`):
+  - Körper: Pferde-Anatomie mit Brustkorb, Kruppe und langem Hals, dazu ein hängender, offener Unterkiefer mit Zähnen und ein gebrochenes Bein mit Knochen.
+  - Fell: eine in Blender gebackene 2K-Textur, verwest, mit Blutergüssen und Schmutz an den Beinen.
+  - Horn, Mähne und Schweif: ein Spiralhorn mit Rillen und Riss sowie Mähne, Stirnlocke und Schweif aus geschwungenen Strähnen.
+  - Details: freiliegende Rippen und Schädelknochen, Nähte, ein zerrissenes Ohr und ein leuchtendes Auge.
+
 ## Geteilter Startbildschirm, Mikrofon-Pflicht (5.9.2)
 
 - „Neue Nachtschicht“ teilt den Bildschirm (`NightMenus.difficulty`, `DifficultyStage`):
