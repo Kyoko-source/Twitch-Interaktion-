@@ -1,5 +1,10 @@
 # After Play — Kinderparadies
 
+## Echte Sprühfarbe (5.9.4)
+
+- Graffiti im brutalen Modus werden einmal in eine Textur gerendert und dann von `spray-paint.gdshader` gesprüht. Dazu gehören wackelige Striche, raue Kanten, Sprühnebel, herablaufende Farbtropfen und abgeblätterte Stellen. Handgeschriebenes kommt in Caveat, Tags in Oswald.
+- Die Bremsschwellen sind jetzt runde, gelb-schwarze Gummi-Segmente mit Schrauben, die auf dem Asphalt liegen.
+
 ## Aufwendigeres Zombie-Einhorn (5.9.3)
 
 - Das Einhorn ist neu gebaut (`tools/model-after-play-zombie-unicorn-v592.py`):

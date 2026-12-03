@@ -56,9 +56,14 @@ func _rows() -> void:
  # Speed bumps, yellow and black.
  var yellow:=YardMesh.mat(Color("c9a23a"),.6);var black:=YardMesh.mat(Color("1b1b1b"),.7)
  for z: float in [-14.,-28.]:
+  # Rubber segments: half-round, lying flat on the asphalt across the aisle.
   for k in range(8):
-   var piece:=yard.slab(self,Vector3(-39.,.01,z+(k-3.5)*.5+.0),Vector3(3.6,.07,.5),yellow if k%2==0 else black,false)
-   piece.position=Vector3(-40.8+k*.5+.25,.01,z);piece.mesh.size=Vector3(.5,.07,.9)
+   var piece:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.16;c.bottom_radius=.16;c.height=.48;c.radial_segments=18
+   piece.mesh=c;piece.material_override=yellow if k%2==0 else black;piece.rotation.z=PI*.5;piece.scale=Vector3(.35,1.,1.)
+   piece.position=Vector3(-40.76+k*.5+.25,-.03,z);add_child(piece)
+   for b in [-.17,.17]:
+    var bolt:=MeshInstance3D.new();var bc:=CylinderMesh.new();bc.top_radius=.018;bc.bottom_radius=.022;bc.height=.02;bolt.mesh=bc;bolt.material_override=YardMesh.mat(Color("6d6f70"),.4,.8)
+    bolt.position=Vector3(-40.76+k*.5+.25+b,.025,z);add_child(bolt)
 
 # ---------------------------------------------------------------- planting
 static func flower_mesh() -> ArrayMesh:
@@ -530,9 +535,24 @@ func _food_truck() -> void:
  _scatter_on(root,AABB(Vector3(-1.,3.12,-.8),Vector3(2.,0,3.)),60)
 
 # ---------------------------------------------------------------- decay
+# Spray paint: the words are rendered once into a texture (a handwritten
+# font for scribbles, a condensed one for tags), then sprayed by a shader
+# with rough edges, overspray, drips and flaking.
+var graffiti: Array[MeshInstance3D]=[]
 func _graffiti(parent: Node3D,text: String,at: Vector3,yaw: float,size: float,color: Color,tilt:=0.) -> void:
- var label:=Label3D.new();label.text=text;label.font_size=96;label.pixel_size=size/96.;label.modulate=color;label.outline_size=8;label.outline_modulate=Color(color.darkened(.6),.8)
- label.shaded=true;label.double_sided=false;label.position=at;label.rotation=Vector3(0,yaw,tilt);label.alpha_cut=Label3D.ALPHA_CUT_DISCARD;parent.add_child(label)
+ var hand:=text!=text.to_upper()
+ var font: Font=load("res://assets/backstage-v270/Caveat.ttf") if hand else load("res://assets/Oswald.ttf")
+ var px:=160
+ var measure:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px)
+ var pad:=Vector2(70,60)
+ var view:=SubViewport.new();view.transparent_bg=true;view.size=Vector2i(int(measure.x+pad.x*2),int(measure.y*1.9+pad.y));view.render_target_update_mode=SubViewport.UPDATE_ONCE;view.disable_3d=true;add_child(view)
+ var label:=Label.new();label.text=text;label.add_theme_font_override("font",font);label.add_theme_font_size_override("font_size",px);label.add_theme_color_override("font_color",Color.WHITE)
+ label.position=Vector2(pad.x,pad.y*.5);label.rotation=deg_to_rad(rng.randf_range(-3.,3.));view.add_child(label)
+ var m:=ShaderMaterial.new();m.shader=load("res://assets/yard-v590/spray-paint.gdshader")
+ m.set_shader_parameter("text_tex",view.get_texture());m.set_shader_parameter("paint",color);m.set_shader_parameter("seed",rng.randf()*50.)
+ var aspect:=float(view.size.x)/view.size.y;m.set_shader_parameter("aspect",Vector2(aspect,1.))
+ var quad:=MeshInstance3D.new();var q:=QuadMesh.new();var h:=size*2.7;q.size=Vector2(h*aspect,h);quad.mesh=q;quad.material_override=m
+ quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;quad.position=at-Vector3(0,size*.35,0);quad.rotation=Vector3(0,yaw,tilt);parent.add_child(quad);graffiti.append(quad)
 
 func _decay() -> void:
  # Graffiti on the noise wall (seen from the platform), the wing and the booth.
