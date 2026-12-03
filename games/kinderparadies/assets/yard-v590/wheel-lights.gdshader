@@ -6,6 +6,7 @@ render_mode unshaded,blend_add,depth_draw_never,cull_disabled,shadows_disabled,f
 uniform float mode=0.;   // 0 colour chase, 1 all red, 2 off
 uniform float clock=0.;
 uniform float bright=1.;
+uniform float dark_spoke=-1.;
 varying vec4 data;
 void vertex(){
  data=INSTANCE_CUSTOM;
@@ -32,6 +33,7 @@ void fragment(){
   c=vec3(1.,.07,.03)*(.75+.25*sin(clock*1.7+data.x*6.283));
   if(data.w>.97)c*=.05;
  }
+ if(data.z<.5&&abs(data.x-dark_spoke)<.001)c=vec3(0.);
  ALBEDO=c*shape*bright*2.4;
  ALPHA=clamp(shape,0.,1.);
 }

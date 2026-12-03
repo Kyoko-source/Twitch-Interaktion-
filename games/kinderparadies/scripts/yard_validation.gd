@@ -25,7 +25,9 @@ func run(game: Node3D,verify: Callable) -> void:
  var normal:=game.menu.find_child("Difficulty_normal",true,false) as Button
  var brutal:=game.menu.find_child("Difficulty_brutal",true,false) as Button
  verify.call(game.phase=="difficulty" and normal!=null and brutal!=null,"New night shift does not ask for the difficulty")
- verify.call(brutal!=null and brutal.text==NightMenus.BRUTAL and normal.text=="Normal","Difficulty names are wrong")
+ var brutal_name:=game.menu.find_child("DifficultyName_brutal",true,false) as Label;var normal_name:=game.menu.find_child("DifficultyName_normal",true,false) as Label
+ verify.call(brutal_name!=null and brutal_name.text==NightMenus.BRUTAL and normal_name.text=="Normal","Difficulty names are wrong")
+ verify.call(game.menu.find_children("Stage_*","SubViewportContainer",true,false).size()==2,"The difficulty screen is not split into two 3D stages")
  # Brutal shift.
  var started:=Time.get_ticks_usec()
  game._start_hard_shift()
@@ -39,6 +41,7 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(yard.fence_panels.size()>60 and yard.signs.size()==4 and yard.board_lines.size()==4 and yard.hands.size()==2,"Fences, station signs, board or clock are missing")
  verify.call(w.backstage.exit_key_owned and game._exit_unlocked() and not game.archive.parking_key_found,"The glass door is still locked in brutal mode")
  verify.call(game.round_label.text.contains("ULTRA BRUTAL"),"HUD does not show the brutal mode: "+game.round_label.text)
+ verify.call(game.mic_wanted(),"The microphone is not forced on in the brutal mode")
  game._refresh_hud()
  # Through the open door into the yard: no escape ending.
  var guard: NightGuard=game.player
@@ -113,6 +116,16 @@ func run(game: Node3D,verify: Callable) -> void:
    "yard_board":verify.call(y.board_lines[0].text==HappylandYard.BOARD_WRONG[0],"Departure board unchanged")
    "yard_car":verify.call(y.car.position.distance_to(HappylandYard.CAR_BAY_WRONG)<.1,"Covered car did not move")
    "yard_sign":verify.call(y.signs.all(func(l):return l.text==HappylandYard.SIGN_WRONG),"Station sign unchanged")
+   "yard_gondola_color":verify.call(y.wheel.gondolas[9].get_surface_override_material(0)!=y.wheel.gondolas[3].get_surface_override_material(0) and y.wheel.gondolas[9].get_surface_override_material(0)!=YardWheel.cache.paints[3],"Gondola colour unchanged")
+   "yard_spoke_dark":verify.call(float(y.wheel.bulbs.get_shader_parameter("dark_spoke"))>0.,"No dark spoke")
+   "yard_train_display":verify.call(y.trains[0].displays[0].text.begins_with("RB 14"),"Train display unchanged")
+   "yard_red_coat":verify.call(y.trains[0].red_coat.visible,"No red coat in the train")
+   "yard_balloon":verify.call(y.lot.balloon_rubber.albedo_color.b>.5,"Balloon is not blue")
+   "yard_neon_letter":verify.call(y.lot.neon_dead==YardLot.NEON_DEAD_WRONG,"Neon letter unchanged")
+   "yard_lamp_off":verify.call(not y.lot.lamp_nodes[YardLot.LAMP_OFF].spot.visible,"Lamp still lit")
+   "yard_car_color":verify.call((y.lot.car_paints[0] as ShaderMaterial).get_shader_parameter("paint").g>(y.lot.car_paints[0] as ShaderMaterial).get_shader_parameter("paint").r,"Car still red")
+   "yard_cone":verify.call(y.lot.fallen_cones[0].rotation==Vector3.ZERO,"Cone still fallen")
+   "yard_truck_open":verify.call(not y.lot.shutter.visible,"Food truck shutter unchanged")
  # Brutal deck: only quiet catalogue anomalies, details and yard anomalies.
  var deck:=PatrolState.new();deck.hard=true;deck.start(5900)
  var seen: Array=[]
@@ -120,11 +133,12 @@ func run(game: Node3D,verify: Callable) -> void:
   deck.decide(deck.current!="none")
   if deck.current!="none":seen.append(deck.current)
  verify.call(not seen.is_empty() and seen.all(func(id):return id=="detail" or id.begins_with("yard_") or PatrolState.tier_of(id)>=2),"Brutal mode draws loud anomalies: "+str(seen))
- verify.call(deck.hard_strength()<=.42,"Brutal details are too large")
+ verify.call(deck.hard_strength()<=.2,"Brutal details are too large")
  # The normal shift has no yard and keeps its escape ending.
  game._request_shift()
  while game.world_loading:await game.get_tree().process_frame
  game.intro.skip();game.player.active=false
  verify.call(not game.state.hard and game.world.yard==null and not game._exit_unlocked(),"Normal mode builds the yard or unlocks the door")
  verify.call(game.player.camera.far<100.,"Normal mode keeps the yard view distance")
+ verify.call(not game.mic_wanted() or bool(game.settings.mic),"Microphone forced outside the brutal shift")
  game._main_menu()

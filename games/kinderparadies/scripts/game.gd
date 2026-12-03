@@ -243,6 +243,10 @@ func _start_hard_shift() -> void:
  if world_loading:return
  hard_request=true;_request_shift();hard_request=false
 
+# 5.9.2: Ultra Brutal always listens, whatever the settings say.
+func mic_wanted() -> bool:
+ return bool(settings.mic) or (state.hard and not state.endless and has_session)
+
 func _exit_unlocked() -> bool:
  return archive.parking_key_found or state.hard
 
@@ -397,7 +401,7 @@ func _intro_finished() -> void:
  if phase!="intro": return
  intro_pending=false;_resume();_save()
  if state.endless:_announce("Endlosmodus · Runde 1 · 3 Leben. Anfangs sind die Anomalien laut, später winzig.",7)
- elif state.hard:_announce("Fotografisches Gedächtnis · Die Glastür am alten Haupteingang ist offen.",9)
+ elif state.hard:_announce("Fotografisches Gedächtnis · Mikrofon an – sei leise. Die Glastür am alten Haupteingang ist offen.",9)
  else:_announce("Erster Rundgang. Verlasse den Fahrstuhl und präge dir den normalen Zustand ein.",7)
 
 func _persistent_text(path: String) -> String:
@@ -490,6 +494,7 @@ func _resume() -> void:
  menu_music.stop()
  player.camera.current=true;player.camera.fov=player.base_fov
  phase="play";menu.hide();hud.show();player.capture();room_audio.stop();world.archive.finale.voice.stream_paused=false
+ if mic:mic.enable(mic_wanted())
  player.lamp.visible=player.lamp_on
  world.atmosphere.set_active(true)
  world.pit_physics.tick(true,player)
@@ -703,7 +708,7 @@ func _apply_settings() -> void:
  if intro:intro.ticket.print_audio.bus="NightAmbience"
  if room_audio: room_audio.bus="NightAmbience"
  if menu_music: menu_music.bus="Master";menu_music.volume_db=linear_to_db(float(settings.menu_music))-9 if float(settings.menu_music)>0 else -80
- if mic:mic.set_device(str(settings.mic_device));mic.enable(bool(settings.mic))
+ if mic:mic.set_device(str(settings.mic_device));mic.enable(mic_wanted())
  player.sensitivity=float(settings.sensitivity);player.motion=bool(settings.motion);player.lamp.shadow_enabled=int(settings.quality)>0
  player.presence.motion_amount=float(settings.body_motion);player.presence.sound_amount=float(settings.body_audio);player.hands.enabled=bool(settings.hand_actions)
  if float(settings.body_audio)<=0:player.presence.breath.stop();player.presence.cloth.stop()

@@ -271,25 +271,38 @@ static func home(g: Node3D) -> void:
   advice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;advice.add_theme_font_override("font",menu_font());advice.add_theme_font_size_override("font_size",15);advice.add_theme_color_override("font_color",Color("d6b98c"))
   advice.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);advice.offset_left=-620;advice.offset_right=-35;advice.offset_top=-110;advice.offset_bottom=-80
   advice.grow_horizontal=Control.GROW_DIRECTION_BEGIN;advice.grow_vertical=Control.GROW_DIRECTION_BEGIN;advice.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;advice.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;g.menu.add_child(advice)
- var version: Label=g._label("v5.9.1",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
+ var version: Label=g._label("v5.9.2",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
 
 # 5.9.0: a new night shift asks for its difficulty first.
 const BRUTAL:="Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist"
 static func difficulty(g: Node3D) -> void:
- g.phase="difficulty";clear(g);backdrop(g,true)
- var column:=VBoxContainer.new();column.name="DifficultyMenu";column.position=Vector2(110,120);column.custom_minimum_size=Vector2(1000,0);column.add_theme_constant_override("separation",14);g.menu.add_child(column)
- var title: Label=g._label("SCHWIERIGKEIT",62,Color("e8e1c8"));title.add_theme_font_override("font",menu_font(500,3));column.add_child(title)
- var spacer:=Control.new();spacer.custom_minimum_size.y=12;column.add_child(spacer)
- var normal: Button=g._button("Normal",g._request_shift,true);normal.name="Difficulty_normal";normal.custom_minimum_size=Vector2(700,58);column.add_child(normal)
- var normal_line: Label=g._label("Dreizehn Rundgänge durch Happyland. Die Anomalien, die du kennst.",17,Color("a9a796"));normal_line.add_theme_font_override("font",menu_font());column.add_child(normal_line)
- var gap:=Control.new();gap.custom_minimum_size.y=10;column.add_child(gap)
- var brutal: Button=g._button(BRUTAL,g._start_hard_shift);brutal.name="Difficulty_brutal";brutal.custom_minimum_size=Vector2(1000,74);brutal.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- brutal.add_theme_color_override("font_color",Color("f0b09c"));column.add_child(brutal)
- var brutal_line: Label=g._paragraph("Winzige Details statt lauter Anomalien. Die Glastür am alten Haupteingang ist offen: Draußen dreht sich ein riesiges Riesenrad, gegenüber rast alle paar Sekunden ein Zug durch den Bahnhof. Auch dort kann sich alles verändern. Ein Entkommen gibt es nicht.",18)
- brutal_line.custom_minimum_size.x=1000;brutal_line.add_theme_color_override("font_color",Color("c99a8c"));column.add_child(brutal_line)
- var gap2:=Control.new();gap2.custom_minimum_size.y=16;column.add_child(gap2)
- var back: Button=g._button("Zurück",g._main_menu);back.name="DifficultyBack";back.custom_minimum_size=Vector2(700,56);column.add_child(back)
- normal.grab_focus();g._telemetry()
+ # 5.9.2: the screen splits in two. Left the party rabbit, right a zombie
+ # unicorn on a dreamcore meadow. Each half is one big button.
+ g.phase="difficulty";clear(g)
+ var halves:=[["normal","NORMAL","Normal","Dreizehn Rundgänge durch Happyland. Die Anomalien, die du kennst.",g._request_shift,Color("e8e1c8")],
+  ["brutal","ULTRA BRUTAL",BRUTAL,"Winzige Details statt lauter Anomalien, das Mikrofon ist immer an. Die Glastür am alten Haupteingang ist offen: Draußen dreht sich ein riesiges Riesenrad, gegenüber rast alle paar Sekunden ein Zug durch den Bahnhof. Auch dort kann sich alles verändern. Ein Entkommen gibt es nicht.",g._start_hard_shift,Color("ffb3c8")]]
+ for i in range(2):
+  var spec: Array=halves[i]
+  var half:=Control.new();half.name="DifficultyHalf_"+spec[0];half.position=Vector2(960*i,0);half.size=Vector2(960,1080);half.clip_contents=true;g.menu.add_child(half)
+  var stage:=DifficultyStage.new();stage.size=Vector2(960,1080);half.add_child(stage);stage.build(spec[0],Vector2i(960,1080))
+  var shade:=ColorRect.new();shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  var grad:=Shader.new();grad.code="shader_type canvas_item;uniform vec3 tint;uniform float dream=0.;void fragment(){float a=smoothstep(.42,1.,UV.y)*.88+smoothstep(.25,0.,UV.y)*.35;vec2 c=UV-.5;float vig=smoothstep(.35,.8,length(c*vec2(1.,.8)))*.55*dream;float n=fract(sin(dot(floor(FRAGCOORD.xy)+floor(TIME*24.),vec2(12.9898,78.233)))*43758.5453);COLOR=vec4(mix(tint,vec3(.35,.2,.4),vig),max(a,vig)+(n-.5)*.05*dream);}"
+  var gm:=ShaderMaterial.new();gm.shader=grad;gm.set_shader_parameter("tint",Vector3(.02,.025,.03) if i==0 else Vector3(.12,.05,.1));gm.set_shader_parameter("dream",1. if i==1 else 0.);shade.material=gm;half.add_child(shade)
+  var title: Label=g._label(spec[1],88 if i==0 else 76,spec[5]);title.name="DifficultyTitle_"+spec[0];title.add_theme_font_override("font",menu_font(500,4));title.position=Vector2(70,660);title.size=Vector2(820,110);half.add_child(title)
+  var name_label: Label=g._label(spec[2],22,Color("f0d6dc") if i==1 else Color("c9c4b1"));name_label.name="DifficultyName_"+spec[0];name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;name_label.position=Vector2(74,772);name_label.size=Vector2(820,70);name_label.add_theme_font_override("font",menu_font(600,1));half.add_child(name_label)
+  var text: Label=g._paragraph(spec[3],18);text.position=Vector2(74,860);text.size=Vector2(820,140);text.add_theme_color_override("font_color",Color("d8cfd6") if i==1 else Color("b9c2bd"));half.add_child(text)
+  var button:=Button.new();button.name="Difficulty_"+spec[0];button.flat=true;button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);button.focus_mode=Control.FOCUS_ALL;button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+  var clear_style:=StyleBoxEmpty.new();var focus_style:=StyleBoxFlat.new();focus_style.bg_color=Color(0,0,0,0);focus_style.border_color=spec[5];focus_style.set_border_width_all(3)
+  for state in ["normal","pressed","disabled"]:button.add_theme_stylebox_override(state,clear_style)
+  for state in ["hover","focus"]:button.add_theme_stylebox_override(state,focus_style)
+  button.pressed.connect(spec[4]);half.add_child(button)
+  button.mouse_entered.connect(func():stage.hovered=true);button.mouse_exited.connect(func():stage.hovered=false)
+  button.focus_entered.connect(func():stage.hovered=true);button.focus_exited.connect(func():stage.hovered=false)
+  if i==0:button.grab_focus.call_deferred()
+ var divider:=ColorRect.new();divider.color=Color(1,1,1,.35);divider.position=Vector2(959,0);divider.size=Vector2(2,1080);divider.mouse_filter=Control.MOUSE_FILTER_IGNORE;g.menu.add_child(divider)
+ var heading: Label=g._label("SCHWIERIGKEIT",34,Color("e8e1c8"));heading.add_theme_font_override("font",menu_font(500,6));heading.position=Vector2(0,48);heading.size=Vector2(1920,50);heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;heading.mouse_filter=Control.MOUSE_FILTER_IGNORE;g.menu.add_child(heading)
+ var back: Button=g._button("Zurück",g._main_menu);back.name="DifficultyBack";back.custom_minimum_size=Vector2(220,50);back.position=Vector2(50,40);g.menu.add_child(back)
+ g._telemetry()
 
 # 5.8.0: albums, achievements and credits, one click below the main menu.
 static func extras(g: Node3D) -> void:

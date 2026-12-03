@@ -21,6 +21,12 @@ var balloon: Node3D
 var balloon_string: MeshInstance3D
 var clock:=0.
 var cars: Array[Node3D]=[]
+var car_paints: Array[Material]=[]
+var lamp_nodes: Array[Dictionary]=[]
+var fallen_cones: Array[Node3D]=[]
+var shutter: MeshInstance3D
+var balloon_rubber: StandardMaterial3D
+var anomaly:="none"
 
 static func bay(row: float,start: float,i: int) -> Vector3:
  return Vector3(row,0,start+(i+.5)*2.5)
@@ -210,7 +216,7 @@ static func car_mesh(kind: String) -> ArrayMesh:
 func _car(kind: String,at: Vector3,yaw: float,paint_hex: String,flat:=false,leaves:=false) -> Node3D:
  var root:=Node3D.new();root.name="ParkedCar";root.position=at;root.rotation.y=yaw;add_child(root);cars.append(root)
  var body:=MeshInstance3D.new();body.mesh=car_mesh(kind)
- var paint: Material=w.graphics.patina(Color(paint_hex).darkened(.15),.3)
+ var paint: Material=w.graphics.patina(Color(paint_hex).darkened(.15),.3);car_paints.append(paint)
  body.set_surface_override_material(0,paint);root.add_child(body)
  var length:=4.5 if kind=="sedan" else 3.95 if kind=="hatch" else 4.8
  var width:=1.78 if kind!="van" else 1.92
@@ -310,7 +316,7 @@ func _ground_detail() -> void:
 # ---------------------------------------------------------------- furniture
 func _cone(at: Vector3,fallen:=false) -> void:
  var root:=Node3D.new();root.position=at;add_child(root)
- if fallen:root.rotation=Vector3(0,rng.randf()*TAU,PI*.5);root.position.y=.18
+ if fallen:fallen_cones.append(root);root.set_meta("ground",at);root.rotation=Vector3(0,rng.randf()*TAU,PI*.5);root.position.y=.18
  var body:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.03;c.bottom_radius=.17;c.height=.7;c.radial_segments=14;body.mesh=c;body.material_override=YardMesh.mat(Color("d4561c"),.6);body.position.y=.37;root.add_child(body)
  var band:=MeshInstance3D.new();var b:=CylinderMesh.new();b.top_radius=.085;b.bottom_radius=.11;b.height=.12;b.radial_segments=14;band.mesh=b;band.material_override=YardMesh.mat(Color("e8e6dc"),.3,.2);band.position.y=.45;root.add_child(band)
  var foot:=MeshInstance3D.new();var f:=BoxMesh.new();f.size=Vector3(.4,.03,.4);foot.mesh=f;foot.material_override=YardMesh.mat(Color("1a1a1a"),.8);foot.position.y=.015;root.add_child(foot)
@@ -371,7 +377,7 @@ func _balloon() -> void:
  # A red party balloon, still tied to the island lamp post.
  balloon=Node3D.new();balloon.name="LostBalloon";balloon.position=Vector3(-31.,0,-20.);add_child(balloon)
  var ball:=MeshInstance3D.new();var s:=SphereMesh.new();s.radius=.24;s.height=.56;s.radial_segments=20;s.rings=10;ball.mesh=s
- var rubber:=YardMesh.mat(Color("b81c1c"),.25,.1);rubber.clearcoat_enabled=true;rubber.clearcoat=.8;ball.material_override=rubber;ball.name="Balloon";balloon.add_child(ball)
+ var rubber:=YardMesh.mat(Color("b81c1c"),.25,.1);rubber.clearcoat_enabled=true;rubber.clearcoat=.8;ball.material_override=rubber;balloon_rubber=rubber;ball.name="Balloon";balloon.add_child(ball)
  balloon_string=MeshInstance3D.new();balloon.add_child(balloon_string)
  _pose_balloon()
 
@@ -423,9 +429,9 @@ func _lamps() -> void:
   var glass:=yard.slab(root,Vector3(1.2,5.83,0),Vector3(.5,.03,.3),YardMesh.mat(Color("2a2722"),.4) if broken else warm,false)
   glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   yard.solid(root,Vector3(0,1.5,0),Vector3(.26,3.,.26))
-  if broken:continue
+  lamp_nodes.append({"glass":glass,"spot":null,"lit":glass.material_override})
   var spot:=SpotLight3D.new();spot.name="WarmLampLight";spot.position=Vector3(1.2,5.75,0);spot.rotation.x=-PI*.5
-  spot.light_color=Color("ffb14e");spot.light_energy=3.3;spot.spot_range=13.;spot.spot_angle=72.;spot.spot_attenuation=.9;spot.shadow_enabled=false;spot.light_volumetric_fog_energy=.8;root.add_child(spot)
+  spot.light_color=Color("ffb14e");spot.light_energy=3.3;spot.spot_range=13.;spot.spot_angle=72.;spot.spot_attenuation=.9;spot.shadow_enabled=false;spot.light_volumetric_fog_energy=.8;root.add_child(spot);lamp_nodes[-1].spot=spot
   if i==4 or i==9:
    var own:=warm.duplicate() as StandardMaterial3D;glass.material_override=own
    lamp_flicker.append({"light":spot,"glass":own,"rate":2.3+i*.4})
@@ -493,7 +499,7 @@ func _food_truck() -> void:
  yard.slab(body,Vector3(1.155,2.05,.6),Vector3(.02,1.1,2.8),YardMesh.mat(Color("0c0c0c"),.9),false)
  w.box(body,Vector3(1.3,1.45,.6),Vector3(.35,.08,3.),steel)
  var shutter:=YardMesh.pbr("corrugated_iron_02",Color("8d8a7e"),1.2,.5)
- yard.slab(body,Vector3(1.17,2.35,.6),Vector3(.03,.55,2.85),shutter,false)
+ self.shutter=yard.slab(body,Vector3(1.17,2.35,.6),Vector3(.03,.55,2.85),shutter,false)
  var awning:=YardMesh.mat(Color("b8443a"),.8,0.,load("res://assets/paint.png"));awning.cull_mode=BaseMaterial3D.CULL_DISABLED
  var cover:=yard.slab(body,Vector3(1.75,3.05,-.1),Vector3(1.2,.02,1.5),awning,false);cover.rotation.z=-.35
  var torn:=yard.slab(body,Vector3(1.85,2.75,1.3),Vector3(.02,.9,.6),awning,false);torn.rotation=Vector3(.2,0,.15)
@@ -564,3 +570,22 @@ func _decay() -> void:
  for k in range(5):bags.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(rng.randf_range(.7,1.2),rng.randf_range(.6,.9),rng.randf_range(.7,1.1))),Vector3(-35.4+rng.randf_range(-.9,.9),.18,-2.+rng.randf_range(-.8,.8))))
  YardMesh.multi(self,"RubbishBags",bag,bags,YardMesh.mat(Color("17191a"),.25,.1))
  _scatter_on(self,AABB(Vector3(-36.8,-.027,-3.2),Vector3(2.6,0,2.4)),80)
+
+# ---------------------------------------------------------------- anomalies
+const NEON_DEAD:=5
+const NEON_DEAD_WRONG:=1
+const LAMP_OFF:=6
+func configure(id: String) -> void:
+ anomaly=id
+ balloon_rubber.albedo_color=Color("2a63c9") if id=="yard_balloon" else Color("b81c1c")
+ for m in neon_letters:m.emission_energy_multiplier=6.
+ neon_dead=NEON_DEAD_WRONG if id=="yard_neon_letter" else NEON_DEAD
+ neon_letters[neon_dead].emission_energy_multiplier=0.
+ var lamp: Dictionary=lamp_nodes[LAMP_OFF]
+ if lamp.spot:(lamp.spot as Light3D).visible=id!="yard_lamp_off"
+ (lamp.glass as MeshInstance3D).material_override=YardMesh.mat(Color("2a2722"),.4) if id=="yard_lamp_off" else lamp.lit
+ (car_paints[0] as ShaderMaterial).set_shader_parameter("paint",Color("3f6a34") if id=="yard_car_color" else Color("8c2f2a").darkened(.15))
+ for cone in fallen_cones:
+  if id=="yard_cone" and cone==fallen_cones[0]:cone.rotation=Vector3.ZERO;cone.position=cone.get_meta("ground")
+  elif cone.rotation==Vector3.ZERO:cone.rotation=Vector3(0,1.,PI*.5);cone.position=cone.get_meta("ground")+Vector3(0,.18,0)
+ shutter.visible=id!="yard_truck_open"

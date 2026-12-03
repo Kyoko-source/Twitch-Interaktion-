@@ -26,7 +26,7 @@ const WALL_X:=-74.8
 const LINE_LENGTH:=840.
 const STOP_HEAD:=-79.
 const START_TIME:=3*3600+13*60
-const IDS:=["yard_wheel_reverse","yard_wheel_stopped","yard_gondola_missing","yard_wheel_red","yard_train_stops","yard_passengers","yard_train_dark","yard_clock","yard_board","yard_car","yard_sign"]
+const IDS:=["yard_wheel_reverse","yard_wheel_stopped","yard_gondola_missing","yard_wheel_red","yard_train_stops","yard_passengers","yard_train_dark","yard_clock","yard_board","yard_car","yard_sign","yard_gondola_color","yard_spoke_dark","yard_train_display","yard_red_coat","yard_balloon","yard_neon_letter","yard_lamp_off","yard_car_color","yard_cone","yard_truck_open"]
 const SIGN:="Happyland"
 const SIGN_WRONG:="Happylnd"
 const BOARD:=["03:13   RB 13   Sonderfahrt","Zugdurchfahrt · Bitte Abstand halten"]
@@ -590,6 +590,8 @@ func configure(id: String) -> void:
  for train in trains:
   train.set_dark(anomaly=="yard_train_dark")
   train.set_stare(anomaly=="yard_passengers")
+  train.set_variant(anomaly)
+ if lot:lot.configure(anomaly)
  for label in signs:label.text=SIGN_WRONG if anomaly=="yard_sign" else SIGN
  var lines: Array=BOARD_WRONG if anomaly=="yard_board" else BOARD
  for i in range(board_lines.size()):board_lines[i].text=lines[i%2]

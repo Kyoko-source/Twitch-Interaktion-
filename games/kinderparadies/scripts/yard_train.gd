@@ -57,6 +57,8 @@ var roll_rear: AudioStreamPlayer3D
 var horn: AudioStreamPlayer3D
 var brake: AudioStreamPlayer3D
 var seed_value:=0
+var displays: Array[Label3D]=[]
+var red_coat: MeshInstance3D
 
 static func length() -> float:
  return NOSE*2+COACHES*COACH_LEN+(COACHES-1)*GAP
@@ -331,6 +333,8 @@ func build(direction: float,start_offset: float,stop_at: float,rng_seed: int) ->
   for c: float in WINDOWS:standing.append(Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3(side*1.08,FLOOR,c+rng.randf_range(-.25,.25))))
   var starers:=YardMesh.multi(coach,"StaringPassengers",_person(true),standing,null);starers.hide()
   people.append(seated);people.append(starers)
+  if i==2:
+   red_coat=MeshInstance3D.new();red_coat.name="RedCoatPassenger";red_coat.mesh=_person(false);red_coat.set_surface_override_material(0,YardMesh.mat(Color("a3161a"),.8));red_coat.transform=spots[0];coach.add_child(red_coat);red_coat.hide()
   var lamp:=OmniLight3D.new();lamp.name="SaloonLight";lamp.position=Vector3(0,3.1,0);lamp.light_color=Color("fff0d6");lamp.light_energy=1.7;lamp.omni_range=10.;lamp.omni_attenuation=1.4;lamp.shadow_enabled=false;lamp.light_volumetric_fog_energy=0.;coach.add_child(lamp);lights.append(lamp)
   for d: float in DOORS:
    for s: float in [-1.,1.]:
@@ -351,7 +355,7 @@ func build(direction: float,start_offset: float,stop_at: float,rng_seed: int) ->
    lamp.set_meta("front",front)
   var top:=MeshInstance3D.new();var small:=BoxMesh.new();small.size=Vector3(.2,.1,.04);top.mesh=small;top.material_override=m.head if front else m.tail;top.position=Vector3(0,3.5,.72);top.rotation.x=-.6;cab.add_child(top);lamps.append(top);top.set_meta("front",front)
   var display:=Label3D.new();display.name="DestinationDisplay";display.text="RB 13  Sonderfahrt";display.font_size=40;display.pixel_size=.0042;display.modulate=Color("ffa640");display.shaded=false;display.outline_size=0
-  display.position=Vector3(0,3.18,1.06);display.rotation.x=-.83;display.double_sided=false;cab.add_child(display)
+  display.position=Vector3(0,3.18,1.06);display.rotation.x=-.83;display.double_sided=false;cab.add_child(display);displays.append(display)
   if front:
    beam=SpotLight3D.new();beam.name="HeadlightBeam";beam.position=Vector3(0,1.5,NOSE+.3);beam.basis=Basis.looking_at(Vector3(0,-.05,1),Vector3.UP)
    beam.light_color=Color("fff1da");beam.light_energy=7.;beam.spot_range=75.;beam.spot_angle=17.;beam.spot_attenuation=.7;beam.shadow_enabled=false;beam.light_volumetric_fog_energy=2.;cab.add_child(beam)
@@ -451,3 +455,7 @@ func tick(clock: float,active: bool) -> void:
 
 func snapshot() -> Dictionary:
  return {"head":head,"speed":speed_now,"visible":visible,"dark":dark,"stare":stare,"stops":stopping(),"door_open":door_open,"period":period,"cycle":cycle}
+
+func set_variant(id: String) -> void:
+ for d in displays:d.text="RB 14  Sonderfahrt" if id=="yard_train_display" else "RB 13  Sonderfahrt"
+ red_coat.visible=id=="yard_red_coat" and not stare

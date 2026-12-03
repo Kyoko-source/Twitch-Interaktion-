@@ -303,7 +303,10 @@ func configure(id: String) -> void:
   "yard_wheel_stopped":mode="stopped"
   "yard_wheel_red":mode="red"
   "yard_gondola_missing":missing=13
- for i in range(gondolas.size()):gondolas[i].visible=i!=missing
+ for i in range(gondolas.size()):
+  gondolas[i].visible=i!=missing
+  gondolas[i].set_surface_override_material(0,cache.paints[(i+(3 if id=="yard_gondola_color" and i==9 else 0))%COLORS.size()])
+ bulbs.set_shader_parameter("dark_spoke",7./GONDOLAS if id=="yard_spoke_dark" else -1.)
  bulbs.set_shader_parameter("mode",1. if mode=="red" else 0.)
 
 func spin_speed() -> float:

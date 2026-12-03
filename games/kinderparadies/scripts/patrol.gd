@@ -89,6 +89,16 @@ const YARD:=[
  {"id":"yard_board","name":"Die Anzeigetafel kündigt einen Halt an.","zone":"Bahnhof"},
  {"id":"yard_car","name":"Das abgedeckte Auto steht auf einem anderen Parkplatz.","zone":"Parkplatz"},
  {"id":"yard_sign","name":"Auf dem Bahnhofsschild fehlt ein Buchstabe.","zone":"Bahnhof"},
+ {"id":"yard_gondola_color","name":"Eine Gondel am Riesenrad hat eine andere Farbe.","zone":"Parkplatz"},
+ {"id":"yard_spoke_dark","name":"An einer Speiche des Riesenrads sind die Lichter aus.","zone":"Parkplatz"},
+ {"id":"yard_train_display","name":"Auf der Zuganzeige steht RB 14 statt RB 13.","zone":"Bahnhof"},
+ {"id":"yard_red_coat","name":"Im Zug sitzt ein Fahrgast in einem roten Mantel.","zone":"Bahnhof"},
+ {"id":"yard_balloon","name":"Der Luftballon an der Laterne ist blau.","zone":"Parkplatz"},
+ {"id":"yard_neon_letter","name":"Auf der Neon-Tafel ist ein anderer Buchstabe dunkel.","zone":"Parkplatz"},
+ {"id":"yard_lamp_off","name":"Eine andere Laterne auf dem Parkplatz ist aus.","zone":"Parkplatz"},
+ {"id":"yard_car_color","name":"Das rote Auto auf dem Parkplatz ist grün.","zone":"Parkplatz"},
+ {"id":"yard_cone","name":"Das umgefallene Hütchen steht wieder.","zone":"Parkplatz"},
+ {"id":"yard_truck_open","name":"Der Rolladen am Imbisswagen ist ganz offen.","zone":"Parkplatz"},
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -237,7 +247,7 @@ func _next() -> void:
 
 # Detail size in brutal mode: small from the start, tiny by the last rounds.
 func hard_strength() -> float:
- return lerpf(.42,.14,clampf(streak/12.,0.,1.))
+ return lerpf(.2,.05,clampf(streak/12.,0.,1.))
 
 # Brutal mode: a tiny detail change, a yard anomaly or a quiet catalogue
 # anomaly. Nothing repeats within one attempt.
@@ -245,14 +255,14 @@ func _draw_hard() -> String:
  var seen:=_seen()
  var roll:=rng.randf()
  var pool: Array[String]=[]
- if roll<.45:
+ if roll<.5:
   detail={"seed":rng.randi(),"strength":hard_strength()};return "detail"
- if roll<.75:
+ if roll<.9:
   for anomaly in YARD:
    if anomaly.id not in seen:pool.append(anomaly.id)
  if pool.is_empty():
   for anomaly in ANOMALIES:
-   if tier_of(anomaly.id)>=2 and anomaly.id not in seen:pool.append(anomaly.id)
+   if tier_of(anomaly.id)==3 and anomaly.id not in seen:pool.append(anomaly.id)
  if pool.is_empty():
   detail={"seed":rng.randi(),"strength":hard_strength()};return "detail"
  return pool[rng.randi_range(0,pool.size()-1)]

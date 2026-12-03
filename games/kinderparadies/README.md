@@ -1,5 +1,25 @@
 # After Play — Kinderparadies
 
+## Geteilter Startbildschirm, Mikrofon-Pflicht (5.9.2)
+
+- „Neue Nachtschicht“ teilt den Bildschirm (`NightMenus.difficulty`, `DifficultyStage`):
+  - links NORMAL mit dem Partyhasen im Lichtkegel, mit Staub, Konfetti und Ballons;
+  - rechts ULTRA BRUTAL mit einem eigenen Zombie-Einhorn (`tools/model-after-play-zombie-unicorn-v592.py`) auf einer Dreamcore-Wiese mit Regenbogen, Wolken, Treppe ins Nichts, Türrahmen, Schaukel, riesigen Blumen und Lichtfunken.
+- Ultra Brutal: Das Mikrofon ist immer an (`mic_wanted`).
+- Die Detail-Anomalien sind viel kleiner (Stärke 0,2 → 0,05). Gezogen werden nur noch Details, Anomalien draußen und leise Katalog-Anomalien der Stufe 3.
+- Zehn neue feine Anomalien draußen:
+  - Gondel in anderer Farbe;
+  - dunkle Speiche;
+  - „RB 14“ auf der Zuganzeige;
+  - Fahrgast im roten Mantel;
+  - blauer Ballon;
+  - anderer toter Neon-Buchstabe;
+  - Laterne aus;
+  - grünes statt rotes Auto;
+  - Hütchen steht;
+  - Rolladen offen.
+- Test: `--yard-only` (76 Prüfungen).
+
 ## Parkplatz mit Leben (5.9.1)
 
 - Brutaler Modus: Der Parkplatz ist ausgestattet (`YardLot`):

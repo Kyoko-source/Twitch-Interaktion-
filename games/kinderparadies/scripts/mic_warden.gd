@@ -120,7 +120,7 @@ func _hud(show: bool) -> void:
  for i in range(3):hud_dots[i].color=Color("d81e24") if i<strikes else Color(1,1,1,.18)
 
 func listening() -> bool:
- return bool(g.settings.get("mic",false)) and g.mic and g.mic.enabled
+ return g.mic_wanted() and g.mic and g.mic.enabled
 
 func running() -> bool:
  return stage!="idle"
