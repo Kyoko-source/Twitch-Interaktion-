@@ -1,0 +1,13 @@
+**AFTER PLAY – Patch 5.8.1**
+
+**Klettergerüst**
+• Die Rampen im Klettergerüst sind jetzt von allen Seiten fest. Bisher waren sie von unten unsichtbar, und man konnte hineinlaufen und darin stecken bleiben.
+
+**Nie wieder feststecken**
+• Steckst du irgendwo fest, setzt dich das Spiel nach zwei Sekunden automatisch an die letzte sichere Stelle zurück.
+• Neu im Pausenmenü: „Feststecken? Befreien“. Damit kommst du auch aus Lücken und Ecken heraus, aus denen du sonst nicht mehr wegkommst.
+
+**Tutorial**
+• Nach dem Tutorial schwebt der Partyhase im Hauptmenü nicht mehr weiter in der Luft, und die roten Pfeile verschwinden wieder.
+
+Download: https://my-aviary.de · auch auf itch.io
