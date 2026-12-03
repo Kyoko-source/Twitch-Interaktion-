@@ -98,6 +98,7 @@ func _ready() -> void:
  var show_warning:=not (AUTHOR_TOOLS and ("--self-test" in OS.get_cmdline_user_args() or "--render-qa" in OS.get_cmdline_user_args() or "--trailer" in OS.get_cmdline_user_args() or "--trailer-preview" in OS.get_cmdline_user_args()))
  if show_warning:AudioServer.set_bus_mute(0,true)
  player=NightGuard.new();add_child(player);player.camera.current=true
+ player.unstuck.connect(func(_automatic: bool):_announce("Du hast festgesteckt und bist ein Stück zurückgesetzt worden.",5))
  _build_world("none");player.reset_pose();menu_reference_ready=true
  _audio();_ui();door_failure=DoorFailure.new();player.camera.add_child(door_failure)
  achievements=AfterPlayAchievements.new();add_child(achievements);achievements.build(self)
@@ -498,7 +499,15 @@ func _pause() -> void:
  column.add_child(_button("Rundgang fortsetzen",_resume,true))
  column.add_child(_button("Einstellungen",func():_settings("pause")))
  column.add_child(_button("Dienstanweisung",func():_help("pause")))
+ column.add_child(_button("Feststecken? Befreien",_unstick_from_pause))
  column.add_child(_button("Zum Hauptmenü",_main_menu));_telemetry()
+
+func _unstick_from_pause() -> void:
+ # Manual rescue reaches further back than the automatic one: it also frees
+ # the guard from gaps and pits where nothing overlaps the body.
+ var freed:=player.rescue(2.5)
+ _resume()
+ _announce("Zurückgesetzt an eine sichere Stelle." if freed else "Keine sichere Stelle bekannt. Lauf ein paar Schritte und versuch es nochmal.",5)
 
 func _help(back: String) -> void:
  phase="help";return_phase=back

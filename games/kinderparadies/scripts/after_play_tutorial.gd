@@ -27,6 +27,7 @@ var arrows: Array[Node3D]=[]
 var arrow_root: Node3D
 var rabbit: Node3D
 var rabbit_base:=Vector3.ZERO
+var rabbit_turn:=Vector3.ZERO
 var screen: Control
 
 func build(game: Node3D) -> void:
@@ -53,6 +54,10 @@ func stop() -> void:
  active=false;step="normal";wrong=0
  if fade_tween:fade_tween.kill()
  box.hide();reminder.hide();_close_screen();hide()
+ # The main menu shows this same room: put the rabbit back on its corner and
+ # take the see-through arrows down, or both stay frozen behind the menu.
+ if is_instance_valid(rabbit):rabbit.position=rabbit_base;rabbit.rotation=rabbit_turn
+ if is_instance_valid(arrow_root):arrow_root.queue_free()
  arrows.clear();arrow_root=null;rabbit=null
 
 # The big text in the middle; after a while it gives way and only the short
@@ -116,7 +121,7 @@ func done_text() -> void:
 # The rabbit lifts off its corner and drifts there.
 func float_rabbit(w: PlayWorld) -> void:
  rabbit=w.polish.party_mascot if w and w.polish else null
- if rabbit:rabbit_base=rabbit.position;rabbit.position.y+=FLOAT_HEIGHT
+ if rabbit:rabbit_base=rabbit.position;rabbit_turn=rabbit.rotation;rabbit.position.y+=FLOAT_HEIGHT
 
 # Lots of blinking arrows, seen through every wall, all pointing at the red door.
 func show_arrows(w: PlayWorld) -> void:

@@ -57,7 +57,11 @@ func run(g: Node3D,verify: Callable) -> void:
  for number in [2,3]:
   g._show_ending(number);var other: EndCredits=g.end_credits;other.tick(other.title_length()+1.)
   await other.wait_prepared();other.finish_scroll()
-  verify.call(other.afterglow is EndingAfterglow and other.music.playing and not g.world.party.enabled,"Celebration incorrectly replaces ending "+str(number))
+  # Ending 3 drives home and then goes straight to the end card (no venue shot).
+  if number==3:
+   other.finish_scroll()
+   verify.call(other.done and other.afterglow==null and not g.world.party.enabled,"Celebration incorrectly replaces ending 3")
+  else:verify.call(other.afterglow is EndingAfterglow and other.music.playing and not g.world.party.enabled,"Celebration incorrectly replaces ending "+str(number))
   other.tick(17);g._main_menu()
  g._new_shift();g.intro.skip();g.player.active=false
 

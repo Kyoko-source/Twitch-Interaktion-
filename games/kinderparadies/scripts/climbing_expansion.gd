@@ -70,8 +70,16 @@ func ramp(parent: Node3D,a: Vector3,b: Vector3,width: float,id: String) -> MeshI
  var n: Vector3=(b-a).cross(side).normalized()
  if n.y<0:n=-n
  SkyTube.quad(tool,a-side,a+side,b-side,b+side,n)
- for sign_value in [-1,1]:SkyTube.quad(tool,a+side*sign_value,b+side*sign_value,a+side*sign_value-Vector3.UP*.14,b+side*sign_value-Vector3.UP*.14,side.normalized()*sign_value)
+ var drop:=Vector3.UP*.14
+ for sign_value in [-1,1]:SkyTube.quad(tool,a+side*sign_value,b+side*sign_value,a+side*sign_value-drop,b+side*sign_value-drop,side.normalized()*sign_value)
+ # Closed slab: a padded underside and end caps, so the ramp is visible and
+ # solid when seen or touched from below (players got stuck inside it).
+ SkyTube.quad(tool,a-side-drop,a+side-drop,b-side-drop,b+side-drop,-n)
+ var along:=(b-a).normalized()
+ SkyTube.quad(tool,a-side,a+side,a-side-drop,a+side-drop,-along)
+ SkyTube.quad(tool,b-side,b+side,b-side-drop,b+side-drop,along)
  var mesh:=MeshInstance3D.new();mesh.name=id;mesh.mesh=tool.commit();mesh.material_override=w.materials.red;parent.add_child(mesh);mesh.create_trimesh_collision()
+ for collider in mesh.find_children("*","CollisionShape3D",true,false):(collider.shape as ConcavePolygonShape3D).backface_collision=true
  mesh.set_meta("foot_surface","rubber")
  for sign_value in [-1,1]:w.tube(parent,a+side*sign_value+Vector3.UP*.035,b+side*sign_value+Vector3.UP*.035,.045,w.materials.gold)
  return mesh

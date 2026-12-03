@@ -85,8 +85,12 @@ func run(game: Node3D,verify: Callable) -> void:
  var shots:=t.screen.find_children("TutorialShot*","TextureRect",true,false)
  verify.call(shots.size()==4 and shots.all(func(s):return s.texture!=null and s.texture.get_size()==Vector2(680,800) and s.size==Vector2(340,400)),"The uninstall picture does not show the four real screenshots")
  await shot(game,"give-up")
+ var mascot: Node3D=t.rabbit;var mascot_base: Vector3=t.rabbit_base
  (t.screen.find_child("TutorialGiveUpBack",true,false) as Button).pressed.emit()
  verify.call(game.phase=="menu" and not t.active and not t.visible,"The uninstall picture does not lead back to the main menu")
+ # The menu shows the same room: no floating rabbit, no red arrows behind it.
+ await tree.process_frame
+ verify.call(mascot.position.is_equal_approx(mascot_base) and game.world.find_child("TutorialArrows",true,false)==null,"The main menu still shows the floating rabbit or the tutorial arrows")
  # The right way: green, then red.
  game._start_tutorial();game.intro.skip();await tree.process_frame
  game.phase="lift";game._finish_lift(false);game.intro.skip();await tree.process_frame
@@ -94,6 +98,8 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(game.phase=="tutorial_end" and t.title.text=="Richtig!","The red door in the anomaly round is not praised")
  game._main_menu()
  verify.call(not t.active and game.phase=="menu" and not game.transition_shade.visible,"Leaving the tutorial leaves something behind")
+ var resting: Node3D=game.world.polish.party_mascot
+ verify.call(resting.position.y<mascot_base.y+.05,"The rabbit still floats in the main menu after the tutorial")
  verify.call(game._persistent_text(game.SAVE)==before and not game.has_session,"The tutorial touched the shift save")
  print("Tutorial checks done")
 

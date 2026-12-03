@@ -14,7 +14,8 @@ func run(g: Node3D,verify: Callable) -> void:
  verify.call(AfterPlayLanguage.t("RUNDGANG 03 / 13")=="PATROL 03 / 13","Formatted patrol HUD is untranslated")
  verify.call(AfterPlayLanguage.t("E · Zeitung einsammeln")=="E · Collect Newspaper","Specific collection template loses to generic E template")
  verify.call(AfterPlayLanguage.t("E · Rote Tür – Anomalie")=="E · Red door – Anomaly","Door interaction is not translated recursively")
- var credits:=EndCredits.new();credits.ending_number=3
+ # 4.10.0: the plush ending (4) is the secret one; ending 3 is "ENDE 3/3".
+ var credits:=EndCredits.new();credits.ending_number=4
  verify.call(credits.end_title()=="Secret Ending","Ending card ignores the selected language");credits.free()
  var note: Label=g._label(EndCredits.KYOKO_NOTE)
  verify.call(note.text.begins_with("Thank you for playing my project."),"Kyoko's credits note has no English translation");note.free()

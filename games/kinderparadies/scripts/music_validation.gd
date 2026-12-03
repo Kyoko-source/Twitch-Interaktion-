@@ -27,12 +27,17 @@ func run(game: Node3D,verify: Callable) -> void:
  for ending in [1,2,3]:
   game._show_ending(ending)
   var credits: EndCredits=game.end_credits;credits.tick(credits.title_length()+1)
+  # Ending 3: the drive home comes first; the song starts with the roll after it.
+  if ending==3:credits._end_drive();credits.tick(1.)
   for i in range(5):await game.get_tree().physics_frame
   verify.call(credits.music.playing and credits.music.stream.resource_path==EndCredits.MUSIC,"Ending "+str(ending)+" does not play Fern and Feather")
   verify.call(credits.music.stream.get_length()>100 and credits.music.volume_db> -12,"Credits MP3 is truncated or inaudible")
   await credits.wait_prepared();credits.finish_scroll();credits.tick(.3)
   await game.get_tree().physics_frame;await game.get_tree().physics_frame
-  verify.call(credits.afterglow!=null and (game.world.party.audio.playing and not credits.music.playing if ending==1 else credits.music.playing),"Credits-to-outro music handoff is incorrect")
-  credits._finish_afterglow()
+  if ending==3:
+   verify.call(credits.done and credits.afterglow==null and credits.actions.visible,"Ending 3 does not go straight to its end card")
+  else:
+   verify.call(credits.afterglow!=null and (game.world.party.audio.playing and not credits.music.playing if ending==1 else credits.music.playing),"Credits-to-outro music handoff is incorrect")
+   credits._finish_afterglow()
   verify.call(not credits.music.playing,"Finished credits leave a music loop running")
  game._main_menu();game.set_process(true)

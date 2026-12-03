@@ -38,6 +38,14 @@ var foley: GuardFoley
 # Wave mode modifiers (perks, events); 1.0 everywhere else.
 var speed_scale:=1.0
 var gravity_scale:=1.0
+# Unstuck: recent standing spots that were clear of solid geometry.
+signal unstuck(automatic: bool)
+const STUCK_SECONDS:=2.0
+var safe_points: Array[Dictionary]=[]
+var safe_clock:=0.0
+var stuck_time:=0.0
+var last_tick_position:=Vector3.ZERO
+var stuck_probe: CapsuleShape3D
 
 func _ready() -> void:
  var shape:=CapsuleShape3D.new();shape.radius=.28;shape.height=1.7
@@ -144,6 +152,7 @@ func _physics_process(delta: float) -> void:
   carried.carry_target=obstacle.position+obstacle.normal*.3 if obstacle else destination
   if carried.global_position.distance_to(origin)>3.5: drop_prop()
  if global_position.y < -5: global_position=Vector3(-6.2,0,8.5)
+ _track_stuck(delta)
  if direction.length()>.1 and is_on_floor():
   walk_clock+=delta*(9 if speed>3 else 6)
   step_clock+=delta
@@ -201,6 +210,64 @@ func reset_pose() -> void:
  drop_prop()
  global_position=Vector3(-6.2,0,8.5);rotation.y=0;camera.rotation=Vector3.ZERO;velocity=Vector3.ZERO
  jump_buffer=0;coyote=0;was_airborne=false;landing_offset=0;fright=0;bounce_speed=6.2
+ forget_safe_points()
+
+func forget_safe_points() -> void:
+ safe_points.clear();stuck_time=0;safe_clock=0;last_tick_position=global_position
+
+# True while the body (slightly shrunk, feet lifted) cuts into static level
+# geometry. Contacts from merely touching a wall or the floor do not count.
+func embedded() -> bool:
+ if not stuck_probe: stuck_probe=CapsuleShape3D.new()
+ stuck_probe.radius=.2;stuck_probe.height=maxf(.45,capsule.height-.3)
+ var query:=PhysicsShapeQueryParameters3D.new();query.shape=stuck_probe;query.collision_mask=1;query.exclude=[get_rid()];query.margin=0
+ query.transform=Transform3D(Basis.IDENTITY,global_position+Vector3(0,collider.position.y+.05,0))
+ for hit in get_world_3d().direct_space_state.intersect_shape(query,8):
+  if hit.collider is StaticBody3D: return true
+ return false
+
+func _track_stuck(delta: float) -> void:
+ # A jump of several metres in one frame is a scripted teleport: old spots are stale.
+ if global_position.distance_to(last_tick_position)>3.0: safe_points.clear()
+ last_tick_position=global_position
+ var inside:=embedded()
+ stuck_time=stuck_time+delta if inside else 0.0
+ if stuck_time>STUCK_SECONDS:
+  if rescue(1.0): unstuck.emit(true)
+  stuck_time=0;return
+ safe_clock+=delta
+ if inside or not is_on_floor() or safe_clock<.4: return
+ safe_clock=0
+ if safe_points.is_empty() or safe_points[-1].pos.distance_to(global_position)>.75:
+  safe_points.append({"pos":global_position,"crouch":crouching})
+  if safe_points.size()>40: safe_points.pop_front()
+
+# Puts the guard back on the newest safe spot at least min_distance away
+# (falling back to the oldest one). Returns false when nothing is known yet.
+func rescue(min_distance: float) -> bool:
+ if safe_points.is_empty(): return _lift_free()
+ var target: Dictionary=safe_points[0]
+ for i in range(safe_points.size()-1,-1,-1):
+  if safe_points[i].pos.distance_to(global_position)>=min_distance: target=safe_points[i];break
+ # Drop the spots after the chosen one; they lead back into the trap.
+ while safe_points.size()>0 and safe_points[-1]!=target: safe_points.pop_back()
+ drop_prop();set_crouch(bool(target.crouch))
+ global_position=target.pos;velocity=Vector3.ZERO;last_tick_position=global_position
+ stuck_time=0;jump_buffer=0;coyote=0
+ return true
+
+# No known safe spot (e.g. right after a teleport): climb straight up out of
+# the geometry, so a body inside a slab ends up standing on top of it.
+func _lift_free() -> bool:
+ if not embedded(): return false
+ var start:=global_position
+ for step in range(1,13):
+  global_position=start+Vector3.UP*step*.25
+  if not embedded():
+   velocity=Vector3.ZERO;last_tick_position=global_position;stuck_time=0
+   return true
+ global_position=start
+ return false
 
 func set_crouch(value: bool) -> void:
  crouching=value

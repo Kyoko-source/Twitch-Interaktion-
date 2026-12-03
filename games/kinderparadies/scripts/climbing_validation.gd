@@ -25,6 +25,9 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(w.climbing.lookout.find_children("CarvedName*","Label3D",true,false).is_empty(),"Carvings are still floating text labels")
  var doors:=SceneAudit.placement(w)
  verify.call(doors.doors.is_empty() and doors.art.is_empty() and doors.furniture.is_empty(),"Climbing expansion overlaps scenery: "+JSON.stringify(doors))
+ # The unstuck guard must never fire on the regular climbing and crawling routes.
+ var rescues:=[0];var count_rescue:=func(_automatic: bool):rescues[0]+=1
+ guard.unstuck.connect(count_rescue)
  # Start on the ground and reach the old bridge using normal movement.
  guard.position=Vector3(6.4,0,7.5);guard.velocity=Vector3.ZERO
  for target in [Vector3(11.1,2.15,7.5),Vector3(12,2.15,7.5),Vector3(12,2.15,3.6),Vector3(10.8,2.15,3.6),Vector3(4.03,2.977,3.6),Vector3(4.03,2.977,-1.0),Vector3(2.05,2.977,-.10),Vector3(2.05,4.15,-3.7),Vector3(2.4,4.15,-4.5),Vector3(3.45,4.15,-4.5)]:
@@ -81,7 +84,8 @@ func run(game: Node3D,verify: Callable) -> void:
  for i in range(8):await game.get_tree().physics_frame
  verify.call(game.player.crouching and game.player.position.distance_to(Vector3(2.05,2.977,-4.5))<.1,"An older upper-deck save is trapped inside the new lookout floor")
  Input.action_press("crouch")
- verify.call(await walk(game,Vector3(2.05,2.977,-2.7)),"An older save cannot crawl out below the new cabin")
+ # The approach ramp is a solid slab now, so the way out runs beside it.
+ verify.call(await walk(game,Vector3(3.6,2.977,-4.5)) and await walk(game,Vector3(3.6,2.977,-2.7)),"An older save cannot crawl out below the new cabin")
  # Preserve the original lower tunnel and its interior-only watcher.
  game.player.position=Vector3(-5.5,0,10.7);game.player.velocity=Vector3.ZERO
  verify.call(await walk(game,Vector3(-5.5,.31,12.5)),"Original crawl-tube mouth was broken by the expansion")
@@ -99,4 +103,25 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(game.world.tubes.watcher.visible,"Original watcher is missing from its interior roof window")
  game.player.position=Vector3(0,0,10);game.world.tubes.tick(0,true,game.player)
  verify.call(not game.world.tubes.watcher.visible,"Original watcher is visible from outside the lower tube")
- Input.action_release("crouch");game.player.active=false
+ Input.action_release("crouch")
+ verify.call(rescues[0]==0,"Unstuck rescue fired %d times on normal routes"%rescues[0])
+ # Stuck in the lower entrance slab (the reported bug): freed automatically.
+ guard.position=Vector3(6.4,0,7.5);guard.velocity=Vector3.ZERO;guard.forget_safe_points()
+ verify.call(await walk(game,Vector3(11.1,2.15,7.5)),"Lower entrance ramp is blocked")
+ verify.call(guard.safe_points.size()>=3,"No safe spots were recorded on the ramp")
+ # Pretend the guard walked in (no teleport), so the recorded spots stay valid.
+ guard.position=Vector3(8.5,.4,7.5);guard.velocity=Vector3.ZERO;guard.last_tick_position=guard.position
+ await game.get_tree().physics_frame
+ verify.call(guard.embedded(),"A body cut by the ramp slab is not detected as stuck")
+ var stuck_frames:=int((NightGuard.STUCK_SECONDS+.6)*Engine.physics_ticks_per_second)
+ for i in range(stuck_frames):await game.get_tree().physics_frame
+ verify.call(not guard.embedded() and rescues[0]==1 and guard.position.distance_to(Vector3(8.5,.4,7.5))>=1.0,"A guard stuck inside the ramp was not returned to a safe spot: "+str(guard.position))
+ # Teleported in without known spots: lifted out on top of the slab.
+ guard.position=Vector3(8.5,.4,7.5);guard.velocity=Vector3.ZERO
+ for i in range(stuck_frames):await game.get_tree().physics_frame
+ verify.call(not guard.embedded() and rescues[0]==2 and guard.position.y>1.2,"A teleported guard inside the ramp was not lifted free: "+str(guard.position))
+ # Manual pause-menu rescue reaches back at least 2.5 m.
+ var before:=guard.position
+ verify.call(await walk(game,Vector3(11.1,2.15,7.5)) and guard.rescue(2.5) and guard.position.distance_to(Vector3(11.1,2.15,7.5))>=2.5,"Pause rescue does not move back to a distant safe spot")
+ guard.reset_pose();verify.call(guard.safe_points.is_empty() and not guard.rescue(1.0),"Safe spots survive a new shift")
+ game.player.active=false

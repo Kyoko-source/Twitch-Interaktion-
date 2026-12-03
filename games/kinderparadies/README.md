@@ -1,5 +1,12 @@
 # After Play — Kinderparadies
 
+## Feststecken behoben (5.8.1)
+
+- Klettergerüst: Die vier Rampen (`ClimbingExpansion.ramp`) sind jetzt geschlossene Platten mit Unterseite, Endkappen und beidseitiger Kollision. Vorher waren sie von unten unsichtbar und man konnte hineinlaufen und stecken bleiben.
+- Befreien: `NightGuard` merkt sich laufend sichere Standpunkte. Steckt der Körper über 2 s in fester Geometrie, geht es automatisch zur letzten sicheren Stelle (≥ 1 m); ohne bekannte Stelle (z. B. direkt nach einem Teleport) nach oben ins Freie. Pausenmenü: „Feststecken? Befreien“ (≥ 2,5 m zurück).
+- Tutorial: Nach dem Beenden schwebt der Partyhase nicht mehr im Hauptmenü, die roten Pfeile werden entfernt.
+- Tests: `--climbing-only` (49 Prüfungen, inkl. Rettung aus der Rampe), `--tutorial-only` (31). Musik-, Sprach- und Feier-Test auf Ende 3 = Heimfahrt / Ende 4 = geheimes Ende angepasst.
+
 ## Neues Hauptmenü (5.8.0)
 
 - Dunkles Glas-Panel mit kaltem Rand über der echten 3D-Szene; der Partyhase steht rechts frei im Raum. Der große AFTER-PLAY-Schriftzug bleibt.
