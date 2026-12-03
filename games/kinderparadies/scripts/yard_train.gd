@@ -438,7 +438,6 @@ func tick(clock: float,active: bool) -> void:
  # Arrival cues relative to the middle of the platform.
  var to_station:=(station_z-head)*dir
  if to_station<SPEED*8.5 and to_station>0 and not cues.has("chime"):cues.chime=true;approaching.emit()
- if not stopping() and to_station<SPEED*3.6 and to_station>0 and not cues.has("horn") and not dark:cues.horn=true;horn.play()
  if stopping():
   var brake_at:=absf(stop_head-start)-SPEED*SPEED/(2*BRAKE)
   if _travel(u).x>=brake_at and not cues.has("brake"):cues.brake=true;brake.play()

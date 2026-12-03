@@ -1,5 +1,19 @@
 # After Play — Kinderparadies
 
+## Parkplatz mit Leben (5.9.1)
+
+- Brutaler Modus: Der Parkplatz ist ausgestattet (`YardLot`):
+  - neun geparkte Autos, zwei davon abgedeckt, einer mit plattem Reifen;
+  - bepflanzte Inseln mit Bäumen, Büschen und Blumen, dazu Blumenkübel;
+  - Unkraut, Laub, Pfützen und Ölflecken;
+  - Gullys, Hütchen, Einkaufswagen, ein Parkscheinautomat, Schilder und Bremsschwellen;
+  - ein roter Luftballon am Laternenmast.
+- 14 Laternen mit warm-gelbem Licht: eine ist kaputt, zwei flackern. Dazu eine große Neon-Werbetafel auf hohem Mast, bei der ein Buchstabe tot ist, und ein verlassener Imbisswagen „Happy Snack“.
+- Heruntergekommen: Graffiti, Risse, Scherben, Absperrband, eine umgekippte Tonne und Rost.
+- Echte Nadelbäume statt Kegeln, dazu tote Bäume.
+- Draußen liegt Bodennebel, und die Blitze des Gewitters erhellen draußen Himmel und Gelände.
+- Das freistehende HAPPYLAND-Schild steht im brutalen Modus nicht mehr. Der Zug hupt nicht mehr.
+
 ## Fotografisches Gedächtnis (5.9.0)
 
 - „Neue Nachtschicht“ fragt nach dem Schwierigkeitsgrad (`NightMenus.difficulty`): **Normal** wie bisher, oder „Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist“ (`PatrolState.hard`, im Spielstand gespeichert).

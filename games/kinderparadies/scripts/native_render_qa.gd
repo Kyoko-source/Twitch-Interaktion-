@@ -1133,7 +1133,11 @@ func yard_views(game: Node3D, output: String) -> void:
   ["yard-04-wheel-close",Vector3(-34.,1.1,-48.2),0.,.75],
   ["yard-05-station",Vector3(-42.,0,2.),PI*.5+.25,.04],
   ["yard-06-platform",Vector3(-58.4,.55,-2.),PI*.5+.5,.0],
-  ["yard-07-facade",Vector3(-40.,0,-6.),-PI*.5+.2,.08]]
+  ["yard-07-facade",Vector3(-40.,0,-6.),-PI*.5+.2,.08],
+  ["yard-11-lot",Vector3(-22.,0,8.),PI*.5+.55,.0],
+  ["yard-12-truck",Vector3(-44.,0,-28.5),PI*1.,.05],
+  ["yard-13-billboard",Vector3(-36.,0,-20.),PI*.5+.15,.35],
+  ["yard-14-island",Vector3(-38.,0,-12.),.0,.0]]
  for v in views:
   guard.position=v[1];guard.rotation.y=v[2];guard.camera.rotation.x=v[3];guard.velocity=Vector3.ZERO
   for i in range(6):yard.tick(1.,true,guard)

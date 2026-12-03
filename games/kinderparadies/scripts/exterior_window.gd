@@ -176,11 +176,12 @@ func _parking(metal: Material) -> void:
  # The sign is physical extruded lettering, captured by reflection probes.
  sign_material=w.mat(Color("8f9c6d"),null,.49,.15);sign_material.emission_enabled=true
  sign_material.emission=Color("8fa57a");sign_material.emission_energy_multiplier=1.35
- part(Vector3(-1.2,3.6,-16),Vector3(6.6,1.35,.22),metal)
- for x in [-4.0,1.6]:w.tube(self,Vector3(x,0,-16),Vector3(x,4.35,-16),.065,metal)
+ # The freestanding sign stands in the brutal-mode lot, so the yard hides it.
+ replaced.append(part(Vector3(-1.2,3.6,-16),Vector3(6.6,1.35,.22),metal))
+ for x in [-4.0,1.6]:replaced.append(w.tube(self,Vector3(x,0,-16),Vector3(x,4.35,-16),.065,metal))
  var letters:=w.venue.text(self,"HAPPYLAND",Vector3(-1.2,3.32,-15.87),.72,Color.WHITE)
- (letters.mesh as TextMesh).depth=.035;letters.material_override=sign_material
- w.venue.text(self,"KINDERPARADIES",Vector3(-1.2,3.01,-15.85),.15,Color("7c8873"))
+ (letters.mesh as TextMesh).depth=.035;letters.material_override=sign_material;replaced.append(letters)
+ replaced.append(w.venue.text(self,"KINDERPARADIES",Vector3(-1.2,3.01,-15.85),.15,Color("7c8873")))
  for point in [Vector3(-5.7,0,-13),Vector3(-3.8,0,-25),Vector3(-10.8,0,-12)]:
   w.tube(self,point,point+Vector3(0,5.5,0),.055,metal)
   part(point+Vector3(0,5.43,0),Vector3(.45,.16,.7),metal)

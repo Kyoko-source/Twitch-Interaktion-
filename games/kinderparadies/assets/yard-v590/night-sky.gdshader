@@ -3,6 +3,7 @@ render_mode unshaded,cull_front,depth_draw_never,fog_disabled,shadows_disabled;
 // Night sky dome over the brutal-mode yard (After Play 5.9.0): torn rain
 // clouds drifting over a few stars and the faint glow of a town.
 uniform float clock=0.;
+uniform float flash=0.;
 varying vec3 dir;
 void vertex(){dir=VERTEX;}
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -25,5 +26,7 @@ void fragment(){
  float cloud=smoothstep(.42,.78,fbm(vec3(flow*1.6+vec2(clock*.006,clock*.002),clock*.004)));
  vec3 lit=vec3(.05,.052,.058)+vec3(.06,.04,.02)*exp(-h*5.);
  vec3 col=mix(sky+vec3(star)*1.4,lit,cloud*smoothstep(-.02,.15,d.y));
+ // Lightning lights the cloud deck from inside.
+ col+=vec3(.55,.6,.8)*flash*(.25+cloud*1.4)*smoothstep(-.05,.4,d.y);
  ALBEDO=col;
 }

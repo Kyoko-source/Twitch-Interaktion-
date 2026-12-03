@@ -67,6 +67,9 @@ var lettering: StandardMaterial3D
 var fence_panels: Array=[]
 var fence_posts: Array=[]
 var board_alert:=0.
+var lot: YardLot
+var mist: Array[FogVolume]=[]
+var lightning: DirectionalLight3D
 
 # ---------------------------------------------------------------- helpers
 func solid(parent: Node3D,pos: Vector3,size: Vector3,basis:=Basis.IDENTITY) -> StaticBody3D:
@@ -143,7 +146,9 @@ func build(world: PlayWorld,id: String) -> void:
  asphalt=w.graphics.floor_material("asphalt_02",Color("6b6e6c"),.32,.85) if not OS.has_feature("web") else YardMesh.mat(Color("3c3f3f"),.9)
  for node in w.graphics.exterior.replaced:node.hide()
  w.graphics.exterior.rain.hide()
- _ground();_facades();_boundary();_lot();_platform();_tracks();_trees();_sky();_rain()
+ _ground();_facades();_boundary();_lot()
+ lot=YardLot.new();add_child(lot);lot.build(self)
+ _platform();_tracks();_trees();_sky();_rain();_mist()
  wheel=YardWheel.new();add_child(wheel);wheel.build(self,WHEEL_AT)
  for i in range(2):
   var train:=YardTrain.new();train.position=Vector3(TRACKS[i],RAIL_TOP,0);add_child(train)
@@ -245,7 +250,7 @@ func _lot() -> void:
  for z: float in [5.6,13.0]:
   for x: float in [-38.5,-42.]:model(root,"concrete_road_barrier",Vector3(x,-.03,z),0.).set_meta("yard_barrier",true);solid(root,Vector3(x,.4,z),Vector3(1.6,.8,.65))
  # Light poles with floodlight heads; one of them flickers.
- var poles:=[Vector3(-47.,0,-1.),Vector3(-47.,0,-24.),Vector3(-26.,0,-20.),Vector3(-40.,0,-38.),Vector3(-15.6,0,-62.),Vector3(-30.,0,11.8)]
+ var poles:=[Vector3(-47.,0,-1.),Vector3(-47.,0,-24.),Vector3(-31.,0,-20.),Vector3(-40.,0,-38.),Vector3(-15.6,0,-62.),Vector3(-30.,0,11.8)]
  for i in range(poles.size()):
   var p: Vector3=poles[i]
   w.tube(root,p+Vector3(0,-.03,0),p+Vector3(0,7.2,0),.1,steel)
@@ -253,7 +258,7 @@ func _lot() -> void:
   slab(root,p+Vector3(0,.12,0),Vector3(.5,.3,.5),concrete,false)
   model(root,"security_light",p+Vector3(.95,7.05,0),-PI*.5,1.25)
   var spot:=SpotLight3D.new();spot.name="LotFlood";spot.position=p+Vector3(1.,6.85,0);spot.basis=Basis.looking_at(Vector3(.15,-1,0).normalized(),Vector3.UP)
-  spot.light_color=Color("ffdcae") if i%2==0 else Color("d8e4f0");spot.light_energy=4.;spot.spot_range=17.;spot.spot_angle=58.;spot.spot_attenuation=.8
+  spot.light_color=Color("ffc278") if i%2==0 else Color("ffb45c");spot.light_energy=4.;spot.spot_range=17.;spot.spot_angle=58.;spot.spot_attenuation=.8
   spot.shadow_enabled=i==5 and not OS.has_feature("web");spot.light_volumetric_fog_energy=.5;root.add_child(spot)
   solid(root,p+Vector3(0,1.5,0),Vector3(.3,3.,.3))
   if i==2:flicker.append({"light":spot,"base":4.,"rate":3.1})
@@ -455,34 +460,92 @@ func _tracks() -> void:
   signals.append({"red":red,"green":green,"z":spec[0],"track":spec[2]})
 
 # ---------------------------------------------------------------- trees and sky
+# Conifers: tiers of drooping, jagged branch skirts round a visible trunk,
+# darker inside, lighter at the tips. Three shapes, varied by scale and tint.
+static func conifer_mesh(variant: int) -> ArrayMesh:
+ var key:="conifer%d"%variant
+ if cache.has(key):return cache[key]
+ var r:=RandomNumberGenerator.new();r.seed=880+variant
+ var mesh:=ArrayMesh.new()
+ var needles:=SurfaceTool.new();needles.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var bark:=SurfaceTool.new();bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var height: float=[15.,12.5,17.][variant];var width: float=[3.4,3.9,2.8][variant];var tiers: int=[11,9,13][variant]
+ YardMesh.tube(bark,Vector3.ZERO,Vector3(0,height*.92,0),.26,7)
+ var inner:=Color("061009");var outer:=Color("1f3320")
+ for i in range(tiers):
+  var t:=float(i)/(tiers-1)
+  var y:=lerpf(height*.18,height*.95,t)+r.randf_range(-.2,.2)
+  var radius:=width*pow(1.-t,.85)+.35
+  var branches:=r.randi_range(8,11)
+  var apex:=Vector3(r.randf_range(-.08,.08),y+lerpf(1.3,.7,t),r.randf_range(-.08,.08))
+  var below:=Vector3(0,y-.35,0)
+  var tips: Array[Vector3]=[];var notches: Array[Vector3]=[]
+  var offset:=r.randf()*TAU
+  for k in range(branches):
+   var a:=offset+TAU*k/branches+r.randf_range(-.15,.15)
+   var reach:=radius*r.randf_range(.8,1.12)
+   tips.append(Vector3(cos(a)*reach,y-reach*r.randf_range(.22,.38),sin(a)*reach))
+   var b:=a+PI/branches
+   notches.append(Vector3(cos(b)*reach*.42,y+.15,sin(b)*reach*.42))
+  for k in range(branches):
+   var tip: Vector3=tips[k];var notch: Vector3=notches[k];var next_tip: Vector3=tips[(k+1)%branches]
+   for tri in [[apex,tip,notch],[apex,notch,next_tip],[below,notch,tip],[below,next_tip,notch]]:
+    var n:=((tri[1]-tri[0]) as Vector3).cross(tri[2]-tri[0]).normalized()
+    if n.dot(((tri[0]+tri[1]+tri[2])/3.-Vector3(0,y,0)))<0:tri.reverse();n=-n
+    for v: Vector3 in tri:
+     var edge:=clampf(Vector2(v.x,v.z).length()/maxf(radius,.01),0,1)
+     needles.set_color(inner.lerp(outer,edge*edge));needles.set_normal((n+Vector3(v.x,.4,v.z).normalized()).normalized());needles.set_uv(Vector2.ZERO);needles.add_vertex(v)
+ var needle_m:=StandardMaterial3D.new();needle_m.vertex_color_use_as_albedo=true;needle_m.roughness=.95;needle_m.cull_mode=BaseMaterial3D.CULL_DISABLED
+ var bark_m:=YardMesh.mat(Color("2a221c"),.95,0.,load("res://assets/wood.png"));bark_m.uv1_scale=Vector3(1,6,1)
+ needles.commit(mesh);mesh.surface_set_material(0,needle_m);bark.commit(mesh);mesh.surface_set_material(1,bark_m)
+ cache[key]=mesh;return mesh
+
+# A dead, bare tree: a crooked trunk splitting into thinning branches.
+static func dead_tree_mesh() -> ArrayMesh:
+ if cache.has("dead_tree"):return cache.dead_tree
+ var r:=RandomNumberGenerator.new();r.seed=881
+ var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var grow:=func(grow_fn: Callable,from: Vector3,dir: Vector3,length: float,radius: float,depth: int)->void:
+  var to:=from+dir*length
+  YardMesh.tube(st,from,to,radius,6)
+  if depth<=0 or radius<.03:return
+  for k in range(2 if depth<3 else 3):
+   var bend:=(dir+Vector3(r.randf_range(-.8,.8),r.randf_range(-.1,.5),r.randf_range(-.8,.8))).normalized()
+   grow_fn.call(grow_fn,to,bend,length*r.randf_range(.6,.8),radius*.62,depth-1)
+ grow.call(grow,Vector3.ZERO,Vector3(.05,1,.02).normalized(),4.,.24,4)
+ var m:=YardMesh.mat(Color("2b2621"),.95,0.,load("res://assets/wood.png"))
+ var mesh:=st.commit();mesh.surface_set_material(0,m);cache.dead_tree=mesh;return mesh
+
 func _trees() -> void:
  var rng:=RandomNumberGenerator.new();rng.seed=5901
- var trunks: Array=[];var crowns: Array=[]
- var regions:=[[Vector2(-150,-80),Vector2(-230,230),230],[Vector2(-150,-12),Vector2(17,75),110],[Vector2(-150,40),Vector2(-170,-88),170],[Vector2(-12,40),Vector2(-170,-40),70]]
+ var forests: Array=[[],[],[]];var tints: Array=[[],[],[]];var dead: Array=[]
+ var regions:=[[Vector2(-150,-80),Vector2(-230,230),260],[Vector2(-150,-12),Vector2(17,75),130],[Vector2(-150,40),Vector2(-170,-88),190],[Vector2(-12,40),Vector2(-170,-40),80]]
  for region in regions:
   var xr: Vector2=region[0];var zr: Vector2=region[1]
   var placed:=0;var tries:=0
-  while placed<int(region[2]) and tries<4000:
+  while placed<int(region[2]) and tries<5000:
    tries+=1
    var p:=Vector3(rng.randf_range(xr.x,xr.y),-.2,rng.randf_range(zr.x,zr.y))
    if p.x>-77. and p.x<-60.:continue
    if p.x>-10. and p.z>-38.:continue
    placed+=1
-   var size:=rng.randf_range(.8,1.35)
-   var lean:=Basis(Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1)).normalized(),rng.randf_range(0,.06))
-   trunks.append(Transform3D(lean.scaled(Vector3(size,rng.randf_range(.85,1.2),size)),p+lean*Vector3(0,8.5,0)))
-   for tier in range(5):
-    var h:=5.+tier*2.2+rng.randf_range(-.3,.3);var s:=(1.5-tier*.22)*size*rng.randf_range(.85,1.1)
-    crowns.append(Transform3D(lean.rotated(Vector3.UP,rng.randf()*TAU).scaled(Vector3(s,s*.95,s)),p+lean*Vector3(0,h,0)))
- var bark:=YardMesh.mat(Color("221d19"),.95,0.,load("res://assets/wood.png"));bark.uv1_scale=Vector3(1,8,1)
- var needles:=YardMesh.mat(Color("0a140d"),.95)
- var trunk_mesh:=CylinderMesh.new();trunk_mesh.top_radius=.09;trunk_mesh.bottom_radius=.3;trunk_mesh.height=18;trunk_mesh.radial_segments=8
- var crown_mesh:=CylinderMesh.new();crown_mesh.top_radius=0;crown_mesh.bottom_radius=1.6;crown_mesh.height=3.6;crown_mesh.radial_segments=12
- YardMesh.multi(self,"TreeTrunks",trunk_mesh,trunks,bark)
- YardMesh.multi(self,"TreeCrowns",crown_mesh,crowns,needles)
+   if rng.randf()<.06:
+    dead.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.9,1.5)),p));continue
+   var v:=rng.randi_range(0,2);var size:=rng.randf_range(.75,1.3)
+   var lean:=Basis(Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1)).normalized(),rng.randf_range(0,.05)).rotated(Vector3.UP,rng.randf()*TAU)
+   forests[v].append(Transform3D(lean.scaled(Vector3(size*rng.randf_range(.9,1.1),size*rng.randf_range(.9,1.15),size*rng.randf_range(.9,1.1))),p))
+   tints[v].append(Color(rng.randf_range(.75,1.1),rng.randf_range(.8,1.15),rng.randf_range(.75,1.05)))
+ for v in range(3):
+  var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_colors=true;mm.mesh=conifer_mesh(v);mm.instance_count=forests[v].size()
+  for i in range(forests[v].size()):mm.set_instance_transform(i,forests[v][i]);mm.set_instance_color(i,tints[v][i])
+  var node:=MultiMeshInstance3D.new();node.name="Conifers%d"%v;node.multimesh=mm;add_child(node)
+ # A few dead trees inside the verges too.
+ for p in [Vector3(-52.,-.02,12.6),Vector3(-24.,-.02,-81.),Vector3(-14.8,-.02,-70.),Vector3(-40.,-.02,-81.3)]:
+  dead.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.8,1.1)),p))
+ YardMesh.multi(self,"DeadTrees",dead_tree_mesh(),dead,null)
  # Ground under the trees, so the edge of the world never shows.
  var dirt:=YardMesh.pbr("leafy_grass",Color("2c3326"),.12)
- for spec in [[Vector3(-117,-.25,0),Vector3(84,.2,480)],[Vector3(-37,-.25,48),Vector3(52,.2,70)],[Vector3(-37,-.25,-128),Vector3(126,.2,92)],[Vector3(14,-.25,-104),Vector3(56,.2,140)]]:
+ for spec in [[Vector3(-117,-.25,0),Vector3(84,.2,480)],[Vector3(-37.2,-.25,48),Vector3(52.4,.2,70)],[Vector3(-18.7,-.25,-128),Vector3(89.4,.2,92)],[Vector3(14,-.25,-105.2),Vector3(56,.2,137.7)]]:
   slab(self,spec[0],spec[1],dirt,false).name="DarkGround"
 
 func _sky() -> void:
@@ -494,6 +557,17 @@ func _sky() -> void:
  var moon_material:=ShaderMaterial.new();moon_material.shader=moon_shader
  var moon:=MeshInstance3D.new();moon.name="Moon";var quad:=QuadMesh.new();quad.size=Vector2(170,170);moon.mesh=quad;moon.material_override=moon_material
  moon.position=Vector3(-30,0,-30)+Vector3(-.62,.3,-.58).normalized()*760.;moon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;moon.extra_cull_margin=16000;add_child(moon)
+
+# Mystical ground mist drifting over the lot, the station and the tracks, and
+# the lightning of the storm that the hall only sees through its windows.
+func _mist() -> void:
+ var haze:=FogMaterial.new();haze.density=.34;haze.albedo=Color(.7,.74,.76);haze.height_falloff=1.4;haze.edge_fade=.7
+ var noise:=FastNoiseLite.new();noise.frequency=.045;noise.fractal_octaves=3
+ var tex:=NoiseTexture3D.new();tex.noise=noise;tex.width=64;tex.height=16;tex.depth=64;tex.seamless=true;haze.density_texture=tex
+ for spec in [[Vector3(-34,1.,-6),Vector3(46,2.6,40)],[Vector3(-34,1.,-46),Vector3(46,2.6,44)],[Vector3(-66,.8,-30),Vector3(18,2.4,110)],[Vector3(-36,1.2,-80),Vector3(48,2.8,14)]]:
+  var volume:=FogVolume.new();volume.name="GroundMist";volume.shape=RenderingServer.FOG_VOLUME_SHAPE_BOX;volume.size=spec[1];volume.position=spec[0];volume.material=haze;add_child(volume)
+  volume.set_meta("home",spec[0]);mist.append(volume)
+ lightning=DirectionalLight3D.new();lightning.name="YardLightning";lightning.rotation=Vector3(-1.,.7,0);lightning.light_color=Color("cdd9ff");lightning.light_energy=0.;lightning.shadow_enabled=false;lightning.light_volumetric_fog_energy=1.4;lightning.sky_mode=DirectionalLight3D.SKY_MODE_LIGHT_ONLY;add_child(lightning)
 
 func _rain() -> void:
  rain_material=ShaderMaterial.new();rain_material.shader=load("res://assets/atmosphere-v320/rain.gdshader")
@@ -534,6 +608,7 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  for speaker in chimes:speaker.stream_paused=not active
  if active:clock+=delta
  wheel.tick(delta,active)
+ if lot:lot.tick(delta,active)
  for train in trains:train.tick(clock,active)
  if not active:return
  rain_material.set_shader_parameter("clock",clock);sky_material.set_shader_parameter("clock",clock)
@@ -562,8 +637,19 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  outdoor=move_toward(outdoor,1. if is_outside(p) else 0.,delta*.9)
  var env:=w.environment.environment
  if not env_base.is_empty():
-  env.volumetric_fog_density=lerpf(float(env_base.volumetric),.012,outdoor)
-  env.fog_density=lerpf(float(env_base.fog),.0035,outdoor)
+  env.volumetric_fog_density=lerpf(float(env_base.volumetric),.026,outdoor)
+  env.fog_density=lerpf(float(env_base.fog),.0075,outdoor)
+ # Mist drifts slowly; lightning follows the storm's own strike pattern.
+ for i in range(mist.size()):
+  var home: Vector3=mist[i].get_meta("home")
+  mist[i].position=home+Vector3(sin(clock*.05+i)*3.,0,cos(clock*.04+i*1.7)*3.)
+ var level:=0.
+ if w.storm and w.storm.clock>=0.:
+  for i in range(Thunderstorm.PATTERN.size()-1):
+   var a: Array=Thunderstorm.PATTERN[i];var b: Array=Thunderstorm.PATTERN[i+1]
+   if w.storm.clock>=a[0] and w.storm.clock<b[0]:level=float(a[1])*lerpf(.35,1.,w.storm.strength);break
+ lightning.light_energy=level*2.6
+ sky_material.set_shader_parameter("flash",level)
  player.camera.far=900.
 
 func safe_pose(p: Vector3) -> bool:

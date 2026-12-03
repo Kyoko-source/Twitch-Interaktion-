@@ -59,13 +59,14 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(not hit.is_empty() and absf(hit.position.x-HappylandYard.EDGE_X)<.2,"Nothing keeps the guard off the tracks")
  # Outdoors the air clears and the view reaches the wheel.
  for i in range(5):yard.tick(1.,true,guard)
- verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.02,"The yard keeps the indoor fog or a short view distance")
+ verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.03 and yard.mist.size()==4,"The yard keeps the indoor fog or a short view distance")
  # A train through the station: lit, moving, with passengers in the windows.
  var train: YardTrain=yard.trains[0]
  yard.clock=(330.-HappylandYard.STATION_Z)/YardTrain.SPEED-.05;train.tick(yard.clock,true)
  verify.call(train.visible and absf(train.head-HappylandYard.STATION_Z)<3. and train.speed_now>25.,"Track 1 train does not run through the station at speed: "+JSON.stringify(train.snapshot()))
  verify.call(train.lights.all(func(l):return l.visible) and train.people[0].visible and not train.people[1].visible,"Train interior is dark or shows the wrong passengers")
- verify.call(train.cues.has("chime") and train.cues.has("horn"),"No platform gong or horn before the run-through")
+ verify.call(train.cues.has("chime") and not train.horn.playing,"No platform gong before the run-through, or the train still hoots")
+ verify.call(yard.lot!=null and yard.lot.cars.size()>=9 and yard.lot.neon_letters.size()==9 and yard.lot.lamp_flicker.size()>=3,"The parking lot is not dressed")
  verify.call(train.period<40. and yard.trains[1].offset>0,"Trains do not come every few seconds")
  # Several trains pass without stopping.
  var heads: Array=[]
