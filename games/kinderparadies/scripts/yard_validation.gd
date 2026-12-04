@@ -68,6 +68,23 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(across_ok and guard.position.y>6.9,"The footbridge deck cannot be crossed: "+str(guard.position))
  var down_ok:bool=await walk(game,Vector3(-72.95,0,-35.),900)
  verify.call(down_ok and absf(guard.position.y-HappylandYard.PLATFORM_TOP)<.1,"The stairs do not lead down to platform 2: "+str(guard.position))
+ # 5.9.6: neither the deck ends nor the noise wall let anyone fall out.
+ await walk(game,Vector3(-80.,0,-35.),300)
+ verify.call(guard.position.x>HappylandYard.WALL_X and guard.position.y>.4,"Platform 2 lets the guard walk through the noise wall: "+str(guard.position))
+ guard.position=Vector3(-70.,7.25,-57.4);guard.velocity=Vector3.ZERO;await settle(game,6)
+ await walk(game,Vector3(-80.,0,-57.4),300)
+ verify.call(guard.position.x>-74.3 and guard.position.y>6.9,"The west end of the footbridge is open: "+str(guard.position))
+ guard.position=Vector3(-60.,7.25,-57.4);guard.velocity=Vector3.ZERO;await settle(game,6)
+ await walk(game,Vector3(-50.,0,-57.4),300)
+ verify.call(guard.position.x< -55.7 and guard.position.y>6.9,"The east end of the footbridge is open: "+str(guard.position))
+ var in_yard:=0
+ for node: Node in yard.get_children():
+  if node is MultiMeshInstance3D and str(node.name).begins_with("Conifers"):
+   var mm: MultiMesh=(node as MultiMeshInstance3D).multimesh
+   for i in range(mm.instance_count):
+    var o:=mm.get_instance_transform(i).origin
+    if o.x>HappylandYard.EDGE_X and o.x<HappylandYard.FACADE_X and o.z>HappylandYard.SOUTH and o.z<HappylandYard.NORTH_FAR:in_yard+=1
+ verify.call(in_yard==0,"Forest trees grow inside the yard: %d"%in_yard)
  guard.position=Vector3(-21.,0,-121.);guard.velocity=Vector3.ZERO;await settle(game,6)
  var ramp_up:bool=await walk(game,Vector3(-21.,0,-155.),1200)
  verify.call(ramp_up and guard.position.y>3.1,"The car park ramp does not reach the upper deck: "+str(guard.position))
@@ -79,6 +96,9 @@ func run(game: Node3D,verify: Callable) -> void:
  # Outdoors the air clears and the view reaches the wheel.
  for i in range(5):yard.tick(1.,true,guard)
  verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.03 and yard.mist.size()==4,"The yard keeps the indoor fog or a short view distance")
+ guard.lamp_on=true;guard.torch_body.burst=-1;guard.torch_body.tick(.016,true,0.,guard)
+ verify.call(guard.torch_body.outdoor>.99 and guard.lamp.spot_range>40. and guard.lamp.light_energy>GuardTorch.BASE_ENERGY*2.,"The torch is as weak outside as in the hall: "+str([guard.lamp.spot_range,guard.lamp.light_energy]))
+ verify.call(ex.inner_horses.size()==6 and ex.carousel.get_node("Spinner").get_child_count()>100,"The carousel is not dressed")
  # A train through the station: lit, moving, with passengers in the windows.
  var train: YardTrain=yard.trains[0]
  yard.clock=(330.-HappylandYard.STATION_Z)/YardTrain.SPEED-.05;train.tick(yard.clock,true)

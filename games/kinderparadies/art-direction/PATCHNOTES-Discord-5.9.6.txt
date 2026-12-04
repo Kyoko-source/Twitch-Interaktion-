@@ -1,0 +1,16 @@
+**AFTER PLAY – Update 5.9.6: Feinschliff draußen**
+
+Im Ultra-Brutal-Modus ist das Gelände draußen jetzt deutlich schöner:
+• Der Reisebus ist neu gebaut: runde Karosserie, große Scheiben, Spiegel, Gepäckklappen und drei Achsen. Drinnen sitzen weiter die Puppen.
+• Statt des kantigen Wohnmobils steht dort ein echter Wohnwagen mit Markise, Lichterkette, Stuhl und Tisch. Hinter dem Vorhang steht immer noch jemand.
+• Das Karussell ist jetzt ein klassisches Pferdekarussell mit Zeltdach, Glühbirnen, Spiegelsäule und 18 galoppierenden Pferden.
+• Das Dosenwerfen ist eine richtige Bude mit Theke, Ballkübeln und Dosenpyramiden.
+• Der Autoscooter hat eine beleuchtete Halle, ein großes Leuchtschild und neue Wagen.
+• Die Taschenlampe ist draußen viel stärker, und man sieht ihren Lichtkegel.
+
+Behoben:
+• In der Tankstelle stehen keine Bäume mehr.
+• Die Parkplätze flimmern nicht mehr.
+• Man kann an der Fußgängerbrücke nicht mehr aus der Welt fallen.
+
+Download: https://my-aviary.de

@@ -2,6 +2,11 @@ class_name NightMenus
 extends RefCounted
 
 # Native controls over the real room, never a baked screenshot of the interface.
+# Focus a menu button now, or as soon as the menu enters the tree.
+static func focus(c: Control) -> void:
+ if c.is_inside_tree():c.grab_focus()
+ else:c.tree_entered.connect(func():c.grab_focus.call_deferred(),CONNECT_ONE_SHOT)
+
 static func clear(g: Node3D) -> void:
  for child in g.menu.get_children(): g.menu.remove_child(child);child.queue_free()
  g.menu.show();g.hud.hide();g.player.release();g.world.atmosphere.set_active(false)
@@ -41,7 +46,7 @@ static func multiplayer(g: Node3D) -> void:
  for connection in g.mp.changed.get_connections():g.mp.changed.disconnect(connection.callable)
  g.mp.changed.connect(refresh)
  if not g.mp.active():g.mp.start()
- refresh.call();back.grab_focus();g._telemetry()
+ refresh.call();focus(back);g._telemetry()
 
 # Endless mode: start a new run or continue the saved one.
 static func endless(g: Node3D) -> void:
@@ -57,7 +62,7 @@ static func endless(g: Node3D) -> void:
  var start: Button=g._button("Neuen Lauf starten",g._start_endless,info.is_empty());start.name="EndlessStart";start.custom_minimum_size=Vector2(560,56);column.add_child(start)
  var list: Button=g._button("Erfolge",func():g.achievements.show_menu(func():endless(g)));list.custom_minimum_size=Vector2(560,56);column.add_child(list)
  var back: Button=g._button("Zurück",g._main_menu);back.custom_minimum_size=Vector2(560,56);column.add_child(back)
- (first if first else start).grab_focus();g._telemetry()
+ focus((first if first else start));g._telemetry()
 
 static func endless_summary(g: Node3D, won: bool) -> void:
  g.phase="endless_over";clear(g);backdrop(g,true)
@@ -69,7 +74,7 @@ static func endless_summary(g: Node3D, won: bool) -> void:
  column.add_child(g._label("Bester Lauf: Runde %d"%g.achievements.best_round,22,Color("cbbb95")))
  var again: Button=g._button("Neuen Lauf starten",g._start_endless,true);again.name="EndlessAgain";again.custom_minimum_size=Vector2(560,56);column.add_child(again)
  var menu_button: Button=g._button("Hauptmenü",g._main_menu);menu_button.custom_minimum_size=Vector2(560,56);column.add_child(menu_button)
- again.grab_focus();g._telemetry()
+ focus(again);g._telemetry()
 
 # Nightwatch Protocol: rules, the nights, start.
 static func nightwatch(g: Node3D) -> void:
@@ -89,7 +94,7 @@ static func nightwatch(g: Node3D) -> void:
   var pick: Button=g._button("Nacht %d"%n,g._start_nightwatch.bind(n));pick.name="NightwatchNight%d"%n;pick.custom_minimum_size=Vector2(150,48)
   pick.disabled=n>g.achievements.nightwatch_night+1;row.add_child(pick)
  var back: Button=g._button("Zurück",g._main_menu);back.custom_minimum_size=Vector2(560,56);column.add_child(back)
- start.grab_focus();g._telemetry()
+ focus(start);g._telemetry()
 
 static func nightwatch_summary(g: Node3D, r: Dictionary) -> void:
  g.phase="nightwatch_over";clear(g);backdrop(g,true)
@@ -105,7 +110,7 @@ static func nightwatch_summary(g: Node3D, r: Dictionary) -> void:
  var next_night:=mini(int(r.night)+1,NightwatchConfig.NIGHTS) if r.won else int(r.night)
  var again: Button=g._button(("Nacht %d beginnen" if r.won and int(r.night)<NightwatchConfig.NIGHTS else "Nacht %d wiederholen")%next_night,g._start_nightwatch.bind(next_night),true);again.name="NightwatchAgain";again.custom_minimum_size=Vector2(560,56);column.add_child(again)
  var menu_button: Button=g._button("Hauptmenü",g._main_menu);menu_button.custom_minimum_size=Vector2(560,56);column.add_child(menu_button)
- again.grab_focus();g._telemetry()
+ focus(again);g._telemetry()
 
 # 5.1.1: the extra modes live one click deeper.
 const MODES:=[
@@ -128,7 +133,7 @@ static func modes(g: Node3D) -> void:
   if first==null:first=button
  var gap:=Control.new();gap.custom_minimum_size.y=16;column.add_child(gap)
  var back: Button=g._button("Zurück",g._main_menu);back.name="ModesBack";back.custom_minimum_size=Vector2(620,56);column.add_child(back)
- first.grab_focus();g._telemetry()
+ focus(first);g._telemetry()
 
 # 5.2.4: modes still being built stay visible but greyed out; hovering says so.
 # 5.5.0: Nightwatch Protocol is open as a beta.
@@ -172,7 +177,7 @@ static func tutorials(g: Node3D) -> void:
   if first==null:first=button
  var gap:=Control.new();gap.custom_minimum_size.y=16;column.add_child(gap)
  var back: Button=g._button("Zurück",g._main_menu);back.name="TutorialBack";back.custom_minimum_size=Vector2(620,56);column.add_child(back)
- first.grab_focus();g._telemetry()
+ focus(first);g._telemetry()
 
 static func open_tutorial(g: Node3D, id: String) -> void:
  if id=="after_play" and not id in LOCKED_TUTORIALS:g._start_tutorial()
@@ -188,7 +193,7 @@ static func zombies(g: Node3D) -> void:
  var best: Label=g._label("Höchste Runde: %d  ·  Bester Punktestand: %d  ·  Kills gesamt: %d  ·  Kopftreffer: %d  ·  Bosse: %d"%[int(z.best_round),int(z.best_points),int(z.kills),int(z.headshots),int(z.bosses)],19,Color("cbbb95"));best.name="ZombiesRecords";column.add_child(best)
  var start: Button=g._button("Partynacht beginnen",g._start_zombies,true);start.name="ZombiesStart";start.custom_minimum_size=Vector2(560,56);column.add_child(start)
  var back: Button=g._button("Zurück",g._main_menu);back.custom_minimum_size=Vector2(560,56);column.add_child(back)
- start.grab_focus();g._telemetry()
+ focus(start);g._telemetry()
 
 static func zombies_summary(g: Node3D, r: Dictionary) -> void:
  g.phase="zombies_over";clear(g);backdrop(g,true)
@@ -202,7 +207,7 @@ static func zombies_summary(g: Node3D, r: Dictionary) -> void:
   grid.add_child(g._label(row[0],22,Color("bac6c0")));grid.add_child(g._label(row[1],22,Color("eee7d6")))
  var again: Button=g._button("Neue Partynacht",g._start_zombies,true);again.name="ZombiesAgain";again.custom_minimum_size=Vector2(560,56);column.add_child(again)
  var menu_button: Button=g._button("Hauptmenü",g._main_menu);menu_button.custom_minimum_size=Vector2(560,56);column.add_child(menu_button)
- again.grab_focus();g._telemetry()
+ focus(again);g._telemetry()
 
 # 5.8.0: one framed panel over the live room (the rabbit stays in the real
 # scene on the right). A saved shift sits on top as a card with its round and
@@ -271,7 +276,7 @@ static func home(g: Node3D) -> void:
   advice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;advice.add_theme_font_override("font",menu_font());advice.add_theme_font_size_override("font_size",15);advice.add_theme_color_override("font_color",Color("d6b98c"))
   advice.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);advice.offset_left=-620;advice.offset_right=-35;advice.offset_top=-110;advice.offset_bottom=-80
   advice.grow_horizontal=Control.GROW_DIRECTION_BEGIN;advice.grow_vertical=Control.GROW_DIRECTION_BEGIN;advice.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;advice.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;g.menu.add_child(advice)
- var version: Label=g._label("v5.9.5",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
+ var version: Label=g._label("v5.9.6",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
 
 # 5.9.0: a new night shift asks for its difficulty first.
 const BRUTAL:="Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist"
@@ -298,7 +303,7 @@ static func difficulty(g: Node3D) -> void:
   button.pressed.connect(spec[4]);half.add_child(button)
   button.mouse_entered.connect(func():stage.hovered=true);button.mouse_exited.connect(func():stage.hovered=false)
   button.focus_entered.connect(func():stage.hovered=true);button.focus_exited.connect(func():stage.hovered=false)
-  if i==0:button.grab_focus.call_deferred()
+  if i==0:(func():if is_instance_valid(button) and button.is_inside_tree():button.grab_focus()).call_deferred()
  var divider:=ColorRect.new();divider.color=Color(1,1,1,.35);divider.position=Vector2(959,0);divider.size=Vector2(2,1080);divider.mouse_filter=Control.MOUSE_FILTER_IGNORE;g.menu.add_child(divider)
  var heading: Label=g._label("SCHWIERIGKEIT",34,Color("e8e1c8"));heading.add_theme_font_override("font",menu_font(500,6));heading.position=Vector2(0,48);heading.size=Vector2(1920,50);heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;heading.mouse_filter=Control.MOUSE_FILTER_IGNORE;g.menu.add_child(heading)
  var back: Button=g._button("Zurück",g._main_menu);back.name="DifficultyBack";back.custom_minimum_size=Vector2(220,50);back.position=Vector2(50,40);g.menu.add_child(back)
@@ -317,7 +322,7 @@ static func extras(g: Node3D) -> void:
   if first==null:first=button
  var gap:=Control.new();gap.custom_minimum_size.y=16;column.add_child(gap)
  var back: Button=g._button("Zurück",g._main_menu);back.name="ExtrasBack";back.custom_minimum_size=Vector2(620,56);column.add_child(back)
- first.grab_focus();g._telemetry()
+ focus(first);g._telemetry()
 
 static func settings(g: Node3D, tab: String="Bild") -> void:
  clear(g);g.settings_tab=tab

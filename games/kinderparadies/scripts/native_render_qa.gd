@@ -1149,11 +1149,30 @@ func yard_views(game: Node3D, output: String) -> void:
   ["yard-23-petrol",Vector3(-28.,0,10.),PI*.2,.1],
   ["yard-24-bridge",Vector3(-60.,.55,-64.),PI*.6,.25],
   ["yard-25-garage",Vector3(-30.,0,-118.),PI*.85,.05],
-  ["yard-26-camper",Vector3(-16.,0,-71.),PI*.55,.0]]
+  ["yard-26-camper",Vector3(-16.,0,-71.),PI*.55,.0],
+  ["yard-27-bays",Vector3(-37.8,0,-27.5),-.5,-.55],
+  ["yard-28-coach",Vector3(-29.5,0,-70.5),.9,-.05],
+  ["yard-29-coach-rear",Vector3(-45.,0,-81.),-2.15,-.05],
+  ["yard-30-caravan",Vector3(-15.,0,-69.),.74,-.05],
+  ["yard-31-cans",Vector3(-45.,0,-94.),PI*.5,-.1],
+  ["yard-32-carousel",Vector3(-42.,0,-86.),0.,.12],
+  ["yard-33-carousel-close",Vector3(-38.,0,-93.5),.49,.1],
+  ["yard-34-dodgems",Vector3(-23.,0,-82.),0.,.12],
+  ["yard-35-dodgem-car",Vector3(-20.,.15,-92.),.3,-.3],
+  ["yard-36-petrol-trees",Vector3(-36.,0,14.),PI,.15],
+  ["yard-37-bridge-end",Vector3(-66.,7.2,-57.4),PI*.5,-.1],
+  ["yard-38-torch",Vector3(-30.,0,-40.),PI*.5,-.25],
+  ["yard-39-coach-side",Vector3(-38.5,0,-81.),PI-.15,-.05],
+  ["yard-40-coach-front",Vector3(-26.5,0,-78.5),-PI*.5+.45*-1.,-.03]]
+ var only:=OS.get_environment("YARD_QA_VIEWS")
+ if only!="" and game.mic_warden:
+  var warden: MicWarden=game.mic_warden;game.mic_warden=null;warden.reset();warden.title.hide();warden.note.hide()
  for v in views:
+  if only!="" and not only.split(",").has(str(v[0]).substr(5,2)):continue
   guard.position=v[1];guard.rotation.y=v[2];guard.camera.rotation.x=v[3];guard.velocity=Vector3.ZERO
   for i in range(6):yard.tick(1.,true,guard)
   await game.get_tree().create_timer(1.2).timeout;await capture(game,output,v[0])
+ if only!="":print("YARD QA ",JSON.stringify(yard.snapshot()));return
  # A train passing close to the camera on the platform.
  var train: YardTrain=yard.trains[0]
  guard.position=Vector3(-61.8,.55,-34.);guard.rotation.y=PI*.5+.35;guard.camera.rotation.x=.02

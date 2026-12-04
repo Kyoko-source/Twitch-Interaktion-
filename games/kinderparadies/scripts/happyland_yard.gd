@@ -73,6 +73,11 @@ var lot: YardLot
 var expansion: YardExpansion
 var mist: Array[FogVolume]=[]
 var lightning: DirectionalLight3D
+var last_ground:=Vector3.INF
+var torch_ref: GuardTorch
+
+func _exit_tree() -> void:
+ if is_instance_valid(torch_ref):torch_ref.outdoor=0.
 
 # ---------------------------------------------------------------- helpers
 func solid(parent: Node3D,pos: Vector3,size: Vector3,basis:=Basis.IDENTITY) -> StaticBody3D:
@@ -241,15 +246,15 @@ func _lot() -> void:
   var x0: float=row[0];var x1: float=row[1]
   for i in range(13):
    var z:=-26.+i*2.5
-   slab(root,Vector3((x0+x1)*.5,-.026,z),Vector3(5.,.006,.1),line,false)
+   slab(root,Vector3((x0+x1)*.5,-.021,z),Vector3(5.,.002,.1),line,false)
    if i<12:
-    var label:=w.venue.text(root,"%02d"%(i+1+(12 if x0< -50 else 0)),Vector3(x1-.8 if x0> -50 else x0+.8,-.02,z+1.25),.38,number);label.rotation=Vector3(-PI*.5,PI*.5 if x0> -50 else -PI*.5,0)
-  slab(root,Vector3(x1 if x0> -50 else x0,-.026,-11.),Vector3(.1,.006,30.),line,false)
+    var label:=w.venue.text(root,"%02d"%(i+1+(12 if x0< -50 else 0)),Vector3(x1-.8 if x0> -50 else x0+.8,-.017,z+1.25),.38,number);label.rotation=Vector3(-PI*.5,PI*.5 if x0> -50 else -PI*.5,0)
+  slab(root,Vector3(x1 if x0> -50 else x0,-.021,-11.),Vector3(.1,.002,30.),line,false)
  # The walkway from the entrance to the station ramp, dashed and labelled.
  for z: float in [7.3,11.5]:
-  for i in range(14):slab(root,Vector3(-23.-i*2.,-.026,z),Vector3(1.2,.006,.12),line,false)
- for i in range(6):slab(root,Vector3(-47.6,-.026,7.9+i*.66),Vector3(2.6,.006,.38),line,false)
- var walk:=w.venue.text(root,"BAHNHOF",Vector3(-34.,-.02,9.4),.9,number);walk.rotation=Vector3(-PI*.5,PI*.5,0)
+  for i in range(14):slab(root,Vector3(-23.-i*2.,-.021,z),Vector3(1.2,.002,.12),line,false)
+ for i in range(6):slab(root,Vector3(-47.6,-.021,7.9+i*.66),Vector3(2.6,.002,.38),line,false)
+ var walk:=w.venue.text(root,"BAHNHOF",Vector3(-34.,-.017,9.4),.9,number);walk.rotation=Vector3(-PI*.5,PI*.5,0)
  # The covered car that has stood here since the closure.
  car=model(root,"covered_car",CAR_BAY,PI*.5)
  solid(car,Vector3(0,.75,-.03),Vector3(1.85,1.5,4.4))
@@ -535,6 +540,8 @@ func _trees() -> void:
    var p:=Vector3(rng.randf_range(xr.x,xr.y),-.2,rng.randf_range(zr.x,zr.y))
    if p.x>-77. and p.x<-60.:continue
    if p.x>-10. and p.z>-38.:continue
+   # 5.9.6: never inside the fenced yard (the north part reaches z=32 now).
+   if p.x>-80. and p.x<-9. and p.z>SOUTH-4. and p.z<NORTH_FAR+4. and not (p.x>FAR_EAST+3. and p.z>NORTH+3.):continue
    placed+=1
    if rng.randf()<.06:
     dead.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.9,1.5)),p));continue
@@ -646,6 +653,11 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  # Out in the open the air clears and the night sky opens up.
  var p:=player.global_position
  outdoor=move_toward(outdoor,1. if is_outside(p) else 0.,delta*.9)
+ if player.torch_body:player.torch_body.outdoor=outdoor;torch_ref=player.torch_body
+ # 5.9.6: a safety net. Whoever slips through the yard's edge is put back
+ # where they last stood instead of being dropped back into the hall.
+ if is_outside(p) and player.is_on_floor() and p.y>-.3 and p.y<8.:last_ground=p
+ elif is_outside(p) and p.y< -2.5 and last_ground!=Vector3.INF:player.global_position=last_ground+Vector3.UP*.15;player.velocity=Vector3.ZERO
  var env:=w.environment.environment
  if not env_base.is_empty():
   env.volumetric_fog_density=lerpf(float(env_base.volumetric),.026,outdoor)

@@ -20,6 +20,10 @@ var sway_target:=Vector2.ZERO
 var landing:=0.0
 var landing_speed:=0.0
 var walk_phase:=0.0
+const OUTDOOR_BOOST:=3.2
+const OUTDOOR_FOG:=5.
+var outdoor:=0.0
+var fog_base:=2.4
 
 func surface(color: Color,metal: float,rough: float) -> StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=color;m.metallic=metal;m.roughness=rough
@@ -124,7 +128,12 @@ func tick(delta: float,on: bool,fright: float,guard=null) -> void:
  var target:=clampf((.82-from.distance_to(hit.position))/.6,0.,1.) if hit else 0.
  near_wall=lerpf(near_wall,target,1.-exp(-delta*13.))
  # Preserve surface detail at arm's length instead of bleaching paper and faces.
- lamp.light_energy=BASE_ENERGY*strength*lerpf(1.,.42,near_wall)
+ # 5.9.6: out in the open yard the beam has to reach the asphalt 30 m away
+ # and show as a cone in the rain mist.
+ if outdoor<=0.:fog_base=lamp.light_volumetric_fog_energy
+ lamp.light_energy=BASE_ENERGY*strength*lerpf(1.,.42,near_wall)*lerpf(1.,OUTDOOR_BOOST,outdoor)
+ lamp.spot_range=lerpf(22.,48.,outdoor)
+ lamp.light_volumetric_fog_energy=lerpf(fog_base,OUTDOOR_FOG,outdoor)
  lamp.light_size=.035;lamp.shadow_normal_bias=.24
  var moving: float=Vector2(guard.velocity.x,guard.velocity.z).length()
  walk_phase+=delta*(10.5 if moving>3. else 6.5)

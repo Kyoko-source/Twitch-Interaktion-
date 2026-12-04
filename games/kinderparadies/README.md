@@ -1,5 +1,20 @@
 # After Play — Kinderparadies
 
+## Feinschliff draußen (5.9.6)
+
+- Brutaler Modus, Gelände:
+  - **Reisebus:** neu modelliert. Abgerundete Karosserie, schräge Frontscheibe, Hasenohr-Spiegel, Gepäckklappen, Beschriftung „Happyland Reisen“, drei Achsen mit Radkästen und Naben, Fahrerplatz und Gepäckablagen. Der Bus neigt sich als Ganzes zum platten Reifen.
+  - **Wohnwagen statt Wohnmobil:** runde Form mit Panoramafenster, Zierstreifen, Deichsel mit Gaskasten und Stützrad, Stützen, Antenne, Dachluke, Markise mit Lichterkette, Klappstuhl und Tisch. Die Gestalt hinter dem Vorhang bleibt.
+  - **Karussell:** ein klassisches Pferdekarussell. Gestreiftes Zeltdach mit Krone und Fahne, verzierte Bretter mit Glühbirnen, Volants, Spiegelsäule, Messingstangen, zwölf außen und sechs innen galoppierende Pferde mit Mähne, Sattel und Zaumzeug, ein Zaun und ein Eingangsbogen.
+  - **Dosenwerfen:** eine richtige Bude mit Theke, Ballkübeln, Preisschild, gestreifter Rückwand, zwei Podesten mit Dosenpyramiden, umgefallenen Dosen, Plüschpreisen und Markise.
+  - **Autoscooter:** Halle mit Gummi-Bande, Stromgitter, Säulen, Lichterleisten, großem Leuchtschild, Zielflaggen-Wand, Kasse und Arbeitslicht. Die sechs Wagen sind neu, mit Stoßring, Sitz, Lenkrad und Stromabnehmer.
+- Fehlerbehebungen:
+  - In der Tankstelle und im Bahnhofsgebäude stehen keine Bäume mehr.
+  - Die Behindertenparkplätze flimmern nicht mehr. Die Bodenmarkierungen liegen in klaren Ebenen, die Plätze haben ein Rollstuhl-Symbol.
+  - Die Brückenenden sind geschlossen, und die Lärmschutzwand hinter Bahnsteig 2 hat eine Kollision. Wer trotzdem durchrutscht, landet wieder dort, wo er zuletzt stand.
+- Die Taschenlampe ist draußen etwa dreimal so stark und reicht 48 m weit. Ihr Lichtkegel ist im Nebel sichtbar.
+- Test `--yard-only`: 108 Prüfungen, neu sind Brückenenden, Lärmschutzwand, keine Bäume im Gelände und die Taschenlampe draußen.
+
 ## Das Gelände wächst (5.9.5)
 
 - Brutaler Modus, `YardExpansion`. Das Gelände reicht jetzt von z=32 bis z=-170.

@@ -101,7 +101,7 @@ const YARD:=[
  {"id":"yard_truck_open","name":"Der Rolladen am Imbisswagen ist ganz offen.","zone":"Parkplatz"},
  {"id":"yard_bus_display","name":"Auf der Anzeige des Reisebusses steht ein anderer Text.","zone":"Parkplatz"},
  {"id":"yard_bus_doll","name":"Im Reisebus fehlt eine Puppe.","zone":"Parkplatz"},
- {"id":"yard_camper_dark","name":"Im Wohnmobil ist das Licht aus.","zone":"Parkplatz"},
+ {"id":"yard_camper_dark","name":"Im Wohnwagen ist das Licht aus.","zone":"Parkplatz"},
  {"id":"yard_carousel_horse","name":"Ein Karussellpferd schaut in die falsche Richtung.","zone":"Rummelplatz"},
  {"id":"yard_scooter","name":"Ein Autoscooter steht an einer anderen Stelle.","zone":"Rummelplatz"},
  {"id":"yard_prize","name":"An der Losbude fehlt ein Gewinn.","zone":"Rummelplatz"},

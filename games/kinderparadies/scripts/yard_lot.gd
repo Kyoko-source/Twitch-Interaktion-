@@ -44,14 +44,20 @@ func _rows() -> void:
   var x0: float=row[0];var x1: float=row[1]
   for i in range(13):
    var z:=-36.+i*2.5
-   yard.slab(self,Vector3((x0+x1)*.5,-.026,z),Vector3(5.,.006,.1),line,false)
+   yard.slab(self,Vector3((x0+x1)*.5,-.021,z),Vector3(5.,.002,.1),line,false)
    if i<12:
-    var label:=w.venue.text(self,"%02d"%(i+1+(36 if row[2] else 24)),Vector3(x0+.8 if row[2] else x1-.8,-.02,z+1.25),.38,Color("a6a493"))
+    var label:=w.venue.text(self,"%02d"%(i+1+(36 if row[2] else 24)),Vector3(x0+.8 if row[2] else x1-.8,-.017,z+1.25),.38,Color("a6a493"))
     label.rotation=Vector3(-PI*.5,-PI*.5 if row[2] else PI*.5,0)
- # Two accessible bays at the end of row C, painted blue.
- for i in range(2):yard.slab(self,Vector3(ROW_C,-.027,-36.+(i+.5)*2.5),Vector3(4.8,.004,2.3),blue,false)
+ # Two accessible bays at the end of row C, painted blue with a white
+ # wheelchair sign. 5.9.6: paint layers stacked with clear gaps (asphalt top
+ # -.03, blue -.026, sign -.022, lines -.02) so nothing flickers any more.
+ var white:=YardMesh.mat(Color("d9d6c8"),.8,0.,load("res://assets/paint.png"))
+ for i in range(2):
+  var c:=Vector3(ROW_C,0,-36.+(i+.5)*2.5)
+  yard.slab(self,c+Vector3(0,-.027,0),Vector3(4.9,.002,2.5),blue,false)
+  _wheelchair(c+Vector3(.6,-.0225,0),white)
  # Driving arrows in the aisles.
- for spec in [[Vector3(-39.,-.025,-20.),0.],[Vector3(-39.,-.025,-6.),PI],[Vector3(-22.5,-.025,-24.),0.],[Vector3(-47.25,-.025,8.),PI*.5]]:
+ for spec in [[Vector3(-39.,-.017,-20.),0.],[Vector3(-39.,-.017,-6.),PI],[Vector3(-22.5,-.017,-24.),0.],[Vector3(-47.25,-.017,8.),PI*.5]]:
   var arrow:=w.venue.text(self,"↑",spec[0],1.6,Color("bcb9a8"));arrow.rotation=Vector3(-PI*.5,spec[1],0)
  # Speed bumps, yellow and black.
  var yellow:=YardMesh.mat(Color("c9a23a"),.6);var black:=YardMesh.mat(Color("1b1b1b"),.7)
@@ -64,6 +70,14 @@ func _rows() -> void:
    for b in [-.17,.17]:
     var bolt:=MeshInstance3D.new();var bc:=CylinderMesh.new();bc.top_radius=.018;bc.bottom_radius=.022;bc.height=.02;bolt.mesh=bc;bolt.material_override=YardMesh.mat(Color("6d6f70"),.4,.8)
     bolt.position=Vector3(-40.76+k*.5+.25+b,.025,z);add_child(bolt)
+
+# A white wheelchair sign painted flat on the bay (wheel, seat, back, head).
+func _wheelchair(at: Vector3,paint: Material) -> void:
+ var root:=Node3D.new();root.name="WheelchairSign";root.position=at;add_child(root)
+ var ring:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.36;t.outer_radius=.46;t.rings=32;t.ring_segments=6;ring.mesh=t;ring.material_override=paint;ring.scale=Vector3(1,.01,1);ring.position=Vector3(.05,0,.12);root.add_child(ring)
+ for spec in [[Vector3(-.1,0,-.2),Vector3(.12,.002,.62)],[Vector3(.12,0,-.04),Vector3(.5,.002,.12)],[Vector3(.38,0,.1),Vector3(.12,.002,.4)],[Vector3(.3,0,.3),Vector3(.3,.002,.1)]]:
+  yard.slab(root,spec[0],spec[1],paint,false)
+ var head:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.11;c.bottom_radius=.11;c.height=.002;c.radial_segments=20;head.mesh=c;head.material_override=paint;head.position=Vector3(-.12,0,-.66);root.add_child(head)
 
 # ---------------------------------------------------------------- planting
 static func flower_mesh() -> ArrayMesh:
@@ -276,27 +290,28 @@ func _scatter_on(parent: Node3D,area: AABB,count: int) -> void:
 
 func _ground_detail() -> void:
  # Leaves everywhere, thicker under the island trees.
- _scatter_on(self,AABB(Vector3(-55,-.027,-80),Vector3(37,0,92)),2200)
- for spec in [AABB(Vector3(-51,-.027,-27),Vector3(7.5,0,32)),AABB(Vector3(-35,-.027,-37),Vector3(8,0,32))]:_scatter_on(self,spec,900)
+ _scatter_on(self,AABB(Vector3(-55,-.021,-80),Vector3(37,0,92)),2200)
+ for spec in [AABB(Vector3(-51,-.021,-27),Vector3(7.5,0,32)),AABB(Vector3(-35,-.021,-37),Vector3(8,0,32))]:_scatter_on(self,spec,900)
  # Weeds growing out of the cracks.
  _scatter("CrackWeeds",tuft_mesh(),AABB(Vector3(-55,0,-80),Vector3(37,0,92)),520,["4b5f33","5d6a3a","6f6c40"],Vector2(.6,1.2),-.03)
  _scatter("CrackFlowers",flower_mesh(),AABB(Vector3(-55,0,-80),Vector3(37,0,92)),90,["e8d34a","f0f0e6"],Vector2(.5,.9),-.03)
  # Puddles: glossy and dark, catching the floodlights.
  var water:=StandardMaterial3D.new();water.albedo_color=Color("0b0d0e");water.roughness=.02;water.metallic=.4;water.metallic_specular=1.
- var disc:=CylinderMesh.new();disc.top_radius=1.;disc.bottom_radius=1.;disc.height=.004;disc.radial_segments=24
+ var disc:=CylinderMesh.new();disc.top_radius=1.;disc.bottom_radius=1.;disc.height=.002;disc.radial_segments=24
  var puddles: Array=[]
  for k in range(34):
-  var p:=Vector3(rng.randf_range(-54,-12),-.026,rng.randf_range(-80,12))
+  var p:=Vector3(rng.randf_range(-54,-12),-.0265,rng.randf_range(-80,12))
   if p.x>-51 and p.x<-17 and p.z<-45:continue
+  if p.x>-39. and p.x<-30. and p.z>-38. and p.z<-29.:continue
   for blob in range(rng.randi_range(1,3)):
-   puddles.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(rng.randf_range(.5,1.8),1,rng.randf_range(.35,1.1))),p+Vector3(rng.randf_range(-.6,.6),.0004*blob,rng.randf_range(-.6,.6))))
+   puddles.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(rng.randf_range(.5,1.8),1,rng.randf_range(.35,1.1))),p+Vector3(rng.randf_range(-.6,.6),.001*blob,rng.randf_range(-.6,.6))))
  YardMesh.multi(self,"Puddles",disc,puddles,water).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  # Oil stains in the bays.
  var oil:=StandardMaterial3D.new();oil.albedo_color=Color(.03,.03,.025,.7);oil.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;oil.roughness=.25
  var stains: Array=[]
  for row in [ROW_A,ROW_B,ROW_C,ROW_D]:
   for i in range(12):
-   if rng.randf()<.5:
+   if rng.randf()<.5 and not (row==ROW_C and i<2):
     var c:=Vector3(row+rng.randf_range(-.6,.6),-.025,(-26. if row<-40 else -36.)+(i+.5)*2.5+rng.randf_range(-.3,.3))
     stains.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(rng.randf_range(.25,.6),1,rng.randf_range(.2,.45))),c))
  YardMesh.multi(self,"OilStains",disc,stains,oil).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -564,10 +579,10 @@ func _decay() -> void:
   _graffiti(self,spec[0],Vector3(wing_x,1.6,spec[1]),-PI*.5,spec[3],spec[2],spec[4])
  _graffiti(self,"HILFE",Vector3(HappylandYard.FACADE_X-.06,1.4,14.5),-PI*.5,.9,Color("c22a22"),.04)
  # Cracks across the asphalt.
- var crack:=BoxMesh.new();crack.size=Vector3(1.,.004,.035)
+ var crack:=BoxMesh.new();crack.size=Vector3(1.,.002,.035)
  var cracks: Array=[]
  for k in range(70):
-  var p:=Vector3(rng.randf_range(-54,-12),-.027,rng.randf_range(-80,12))
+  var p:=Vector3(rng.randf_range(-54,-12),-.0285,rng.randf_range(-80,12))
   var a:=rng.randf()*TAU
   for seg in range(rng.randi_range(3,7)):
    var length:=rng.randf_range(.3,1.1);a+=rng.randf_range(-.7,.7)
@@ -589,7 +604,7 @@ func _decay() -> void:
  var bags: Array=[]
  for k in range(5):bags.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(rng.randf_range(.7,1.2),rng.randf_range(.6,.9),rng.randf_range(.7,1.1))),Vector3(-35.4+rng.randf_range(-.9,.9),.18,-2.+rng.randf_range(-.8,.8))))
  YardMesh.multi(self,"RubbishBags",bag,bags,YardMesh.mat(Color("17191a"),.25,.1))
- _scatter_on(self,AABB(Vector3(-36.8,-.027,-3.2),Vector3(2.6,0,2.4)),80)
+ _scatter_on(self,AABB(Vector3(-36.8,-.021,-3.2),Vector3(2.6,0,2.4)),80)
 
 # ---------------------------------------------------------------- anomalies
 const NEON_DEAD:=5

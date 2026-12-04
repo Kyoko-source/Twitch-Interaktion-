@@ -7,6 +7,7 @@ extends Node3D
 # school-trip coach and a camper with its light on, an abandoned fairground
 # (carousel, lottery stall, can alley, dodgems) under strings of bulbs, and
 # a two-storey car park.
+# 5.9.6: coach, caravan, carousel, can alley and dodgems rebuilt in detail.
 const IDS:=["yard_bus_display","yard_bus_doll","yard_camper_dark","yard_carousel_horse","yard_scooter","yard_prize","yard_counter","yard_fuel_price","yard_garage_car","yard_bridge_light"]
 const BUS_TEXT:="Klassenfahrt Happyland"
 const BUS_TEXT_WRONG:="Klassenfahrt · Nicht aussteigen"
@@ -31,6 +32,7 @@ var camper_light: OmniLight3D
 var camper_glow: StandardMaterial3D
 var carousel: Node3D
 var horses: Array[Node3D]=[]
+var inner_horses: Array[Node3D]=[]
 var scooters: Array[Node3D]=[]
 var scooter_homes: Array[Transform3D]=[]
 var prizes: Array[Node3D]=[]
@@ -242,6 +244,14 @@ func _footbridge() -> void:
    yard.solid(root,Vector3(cx,deck_y+1.3,z),Vector3(len,2.6,.12))
   var x:=dx0
   while x<=dx1:w.tube(root,Vector3(x,deck_y,z),Vector3(x,deck_y+2.7,z),.05,steel);x+=2.3
+ # 5.9.6: both ends of the deck are closed (glass over a parapet), and the
+ # noise wall behind platform 2 is solid, so nobody falls out of the world.
+ for x: float in [dx0,dx1]:
+  box(root,Vector3(x,deck_y+.5,(dz0+dz1)*.5),Vector3(.12,1.,dz1-dz0),concrete)
+  box(root,Vector3(x,deck_y+1.8,(dz0+dz1)*.5),Vector3(.03,1.6,dz1-dz0),glass_mat(.15))
+  yard.solid(root,Vector3(x,deck_y+2.,(dz0+dz1)*.5),Vector3(.3,4.,dz1-dz0+.4))
+ yard.solid(root,Vector3(HappylandYard.WALL_X,4.,(pz0+pz1)*.5),Vector3(.4,10.,pz1-pz0+30.))
+ yard.solid(root,Vector3(px0-.05,HappylandYard.PLATFORM_TOP+2.,(pz0+pz1)*.5),Vector3(.1,4.,pz1-pz0))
  for x: float in [dx0+.2,dx1-.2]:
   for z: float in [dz0,dz1]:w.box(root,Vector3(x,deck_y*.5-.1,z),Vector3(.35,deck_y+.2,.35),concrete)
  bridge_tubes=YardMesh.glow(Color("e6f0ff"),2.6)
@@ -275,161 +285,349 @@ func _stairs(root: Node3D,a: Vector3,b: Vector3,width: float) -> void:
   yard.solid(root,(a+b)*.5+off+Vector3.UP*.8,Vector3(.1,1.8,length),basis)
   for k in range(5):var p:=a.lerp(b,k/4.)+off;w.tube(root,p,p+Vector3.UP*1.,.03,steel)
 
+# ---------------------------------------------------------------- shape helpers (5.9.6)
+static func xf_up() -> Transform3D:
+ # Outline (x,z) seen from above, extruded upwards.
+ return Transform3D(Basis(Vector3(1,0,0),Vector3(0,0,1),Vector3(0,1,0)),Vector3.ZERO)
+
+static func xf_side() -> Transform3D:
+ # Outline (z,y) seen from the side, extruded across x.
+ return Transform3D(Basis(Vector3(0,0,1),Vector3(0,1,0),Vector3(1,0,0)),Vector3.ZERO)
+
+static func obox(st: SurfaceTool,center: Vector3,size: Vector3,basis:=Basis.IDENTITY) -> void:
+ YardMesh.prism(st,YardMesh.rounded_rect(Vector2(size.x,size.y),0.),-size.z*.5,size.z*.5,Transform3D(basis,center))
+
+func cyl(parent: Node3D,pos: Vector3,top: float,bottom: float,height: float,material: Material,rot:=Vector3.ZERO,seg:=24) -> MeshInstance3D:
+ var m:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=top;c.bottom_radius=bottom;c.height=height;c.radial_segments=seg;c.rings=1
+ m.mesh=c;m.material_override=material;m.position=pos;m.rotation=rot;parent.add_child(m);return m
+
+func gloss(color: Color,rough:=.3,metal:=.15) -> StandardMaterial3D:
+ var m:=YardMesh.mat(color,rough,metal,load("res://assets/paint.png"));m.clearcoat_enabled=true;m.clearcoat=.6;m.clearcoat_roughness=.25;return m
+
+func tinted_glass(alpha:=.55) -> StandardMaterial3D:
+ var g:=StandardMaterial3D.new();g.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;g.albedo_color=Color(.05,.07,.08,alpha);g.roughness=.04;g.metallic=.6;g.metallic_specular=1.;return g
+
+# A road wheel lying along x: tyre, a dark arch disc on the body side and a hub.
+func road_wheel(parent: Node3D,at: Vector3,radius: float,width: float,side: float,arch: float,flat:=false) -> void:
+ var tyre:=YardMesh.mat(Color("121212"),.85);var rim:=YardMesh.mat(Color("a7aaa9"),.3,.85);var dark:=YardMesh.mat(Color("0b0b0c"),.9)
+ var w_:=cyl(parent,at,radius,radius,width,tyre,Vector3(0,0,PI*.5),24)
+ var hub_y:=at.y
+ if flat:w_.scale=Vector3(.78,1,1);w_.position.y-=radius*.22;hub_y-=radius*.15
+ if arch>0:cyl(parent,Vector3(at.x+side*(width*.5+.012),at.y,at.z),arch,arch,.012,dark,Vector3(0,0,PI*.5),28)
+ cyl(parent,Vector3(at.x+side*(width*.5+.024),hub_y,at.z),radius*.56,radius*.56,.02,rim,Vector3(0,0,PI*.5),20)
+ cyl(parent,Vector3(at.x+side*(width*.5+.04),hub_y,at.z),radius*.18,radius*.2,.03,rim,Vector3(0,0,PI*.5),12)
+ for k in range(6):
+  var a:=TAU*k/6.
+  cyl(parent,Vector3(at.x+side*(width*.5+.036),hub_y+sin(a)*radius*.34,at.z+cos(a)*radius*.34),.018,.018,.02,dark,Vector3(0,0,PI*.5),8)
+
 # ---------------------------------------------------------------- coach and camper
-func _bus() -> void:
- var root:=Node3D.new();root.name="SchoolTripCoach";root.position=Vector3(-36.,0,-76.);root.rotation.y=PI*.5;add_child(root)
- var body:=Node3D.new();body.rotation.z=-.025;root.add_child(body)
- var paint: Material=w.graphics.patina(Color("d9cfae"),.35)
- var stripe:=YardMesh.mat(Color("2b6f8c"),.5,.2)
- var dark:=YardMesh.mat(Color("16181a"),.6,.3)
- var length:=12.;var width:=2.5;var half:=length*.5
- # Hollow lower body, the floor inside, window band, roof.
- box(body,Vector3(0,.62,0),Vector3(width,.55,length),dark)
- for s: float in [-1.,1.]:box(body,Vector3(s*width*.5,1.2,0),Vector3(.08,.9,length),paint)
- box(body,Vector3(0,1.2,-half),Vector3(width,.9,.08),paint);box(body,Vector3(0,1.2,half),Vector3(width,.9,.08),paint)
- for s: float in [-1.,1.]:box(body,Vector3(s*(width*.5+.005),1.25,0),Vector3(.02,.18,length),stripe)
- box(body,Vector3(0,.95,0),Vector3(width-.16,.05,length-.2),YardMesh.mat(Color("3a3f44"),.8))
- box(body,Vector3(0,3.,0),Vector3(width,.3,length),paint)
+# 5.9.6: a proper touring coach. Rounded body, raked windscreen, rabbit-ear
+# mirrors, luggage bays, livery, three axles, and seats you see through the
+# tinted glass with the dolls still sitting in them.
+func _coach_mesh() -> ArrayMesh:
+ var paint:=YardMesh.tool();var glass:=YardMesh.tool();var black:=YardMesh.tool();var trim:=YardMesh.tool()
+ var lamp_st:=YardMesh.tool();var red:=YardMesh.tool();var blue:=YardMesh.tool();var yellow:=YardMesh.tool();var cabin:=YardMesh.tool()
+ var hw:=1.25;var half:=6.
+ var up:=xf_up()
+ # Lower body (luggage deck), the dashboard nose, the rear engine block.
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-hw,-half),Vector2(hw,-half),Vector2(hw,half),Vector2(-hw,half)],[.3,.3,.2,.2]),.34,1.45,up)
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-hw,half-1.3),Vector2(hw,half-1.3),Vector2(hw,half),Vector2(-hw,half)],[0.,0.,.2,.2]),1.45,1.8,up)
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-hw,-half),Vector2(hw,-half),Vector2(hw,-half+.9),Vector2(-hw,-half+.9)],[.3,.3,0.,0.]),1.45,2.94,up)
+ # Roof with rounded edges, a roof-top air conditioner and a hatch.
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-hw,2.92),Vector2(hw,2.92),Vector2(hw,3.3),Vector2(-hw,3.3)],[0.,0.,.22,.22]),-half+.06,half-.27)
+ YardMesh.prism(paint,YardMesh.rounded_rect(Vector2(1.5,.26),.1),-3.1,-.5,Transform3D(Basis.IDENTITY,Vector3(0,3.42,0)))
+ obox(black,Vector3(0,3.552,-1.8),Vector3(1.15,.01,2.1))
+ obox(trim,Vector3(0,3.33,2.2),Vector3(.7,.06,.7))
  for s: float in [-1.,1.]:
-  box(body,Vector3(s*width*.5,2.15,0),Vector3(.03,1.0,length-.3),glass_mat(.22))
-  var z:=-half+.2
-  while z<half:box(body,Vector3(s*width*.5,2.15,z),Vector3(.1,1.,.12),paint);z+=1.6
- box(body,Vector3(0,2.05,half),Vector3(width-.1,1.25,.04),glass_mat(.28))
- box(body,Vector3(0,2.15,-half),Vector3(width-.1,.9,.04),glass_mat(.3))
- # Destination display, headlights, the hazard lights still blinking.
- box(body,Vector3(0,2.83,half+.03),Vector3(1.9,.26,.05),YardMesh.mat(Color("0a0a0a"),.4))
+  # Sill, glass band and its frame, pillars.
+  obox(paint,Vector3(s*(hw-.03),1.625,-.2),Vector3(.06,.35,9.8))
+  obox(glass,Vector3(s*(hw-.015),2.37,.03),Vector3(.04,1.14,11.2))
+  obox(black,Vector3(s*(hw-.002),1.83,.03),Vector3(.03,.06,11.2))
+  obox(black,Vector3(s*(hw-.002),2.91,.03),Vector3(.03,.05,11.2))
+  var z:=-5.2
+  while z<4.4:obox(black,Vector3(s*(hw-.001),2.37,z),Vector3(.03,1.1,.07));z+=1.55
+  # Livery: a blue sweep with a yellow pinstripe.
+  obox(blue,Vector3(s*(hw+.004),1.2,-.7),Vector3(.01,.2,9.8))
+  obox(yellow,Vector3(s*(hw+.004),1.36,-.7),Vector3(.01,.045,9.8))
+  obox(blue,Vector3(s*(hw+.004),1.62,-5.35),Vector3(.01,.34,1.1))
+  # Luggage bay doors: seams and handles.
+  for zz: float in [-2.3,-.8,.7,2.2]:obox(black,Vector3(s*(hw+.006),.8,zz),Vector3(.01,.78,.025))
+  obox(black,Vector3(s*(hw+.006),.42,-.05),Vector3(.01,.025,4.5))
+  for zz: float in [-1.55,-.05,1.45]:obox(trim,Vector3(s*(hw+.012),.62,zz),Vector3(.02,.035,.2))
+  # Indicator repeaters and the fuel flap.
+  obox(lamp_st,Vector3(s*(hw+.006),1.05,3.2),Vector3(.01,.05,.14))
+  if s<0:obox(trim,Vector3(s*(hw+.006),.75,-3.9),Vector3(.01,.22,.3))
+ # Front door, glazed and framed, on the right.
+ obox(black,Vector3(hw+.006,1.64,half-.95),Vector3(.012,2.48,.95))
+ obox(glass,Vector3(hw+.014,1.64,half-.95),Vector3(.01,2.38,.85))
+ obox(black,Vector3(hw+.02,1.64,half-.95),Vector3(.01,2.38,.025))
+ # Raked windscreen with its centre pillar and frame.
+ var tilt:=Basis(Vector3.RIGHT,-.22)
+ obox(glass,Vector3(0,2.37,half-.19),Vector3(2.28,1.18,.03),tilt)
+ obox(black,Vector3(0,2.37,half-.18),Vector3(.05,1.18,.035),tilt)
+ obox(black,Vector3(0,1.83,half-.06),Vector3(2.32,.06,.07))
+ obox(black,Vector3(0,3.13,half-.23),Vector3(1.94,.27,.05))
+ # Nose: bumper, grille, headlamps, plate holder, badge.
+ obox(black,Vector3(0,.5,half+.03),Vector3(2.05,.26,.1))
+ obox(trim,Vector3(0,1.12,half+.003),Vector3(1.22,.44,.01))
+ for k in range(5):obox(black,Vector3(0,.95+k*.085,half+.008),Vector3(1.16,.035,.012))
+ for s: float in [-1.,1.]:
+  obox(lamp_st,Vector3(s*.76,.8,half+.012),Vector3(.44,.16,.03))
+  obox(black,Vector3(s*.76,.8,half+.006),Vector3(.5,.21,.02))
+  obox(black,Vector3(s*.97,.31,half-.4),Vector3(.25,.04,.5))
+ obox(trim,Vector3(0,1.48,half+.004),Vector3(.5,.08,.01))
+ # Rear: window, tail light clusters, engine grille, bumper.
+ obox(glass,Vector3(0,2.45,-half-.006),Vector3(1.7,.72,.02))
+ for s: float in [-1.,1.]:
+  obox(red,Vector3(s*.86,1.3,-half-.012),Vector3(.15,.62,.03))
+  obox(lamp_st,Vector3(s*.86,.92,-half-.012),Vector3(.15,.1,.03))
+ for k in range(6):obox(black,Vector3(0,1.55+k*.075,-half-.01),Vector3(1.2,.03,.02))
+ obox(black,Vector3(0,.5,-half-.03),Vector3(1.9,.24,.1))
+ # Inside: floor, dashboard, luggage racks above the seats.
+ obox(cabin,Vector3(0,1.462,-.2),Vector3(2.38,.02,10.2))
+ obox(black,Vector3(0,1.87,half-.6),Vector3(2.2,.14,.7))
+ for s: float in [-1.,1.]:obox(black,Vector3(s*(hw-.27),2.74,-.4),Vector3(.38,.04,9.4))
+ var mesh:=YardMesh.build([[paint,gloss(Color("e9e4d4"),.3,.2)],[glass,tinted_glass(.5)],[black,YardMesh.mat(Color("121314"),.55,.2)],[trim,YardMesh.mat(Color("b4b7b5"),.28,.85)],
+  [lamp_st,YardMesh.mat(Color("d9d7cd"),.12,.4)],[red,YardMesh.mat(Color("6d1610"),.25,.1)],[blue,gloss(Color("235f8f"),.3,.25)],[yellow,gloss(Color("e2ae3a"),.35,.1)],[cabin,YardMesh.mat(Color("2b3034"),.85)]])
+ return mesh
+
+func _bus() -> void:
+ # The whole coach leans towards its flat front tyre.
+ var root:=Node3D.new();root.name="SchoolTripCoach";root.position=Vector3(-36.,.02,-76.);root.rotation=Vector3(0,PI*.5,-.022);add_child(root)
+ var body:=Node3D.new();root.add_child(body)
+ var length:=12.;var width:=2.5;var half:=length*.5;var hw:=width*.5
+ var shell:=MeshInstance3D.new();shell.name="CoachBody";shell.mesh=_coach_mesh();body.add_child(shell)
+ # Destination display above the windscreen.
  bus_display=Label3D.new();bus_display.text=BUS_TEXT;bus_display.font_size=44;bus_display.pixel_size=.0042;bus_display.modulate=Color(1.6,.8,.2);bus_display.shaded=false;bus_display.outline_size=0;bus_display.double_sided=false
- bus_display.position=Vector3(0,2.83,half+.06);body.add_child(bus_display)
- for x: float in [-.95,.95]:
-  box(body,Vector3(x,.95,half+.04),Vector3(.35,.18,.04),YardMesh.mat(Color("c9c9bf"),.2,.3))
-  for e: float in [-1.,1.]:
+ bus_display.position=Vector3(0,3.13,half-.2);body.add_child(bus_display)
+ for s: float in [-1.,1.]:
+  var name_text:=yard.sign_text(body,"Happyland Reisen",Vector3(s*(hw+.012),1.62,-1.2),.24,Color("1f5585"),s*PI*.5)
+  name_text.shaded=true
+ var plate:=Label3D.new();plate.text="HL-KF 13";plate.font_size=48;plate.pixel_size=.0035;plate.modulate=Color("1b1b1b");plate.outline_size=0;plate.shaded=true;plate.double_sided=false
+ var plate_bg:=box(body,Vector3(0,.5,half+.085),Vector3(.52,.12,.01),YardMesh.mat(Color("e9e7dc"),.5));plate.position=Vector3(0,0,.007);plate_bg.add_child(plate)
+ # Hazard lights still blinking, front and rear.
+ for e: float in [-1.,1.]:
+  for x: float in [-1.,1.]:
    var h:=YardMesh.glow(Color("ff9a1a"),4.);hazards.append(h)
-   box(body,Vector3(x*1.18,1.25,e*(half+.03)),Vector3(.12,.12,.04),h)
+   box(body,Vector3(x*(.92 if e>0 else .86),.62 if e>0 else 1.72,e*(half+.02)),Vector3(.18,.07,.03),h)
+ # Rabbit-ear mirrors and wipers.
+ var arm:=YardMesh.mat(Color("1a1b1c"),.4,.4)
+ for s: float in [-1.,1.]:
+  var a:=Vector3(s*(hw-.12),3.05,half-.4);var b:=Vector3(s*(hw+.24),2.98,half+.02);var c:=Vector3(s*(hw+.26),2.55,half+.22)
+  w.tube(body,a,b,.025,arm);w.tube(body,b,c,.025,arm)
+  box(body,c+Vector3(0,-.18,.02),Vector3(.1,.38,.2),arm)
+  box(body,c+Vector3(0,-.18,.075),Vector3(.08,.34,.01),YardMesh.mat(Color("9aa3a8"),.03,.9))
+  w.tube(body,Vector3(s*.12,1.86,half-.08),Vector3(s*.82,2.05,half-.12),.012,arm)
  # Seats with dolls in some of them, rucksacks on the floor and the seats.
  var seat_mesh:=YardTrain._seat()
  var seats: Array=[];var spots: Array=[]
  for r in range(10):
   for x: float in [-.85,-.4,.4,.85]:
-   var t:=Transform3D(Basis(Vector3.UP,0.),Vector3(x,.97,-half+1.6+r*.95));seats.append(t);spots.append(t)
+   var t:=Transform3D(Basis.IDENTITY,Vector3(x,1.47,-4.7+r*.9));seats.append(t);spots.append(t)
+ seats.append(Transform3D(Basis.IDENTITY,Vector3(-.72,1.47,4.25)))
  YardMesh.multi(body,"CoachSeats",seat_mesh,seats,null)
+ var wheel_ring:=MeshInstance3D.new();var tr:=TorusMesh.new();tr.inner_radius=.17;tr.outer_radius=.2;tr.rings=24;wheel_ring.mesh=tr;wheel_ring.material_override=arm
+ wheel_ring.position=Vector3(-.72,2.12,4.9);wheel_ring.rotation.x=PI*.5-.5;body.add_child(wheel_ring)
+ w.tube(body,Vector3(-.72,1.9,5.1),Vector3(-.72,2.1,4.92),.03,arm)
  var bunny_scene: PackedScene=load("res://assets/arcade-v4120/prize-bunny.glb")
  for k in range(7):
   var spot: Transform3D=spots.pop_at(rng.randi_range(0,spots.size()-1))
-  var doll:=bunny_scene.instantiate() as Node3D;body.add_child(doll);doll.position=spot.origin+Vector3(0,.5,.05);doll.rotation.y=rng.randf_range(-.4,.4)
+  var doll:=bunny_scene.instantiate() as Node3D;body.add_child(doll);doll.position=spot.origin+Vector3(0,.52,.05);doll.rotation.y=rng.randf_range(-.4,.4)
   fit(doll,.5);dolls.append(doll)
  var bag_colors:=["c0392b","2980b9","f1c40f","8e44ad","27ae60"]
  for k in range(6):
   var spot: Transform3D=spots.pop_at(rng.randi_range(0,spots.size()-1))
-  var bag:=box(body,spot.origin+Vector3(0,.68,.02),Vector3(.3,.38,.2),YardMesh.mat(Color(bag_colors[k%5]).darkened(.3),.85))
+  var bag:=box(body,spot.origin+Vector3(0,.7,.02),Vector3(.3,.38,.2),YardMesh.mat(Color(bag_colors[k%5]).darkened(.3),.85))
   bag.rotation=Vector3(rng.randf_range(-.2,.2),rng.randf_range(-.6,.6),rng.randf_range(-.15,.15))
- lamp(body,Vector3(0,2.6,0),Color("9fb8ff"),.6,6.,1.9)
- # Wheels, one flat; a warning triangle behind.
- for z: float in [-half+2.,half-2.6]:
+ lamp(body,Vector3(0,2.7,0),Color("9fb8ff"),.6,6.,1.9)
+ # Three axles, the front right tyre flat; a warning triangle behind.
+ for z: float in [half-2.1,-half+2.9,-half+1.8]:
   for s: float in [-1.,1.]:
-   var wheel:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.52;c.bottom_radius=.52;c.height=.3;c.radial_segments=20;wheel.mesh=c;wheel.material_override=YardMesh.mat(Color("121212"),.85)
-   wheel.rotation.z=PI*.5;wheel.position=Vector3(s*(width*.5-.1),.5,z);root.add_child(wheel)
-   if s>0 and z>0:wheel.scale=Vector3(1,1,.7);wheel.position.y=.4
+   road_wheel(root,Vector3(s*(hw-.14),.5,z),.5,.3,s,.6,s>0 and z>0)
  var tri:=Node3D.new();tri.position=Vector3(0,0,-half-6.);root.add_child(tri)
  var red:=YardMesh.glow(Color("d0281c"),.6)
  for k in range(3):
   var a:=TAU*k/3.+PI*.5;var b:=TAU*(k+1)/3.+PI*.5
   w.tube(tri,Vector3(cos(a)*.3,.32+sin(a)*.3,0),Vector3(cos(b)*.3,.32+sin(b)*.3,0),.025,red)
- yard.solid(root,Vector3(0,1.6,0),Vector3(width+.1,3.2,length+.1))
+ for x: float in [-.25,.25]:w.tube(tri,Vector3(x,0,-.15),Vector3(x*.3,.08,0),.01,YardMesh.mat(Color("333333"),.5,.5))
+ yard.solid(root,Vector3(0,1.7,0),Vector3(width+.1,3.4,length+.1))
+
+# 5.9.6: a classic touring caravan instead of the boxy camper. Rounded shell
+# with a raked front window, two-tone stripes, an A-frame drawbar with a gas
+# locker and jockey wheel, an awning over the door, corner steadies, an aerial.
+func _caravan_mesh() -> ArrayMesh:
+ var paint:=YardMesh.tool();var stripe:=YardMesh.tool();var stripe2:=YardMesh.tool();var black:=YardMesh.tool();var metal:=YardMesh.tool();var red:=YardMesh.tool();var glass:=YardMesh.tool()
+ var hw:=1.15
+ var outline:=YardMesh.round_poly([Vector2(-3.1,.5),Vector2(3.,.5),Vector2(3.3,1.45),Vector2(2.95,2.65),Vector2(-3.1,2.65)],[.12,.3,.7,.5,.35],7)
+ YardMesh.prism(paint,outline,-hw,hw,xf_side())
+ for s: float in [-1.,1.]:
+  obox(stripe,Vector3(s*(hw+.004),1.12,-.1),Vector3(.01,.16,5.9))
+  obox(stripe2,Vector3(s*(hw+.004),1.27,-.1),Vector3(.01,.04,5.9))
+  obox(black,Vector3(s*(hw+.004),.56,-.05),Vector3(.01,.08,6.))
+  # Awning rail and the window frames.
+  obox(metal,Vector3(s*(hw+.01),2.56,-.2),Vector3(.02,.03,5.6))
+ for spec in [[1.,-1.9,Vector2(1.16,.78)],[1.,1.55,Vector2(.96,.66)],[-1.,-1.2,Vector2(1.36,.78)],[-1.,1.4,Vector2(.96,.66)]]:
+  var s: float=spec[0];var size: Vector2=spec[2]
+  YardMesh.prism(black,YardMesh.rounded_rect(size,.12,5),-.012,.012,Transform3D(Basis(Vector3.UP,PI*.5),Vector3(s*(hw+.004),1.95,spec[1])))
+ # Door opening on the right, rear lights and window, front window frame.
+ obox(black,Vector3(hw+.004,1.42,-.35),Vector3(.012,1.78,.7))
+ YardMesh.prism(black,YardMesh.rounded_rect(Vector2(1.02,.5),.1,5),-.012,.012,Transform3D(Basis.IDENTITY,Vector3(0,1.95,-3.104)))
+ for s: float in [-1.,1.]:
+  obox(red,Vector3(s*.9,.82,-3.105),Vector3(.18,.32,.02))
+  obox(metal,Vector3(s*(hw-.25),.45,-2.75),Vector3(.12,.08,.4))
+ YardMesh.prism(black,YardMesh.rounded_rect(Vector2(1.62,.6),.14,5),-.014,.014,Transform3D(Basis(Vector3.RIGHT,-.284),Vector3(0,1.97,3.18)))
+ # Roof: skylight, vent, aerial base.
+ YardMesh.prism(metal,YardMesh.rounded_rect(Vector2(.7,.7),.1,4),2.64,2.72,Transform3D(xf_up().basis,Vector3(0,0,-.9)))
+ YardMesh.prism(glass,YardMesh.rounded_rect(Vector2(.6,.6),.1,4),2.72,2.82,Transform3D(Basis(Vector3(1,0,0),Vector3(0,0,1),Vector3(0,1,0)),Vector3(0,0,-.9)))
+ YardMesh.prism(metal,YardMesh.rounded_rect(Vector2(.42,.42),.06,3),2.64,2.74,Transform3D(Basis(Vector3(1,0,0),Vector3(0,0,1),Vector3(0,1,0)),Vector3(0,0,1.6)))
+ # Drawbar under a rounded gas locker.
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-.6,3.05),Vector2(.6,3.05),Vector2(.6,3.75),Vector2(-.6,3.75)],[0.,0.,.25,.25],5),.55,1.05,xf_up())
+ obox(black,Vector3(0,.8,3.752),Vector3(.9,.03,.01))
+ var mesh:=YardMesh.build([[paint,gloss(Color("ebe6d6"),.38,.05)],[stripe,gloss(Color("7a3b2a"),.4,.1)],[stripe2,gloss(Color("c99a4a"),.4,.1)],[black,YardMesh.mat(Color("1a1b1c"),.5,.2)],
+  [metal,YardMesh.mat(Color("a8acab"),.3,.8)],[red,YardMesh.mat(Color("7a1a12"),.25,.1)],[glass,tinted_glass(.35)]])
+ return mesh
 
 func _camper() -> void:
  var root:=Node3D.new();root.name="Camper";root.position=Vector3(-21.5,0,-76.);root.rotation.y=-PI*.5;add_child(root)
- var paint: Material=w.graphics.patina(Color("e0ddd2"),.3)
- var brown:=YardMesh.mat(Color("6b4a2e"),.6)
- var length:=7.;var width:=2.3;var half:=length*.5
- w.box(root,Vector3(0,1.75,-.4),Vector3(width,2.4,length-.8),paint)
- w.box(root,Vector3(0,1.1,half-.45),Vector3(width-.1,1.3,.9),paint)
- w.box(root,Vector3(0,2.6,half-.6),Vector3(width,.7,1.4),paint)
- box(root,Vector3(0,1.75,half-.02),Vector3(width-.3,.5,.04),YardMesh.mat(Color("0e1214"),.05,.6))
- for s: float in [-1.,1.]:box(root,Vector3(s*(width*.5+.005),1.15,-.4),Vector3(.02,.2,length-.9),brown)
+ var hw:=1.15
+ var shell:=MeshInstance3D.new();shell.name="CaravanShell";shell.mesh=_caravan_mesh();root.add_child(shell)
+ var steel:=YardMesh.mat(Color("5a5e60"),.4,.7);var rubber:=YardMesh.mat(Color("151515"),.85)
  # Lit windows with drawn curtains; a figure stands behind one of them.
  camper_glow=YardMesh.glow(Color("ffb35a"),2.2)
- var curtain_shader:=Shader.new();curtain_shader.code="shader_type spatial;render_mode unshaded,cull_disabled;uniform vec4 glow:source_color;uniform float energy=2.2;uniform float figure=0.;void fragment(){float folds=.75+.25*sin(UV.x*60.);vec2 c=UV-vec2(.62,.62);float head=step(length(c*vec2(1.,1.3)),.12);float body=step(abs(UV.x-.62),.16)*step(UV.y,1.)*step(.68,UV.y)*(1.-step(.96,UV.y));float sil=max(head,body)*figure;ALBEDO=glow.rgb*energy*folds*(1.-sil*.92);}"
- for spec in [[Vector3(width*.5+.01,1.95,-1.6),1.],[Vector3(width*.5+.01,1.95,.6),0.],[Vector3(-width*.5-.01,1.95,-1.2),0.]]:
-  var win:=MeshInstance3D.new();var q:=QuadMesh.new();q.size=Vector2(1.,.7);win.mesh=q
+ var curtain_shader:=Shader.new();curtain_shader.code="shader_type spatial;render_mode unshaded,cull_disabled;uniform vec4 glow:source_color;uniform float energy=2.2;uniform float figure=0.;void fragment(){float folds=.75+.25*sin(UV.x*60.);vec2 c=UV-vec2(.62,.62);float head=step(length(c*vec2(1.,1.3)),.12);float body=step(abs(UV.x-.62),.16)*step(UV.y,1.)*step(.68,UV.y)*(1.-step(.96,UV.y));float sil=max(head,body)*figure;float edge=smoothstep(0.,.06,UV.x)*smoothstep(1.,.94,UV.x)*smoothstep(0.,.08,UV.y)*smoothstep(1.,.92,UV.y);ALBEDO=glow.rgb*energy*folds*(1.-sil*.92)*mix(.55,1.,edge);}"
+ for spec in [[Vector3(hw+.018,1.95,-1.9),1.,Vector2(1.04,.66),PI*.5,0.],[Vector3(hw+.018,1.95,1.55),0.,Vector2(.84,.54),PI*.5,0.],[Vector3(-hw-.018,1.95,-1.2),0.,Vector2(1.24,.66),-PI*.5,0.],[Vector3(-hw-.018,1.95,1.4),0.,Vector2(.84,.54),-PI*.5,0.],
+  [Vector3(0,1.95,-3.12),0.,Vector2(.9,.4),PI,0.],[Vector3(0,1.97,3.2),0.,Vector2(1.5,.48),0.,-.284]]:
+  var win:=MeshInstance3D.new();var q:=QuadMesh.new();q.size=spec[2];win.mesh=q
   var m:=ShaderMaterial.new();m.shader=curtain_shader;m.set_shader_parameter("glow",Color("ffb35a"));m.set_shader_parameter("figure",spec[1]);win.material_override=m
-  win.position=spec[0];win.rotation.y=PI*.5 if spec[0].x>0 else -PI*.5;root.add_child(win);win.set_meta("curtain",true)
+  win.position=spec[0];win.rotation=Vector3(spec[4],spec[3],0);root.add_child(win);win.set_meta("curtain",true)
+  # A thin pane of glass over each curtain catches the street lamps.
+  var pane:=MeshInstance3D.new();var pq:=QuadMesh.new();pq.size=spec[2];pane.mesh=pq;pane.material_override=tinted_glass(.12);pane.rotation=win.rotation
+  pane.position=spec[0]+(Basis.from_euler(win.rotation)*Vector3(0,0,.006));root.add_child(pane)
  camper_light=lamp(root,Vector3(0,1.9,-.6),Color("ffb35a"),1.8,7.,2.7)
- # The door ajar, a step, a camping chair and a table outside.
- var door:=Node3D.new();door.position=Vector3(width*.5,0,1.2);door.rotation.y=-.6;root.add_child(door)
- w.box(door,Vector3(0,1.2,.35),Vector3(.05,1.9,.7),paint)
- box(root,Vector3(width*.5+.3,.25,1.55),Vector3(.5,.08,.6),YardMesh.mat(Color("6d6f70"),.4,.7))
- var chair:=Node3D.new();chair.position=Vector3(width*.5+1.6,0,-.4);chair.rotation.y=.8;root.add_child(chair)
- var cloth:=YardMesh.mat(Color("2f5a3a"),.9)
- box(chair,Vector3(0,.45,0),Vector3(.5,.04,.45),cloth);box(chair,Vector3(0,.75,-.22),Vector3(.5,.55,.04),cloth)
- for x: float in [-.22,.22]:w.tube(chair,Vector3(x,0,-.2),Vector3(x,.45,.2),.015,YardMesh.mat(Color("888888"),.4,.8))
- var table:=Node3D.new();table.position=Vector3(width*.5+2.4,0,.6);root.add_child(table)
- w.box(table,Vector3(0,.7,0),Vector3(.7,.04,.7),YardMesh.mat(Color("cfccc0"),.6))
- w.tube(table,Vector3.ZERO,Vector3(0,.7,0),.03,YardMesh.mat(Color("888888"),.4,.8))
- for k in range(2):
-  var cup:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.04;c.bottom_radius=.035;c.height=.09;cup.mesh=c;cup.material_override=YardMesh.mat(Color("e9e4d6"),.7);cup.position=Vector3(-.15+k*.3,.77,.1);table.add_child(cup)
- for z: float in [-half+1.2,half-1.4]:
-  for s: float in [-1.,1.]:
-   var wheel:=MeshInstance3D.new();var c:=CylinderMesh.new();c.top_radius=.38;c.bottom_radius=.38;c.height=.24;c.radial_segments=18;wheel.mesh=c;wheel.material_override=YardMesh.mat(Color("121212"),.85)
-   wheel.rotation.z=PI*.5;wheel.position=Vector3(s*(width*.5-.08),.38,z);root.add_child(wheel)
- yard.solid(root,Vector3(0,1.5,0),Vector3(width+.1,3.,length))
+ # The door ajar with its little window, the step below.
+ var door:=Node3D.new();door.position=Vector3(hw+.02,0,-.7);door.rotation.y=.75;root.add_child(door)
+ var door_paint:=gloss(Color("ebe6d6"),.38,.05)
+ w.box(door,Vector3(.02,1.42,.35),Vector3(.04,1.76,.68),door_paint)
+ box(door,Vector3(.045,1.85,.35),Vector3(.01,.42,.4),YardMesh.mat(Color("1a1b1c"),.5))
+ box(door,Vector3(.05,1.85,.35),Vector3(.01,.36,.34),tinted_glass(.4))
+ box(door,Vector3(.05,1.3,.12),Vector3(.03,.05,.12),steel)
+ w.box(root,Vector3(hw+.32,.3,-.35),Vector3(.42,.05,.62),YardMesh.pbr("metal_plate",Color("8a8c8d"),.8,.4))
+ for z: float in [-.6,-.1]:w.tube(root,Vector3(hw+.12,.3,z),Vector3(hw+.12,0,z),.015,steel)
+ # Single axle, corner steadies, the drawbar with jockey wheel and coupling.
+ for s: float in [-1.,1.]:road_wheel(root,Vector3(s*(hw-.1),.33,-.15),.33,.2,s,.42)
+ for s: float in [-1.,1.]:
+  for z: float in [-2.8,2.75]:
+   w.tube(root,Vector3(s*(hw-.25),.52,z),Vector3(s*(hw-.15),.03,z+(.2 if z<0 else -.2)),.03,steel)
+   box(root,Vector3(s*(hw-.15),.015,z+(.2 if z<0 else -.2)),Vector3(.16,.03,.16),steel)
+ for s: float in [-1.,1.]:w.tube(root,Vector3(s*.7,.48,2.9),Vector3(0,.48,4.45),.045,steel)
+ cyl(root,Vector3(0,.48,4.55),.07,.07,.24,steel,Vector3(PI*.5,0,0),14)
+ var cap:=MeshInstance3D.new();var sp:=SphereMesh.new();sp.radius=.075;sp.height=.15;cap.mesh=sp;cap.material_override=steel;cap.position=Vector3(0,.5,4.68);root.add_child(cap)
+ w.tube(root,Vector3(.12,.75,4.05),Vector3(.12,.1,4.05),.04,steel)
+ cyl(root,Vector3(.12,.08,4.05),.08,.08,.06,rubber,Vector3(0,0,PI*.5),16)
+ # Two gas bottles peeking out of the locker hatch.
+ for x: float in [-.25,.25]:cyl(root,Vector3(x,1.18,3.4),.13,.13,.36,YardMesh.mat(Color("b8452c"),.5,.3),Vector3.ZERO,16)
+ # Aerial on the roof.
+ w.tube(root,Vector3(-.4,2.65,-2.2),Vector3(-.4,3.45,-2.2),.02,steel)
+ w.tube(root,Vector3(-.4,3.4,-2.6),Vector3(-.4,3.4,-1.8),.012,steel)
+ for k in range(5):var z:=-2.55+k*.18;w.tube(root,Vector3(-.62,3.4,z),Vector3(-.18,3.4,z),.008,steel)
+ # Roll-out awning over the door: striped canvas, valance, poles, a bulb string.
+ var green:=YardMesh.mat(Color("3d6b4a"),.85);var cream:=YardMesh.mat(Color("ddd3b4"),.85);green.cull_mode=BaseMaterial3D.CULL_DISABLED;cream.cull_mode=BaseMaterial3D.CULL_DISABLED
+ var depth:=2.3;var z0:=-2.6;var z1:=1.0;var drop:=.42
+ var slope:=atan2(drop,depth)
+ for k in range(9):
+  var za:=lerpf(z0,z1,k/9.);var zb:=lerpf(z0,z1,(k+1)/9.)
+  var strip:=box(root,Vector3(hw+depth*.5,2.56-drop*.5,(za+zb)*.5),Vector3(depth/cos(slope),.012,zb-za),green if k%2==0 else cream);strip.rotation.z=-slope
+  box(root,Vector3(hw+depth+.01,2.56-drop-.09,(za+zb)*.5),Vector3(.01,.18,zb-za),green if k%2==0 else cream)
+ w.tube(root,Vector3(hw+depth,2.56-drop,z0),Vector3(hw+depth,2.56-drop,z1),.03,steel)
+ for z: float in [z0+.05,z1-.05]:w.tube(root,Vector3(hw+depth,2.56-drop,z),Vector3(hw+depth+.05,0,z),.025,steel)
+ bulb_row(root,Vector3(hw+depth-.05,2.56-drop-.05,z0+.1),Vector3(hw+depth-.05,2.56-drop-.05,z1-.1),12,.12)
+ # Under the awning: a folding chair, a round table, cups, a mat.
+ box(root,Vector3(hw+1.,.004,-.4),Vector3(1.4,.008,2.),YardMesh.mat(Color("5a4a3a"),.95,0.,load("res://assets/aged-plaster.png")))
+ var chair:=Node3D.new();chair.position=Vector3(hw+1.5,0,-1.6);chair.rotation.y=.9;root.add_child(chair)
+ var cloth:=YardMesh.mat(Color("2f5a3a"),.9);var frame:=YardMesh.mat(Color("888888"),.4,.8)
+ box(chair,Vector3(0,.45,0),Vector3(.5,.04,.45),cloth);var back:=box(chair,Vector3(0,.78,-.24),Vector3(.5,.6,.03),cloth);back.rotation.x=-.18
+ for x: float in [-.25,.25]:
+  w.tube(chair,Vector3(x,0,-.22),Vector3(x,.45,.22),.014,frame);w.tube(chair,Vector3(x,0,.22),Vector3(x,.45,-.22),.014,frame)
+  w.tube(chair,Vector3(x,.62,-.2),Vector3(x,.62,.2),.018,frame);w.tube(chair,Vector3(x,.62,.2),Vector3(x,.45,.2),.014,frame)
+ var table:=Node3D.new();table.position=Vector3(hw+1.6,0,-.3);root.add_child(table)
+ cyl(table,Vector3(0,.7,0),.38,.38,.03,YardMesh.mat(Color("d6d1c2"),.5),Vector3.ZERO,24)
+ w.tube(table,Vector3.ZERO,Vector3(0,.7,0),.025,frame)
+ for a: float in [0.,TAU/3.,TAU*2./3.]:w.tube(table,Vector3(0,.02,0),Vector3(cos(a)*.3,0,sin(a)*.3),.015,frame)
+ for k in range(2):cyl(table,Vector3(-.12+k*.24,.765,.08),.04,.035,.09,YardMesh.mat(Color("e9e4d6"),.7),Vector3.ZERO,14)
+ yard.solid(root,Vector3(0,1.5,-.05),Vector3(hw*2.+.1,3.,6.5))
+ yard.solid(root,Vector3(0,.6,3.9),Vector3(1.3,1.2,1.4))
 
 # ---------------------------------------------------------------- fairground
+# 5.9.6: a carved galloper horse in mid-leap: barrel, chest and haunches,
+# an arched neck with a mane, a long head with ears and eyes, folded and
+# stretched legs with hooves, a flowing tail, saddle, blanket, bridle, reins
+# and stirrups. Forward is +z; the brass pole runs through the origin.
+# Surfaces: 0 coat, 1 saddle, 2 gold, 3 mane, 4 hooves/eyes, 5 blanket.
 static func horse_mesh() -> ArrayMesh:
  if cache.has("horse"):return cache.horse
- var mesh:=ArrayMesh.new()
- var coat:=SurfaceTool.new();coat.begin(Mesh.PRIMITIVE_TRIANGLES)
- var saddle:=SurfaceTool.new();saddle.begin(Mesh.PRIMITIVE_TRIANGLES)
- var gold:=SurfaceTool.new();gold.begin(Mesh.PRIMITIVE_TRIANGLES)
- var ball:=SphereMesh.new();ball.radius=1.;ball.height=2.;ball.radial_segments=18;ball.rings=10
- coat.append_from(ball,0,Transform3D(Basis.IDENTITY.scaled(Vector3(.22,.24,.55)),Vector3(0,1.15,0)))
- YardMesh.tube(coat,Vector3(0,1.25,.4),Vector3(0,1.7,.62),.12,12)
- coat.append_from(ball,0,Transform3D(Basis(Vector3.RIGHT,-.6).scaled(Vector3(.1,.13,.27)),Vector3(0,1.75,.78)))
- for spec in [[Vector3(.12,1.,.35),Vector3(.13,.55,.75)],[Vector3(-.12,1.,.35),Vector3(-.13,.75,.55)],[Vector3(.12,1.,-.35),Vector3(.14,.45,-.55)],[Vector3(-.12,1.,-.35),Vector3(-.14,.5,-.45)]]:
-  YardMesh.tube(coat,spec[0],spec[1],.05,8)
- YardMesh.tube(coat,Vector3(0,1.25,-.5),Vector3(0,.8,-.75),.05,8)
- YardMesh.cube(saddle,Vector3(0,1.38,-.02),Vector3(.36,.08,.36))
- YardMesh.tube(saddle,Vector3(0,1.7,.6),Vector3(0,1.45,.12),.03,8)
- YardMesh.tube(gold,Vector3(0,0,0),Vector3(0,3.,0),.035,10)
- var bridle:=YardMesh.mat(Color("d9b04a"),.3,.8)
- for pair in [[coat,YardMesh.mat(Color("ece6d8"),.45,.1)],[saddle,YardMesh.mat(Color("b83a4a"),.5,.2)],[gold,bridle]]:
-  var st: SurfaceTool=pair[0];st.commit(mesh);mesh.surface_set_material(mesh.get_surface_count()-1,pair[1])
+ var coat:=YardMesh.tool();var saddle:=YardMesh.tool();var gold:=YardMesh.tool();var mane:=YardMesh.tool();var dark:=YardMesh.tool();var blanket:=YardMesh.tool()
+ _e(coat,Vector3(0,1.22,0),Vector3(.19,.22,.48))
+ _e(coat,Vector3(0,1.26,.34),Vector3(.18,.24,.25))
+ _e(coat,Vector3(0,1.28,-.36),Vector3(.2,.24,.27))
+ _e(coat,Vector3(0,1.56,.55),Vector3(.11,.3,.14),.55)
+ _e(coat,Vector3(0,1.8,.78),Vector3(.085,.1,.21),.9)
+ _e(coat,Vector3(0,1.66,.92),Vector3(.075,.08,.1))
+ for s: float in [-1.,1.]:
+  _e(coat,Vector3(s*.045,1.95,.7),Vector3(.022,.07,.03),-.35)
+  _e(dark,Vector3(s*.072,1.83,.8),Vector3(.016,.02,.022))
+  _e(dark,Vector3(s*.03,1.63,1.0),Vector3(.012,.012,.012))
+ # Legs: front pair folded high, hind pair stretched back.
+ var legs:=[[Vector3(.1,1.1,.4),Vector3(.1,.93,.64),Vector3(.1,.77,.55)],[Vector3(-.1,1.1,.4),Vector3(-.1,.9,.66),Vector3(-.1,.7,.74)],
+  [Vector3(.11,1.14,-.42),Vector3(.11,.86,-.6),Vector3(.11,.62,-.74)],[Vector3(-.11,1.14,-.42),Vector3(-.11,.83,-.5),Vector3(-.11,.6,-.58)]]
+ for leg in legs:
+  YardMesh.tube(coat,leg[0],leg[1],.055,10,true);YardMesh.tube(coat,leg[1],leg[2],.038,10,true)
+  _e(coat,leg[0],Vector3(.07,.1,.09));_e(coat,leg[1],Vector3(.045,.045,.045))
+  var hoof: Vector3=leg[2];var dir:=((leg[2] as Vector3)-(leg[1] as Vector3)).normalized()
+  _e(dark,hoof+dir*.03,Vector3(.045,.04,.055))
+ # Mane along the neck, forelock, tail.
+ for k in range(7):
+  var t:=k/6.
+  _e(mane,Vector3(0,lerpf(1.9,1.4,t),lerpf(.68,.4,t)),Vector3(.045,.1,.065),.6+t*.3)
+ _e(mane,Vector3(0,1.93,.79),Vector3(.04,.05,.06),.4)
+ var tail:=[Vector3(0,1.36,-.6),Vector3(0,1.3,-.72),Vector3(0,1.14,-.82),Vector3(0,.96,-.86),Vector3(0,.82,-.83)]
+ for k in range(tail.size()-1):YardMesh.tube(mane,tail[k],tail[k+1],.055-k*.008,10,true)
+ _e(mane,Vector3(0,.82,-.83),Vector3(.04,.08,.05))
+ # Saddle on a blanket, pommel and cantle, stirrups.
+ _e(blanket,Vector3(0,1.37,-.02),Vector3(.205,.07,.27))
+ _e(saddle,Vector3(0,1.43,-.02),Vector3(.16,.05,.19))
+ _e(gold,Vector3(0,1.48,.15),Vector3(.05,.05,.04));_e(gold,Vector3(0,1.48,-.19),Vector3(.11,.05,.035))
+ for s: float in [-1.,1.]:
+  YardMesh.tube(gold,Vector3(s*.19,1.38,-.02),Vector3(s*.21,1.02,0.),.01,6)
+  YardMesh.tube(gold,Vector3(s*.21,1.02,-.06),Vector3(s*.21,1.02,.06),.014,6)
+  # Bridle and reins.
+  YardMesh.tube(gold,Vector3(s*.075,1.7,.94),Vector3(s*.08,1.86,.74),.011,6)
+  YardMesh.tube(gold,Vector3(s*.075,1.66,.93),Vector3(s*.1,1.47,.18),.009,6)
+ YardMesh.tube(gold,Vector3(-.08,1.69,.93),Vector3(.08,1.69,.93),.011,6)
+ YardMesh.tube(gold,Vector3(-.09,1.88,.72),Vector3(.09,1.88,.72),.011,6)
+ # Gold collar on the chest.
+ YardMesh.tube(gold,Vector3(-.17,1.4,.42),Vector3(.17,1.4,.42),.03,8,true)
+ var mesh:=YardMesh.build([[coat,YardMesh.mat(Color("ece6d8"),.32,.1)],[saddle,YardMesh.mat(Color("b0303e"),.4,.2)],[gold,YardMesh.mat(Color("d9b04a"),.25,.85)],
+  [mane,YardMesh.mat(Color("c9a24e"),.35,.6)],[dark,YardMesh.mat(Color("1a1512"),.3,.2)],[blanket,YardMesh.mat(Color("2a5a8a"),.5,.2)]])
  cache.horse=mesh;return mesh
+
+static func _e(st: SurfaceTool,c: Vector3,r: Vector3,tilt:=0.) -> void:
+ YardMesh.ellipsoid(st,c,r,Basis(Vector3.RIGHT,tilt),14)
+
+static func can_mesh(label: Color) -> ArrayMesh:
+ var key:="can"+label.to_html()
+ if cache.has(key):return cache[key]
+ var body:=YardMesh.tool();var tin:=YardMesh.tool()
+ YardMesh.tube(body,Vector3(0,.018,0),Vector3(0,.102,0),.056,14)
+ YardMesh.tube(tin,Vector3(0,0,0),Vector3(0,.018,0),.054,14,true);YardMesh.tube(tin,Vector3(0,.102,0),Vector3(0,.12,0),.054,14,true)
+ var band:=YardMesh.tool();YardMesh.tube(band,Vector3(0,.052,0),Vector3(0,.068,0),.0565,14)
+ var mesh:=YardMesh.build([[body,YardMesh.mat(label,.4,.3)],[tin,YardMesh.mat(Color("c4c8ca"),.25,.9)],[band,YardMesh.mat(Color("f0ead8"),.45,.1)]])
+ cache[key]=mesh;return mesh
 
 func _fairground() -> void:
  var root:=Node3D.new();root.name="AbandonedFairground";add_child(root)
  box(root,Vector3(-34.5,-.015,-102.),Vector3(41.,.02,32.),YardMesh.pbr("gravel_stones",Color("6f6a60"),.5),false)
- # Carousel: turning slowly on its own, horses rising and sinking.
- carousel=Node3D.new();carousel.name="Carousel";carousel.position=CAROUSEL;root.add_child(carousel)
- var deck:=MeshInstance3D.new();var cyl:=CylinderMesh.new();cyl.top_radius=5.;cyl.bottom_radius=5.2;cyl.height=.5;cyl.radial_segments=40;deck.mesh=cyl;deck.material_override=YardMesh.mat(Color("5c3a2e"),.6,0.,load("res://assets/wood.png"));deck.position.y=.25;carousel.add_child(deck)
- yard.solid(root,CAROUSEL+Vector3(0,1.5,0),Vector3(10.,3.,10.))
- var spinner:=Node3D.new();spinner.name="Spinner";carousel.add_child(spinner)
- var gold:=YardMesh.mat(Color("d9b04a"),.3,.8)
- var core:=MeshInstance3D.new();var cc:=CylinderMesh.new();cc.top_radius=.9;cc.bottom_radius=.9;cc.height=3.4;core.mesh=cc;core.material_override=YardMesh.mat(Color("7a2a3a"),.5,.2,load("res://assets/paint.png"));core.position.y=2.1;spinner.add_child(core)
- # Striped canopy: alternating segments of a cone.
- var red:=YardMesh.mat(Color("b8353d"),.6,.1,load("res://assets/paint.png"));var cream:=YardMesh.mat(Color("ece0c0"),.6,.1,load("res://assets/paint.png"))
- red.cull_mode=BaseMaterial3D.CULL_DISABLED;cream.cull_mode=BaseMaterial3D.CULL_DISABLED
- var seg:=16
- for i in range(seg):
-  var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-  var a0:=TAU*i/seg;var a1:=TAU*(i+1)/seg
-  var apex:=Vector3(0,5.6,0);var e0:=Vector3(cos(a0)*5.6,3.9,sin(a0)*5.6);var e1:=Vector3(cos(a1)*5.6,3.9,sin(a1)*5.6)
-  for v: Vector3 in [apex,e0,e1]:st.set_normal(Vector3.UP);st.set_uv(Vector2(v.x,v.z)*.2);st.add_vertex(v)
-  var valance:=[e0,e1,e0-Vector3(0,.5,0),e1-Vector3(0,.5,0)]
-  YardMesh.face(st,valance[0],valance[1],valance[2],valance[3],((e0+e1)*.5).normalized())
-  var piece:=MeshInstance3D.new();piece.mesh=st.commit();piece.material_override=red if i%2==0 else cream;spinner.add_child(piece)
- var rim_x: Array=[];var rim_d: Array=[]
- for k in range(48):
-  var a:=TAU*k/48.;rim_x.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.28),Vector3(cos(a)*5.65,3.42,sin(a)*5.65)));rim_d.append(Color(k/48.,0,2.,rng.randf()))
- var quad:=QuadMesh.new();quad.size=Vector2.ONE
- YardMesh.multi(spinner,"CarouselBulbs",quad,rim_x,bulbs,rim_d).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- var mesh:=horse_mesh()
- for i in range(HORSES):
-  var a:=TAU*i/HORSES
-  var horse:=MeshInstance3D.new();horse.name="CarouselHorse";horse.mesh=mesh;horse.position=Vector3(cos(a)*3.6,.5,sin(a)*3.6)
-  horse.rotation.y=-a;horse.set_meta("yaw",-a);horse.set_meta("phase",a*2.);spinner.add_child(horse);horses.append(horse)
-  if i%3==1:horse.set_surface_override_material(1,YardMesh.mat(Color("3a6a9a"),.5,.2))
- var light:=lamp(carousel,Vector3(0,3.2,0),Color("ffcf86"),1.6,9.)
- # Lottery stall with prizes, can alley next to it.
+ _carousel(root)
+ # Lottery stall with prizes.
  var stall:=_stall(root,Vector3(-52.,0,-110.),PI*.5,"LOSE · JEDES LOS GEWINNT")
  var shelf_m:=YardMesh.mat(Color("6b5640"),.7,0.,load("res://assets/wood.png"))
  var bunny_scene: PackedScene=load("res://assets/arcade-v4120/prize-bunny.glb")
@@ -437,42 +635,135 @@ func _fairground() -> void:
   w.box(stall,Vector3(0,1.4+row*.55,-.7),Vector3(2.6,.05,.4),shelf_m)
   for k in range(5):
    var prize:=bunny_scene.instantiate() as Node3D;stall.add_child(prize);prize.position=Vector3(-1.05+k*.52,1.43+row*.55,-.7);fit(prize,.42);prizes.append(prize)
- var cans:=_stall(root,Vector3(-52.,0,-94.),PI*.5,"DOSENWERFEN · 3 BÄLLE 1 €")
- var can:=CylinderMesh.new();can.top_radius=.06;can.bottom_radius=.06;can.height=.14;can.radial_segments=12
- var stack: Array=[]
- for level in range(3):
-  for k in range(3-level):stack.append(Transform3D(Basis.IDENTITY,Vector3(-.13+k*.13+level*.065,1.17+level*.14,-.3)))
- YardMesh.multi(cans,"CanPyramid",can,stack,YardMesh.mat(Color("9a9da0"),.35,.8))
- for k in range(3):
-  var b:=MeshInstance3D.new();var s:=SphereMesh.new();s.radius=.05;s.height=.1;b.mesh=s;b.material_override=YardMesh.mat(Color("c8352c"),.6);b.position=Vector3(.6+k*.12,1.15,.2);cans.add_child(b)
- # Dodgems: a floor, a roof grid, bumpers, the cars stopped where they were.
- var rink:=Node3D.new();rink.name="Dodgems";rink.position=Vector3(-23.,0,-101.);root.add_child(rink)
- box(rink,Vector3(0,.05,0),Vector3(14.,.1,20.),YardMesh.pbr("metal_plate",Color("6a6d70"),.6,.4),true)
- box(rink,Vector3(0,4.6,0),Vector3(14.4,.12,20.4),YardMesh.pbr("metal_grate_rusty",Color("5e5850"),.8,.6))
- for x: float in [-7.,7.]:
-  for z: float in [-10.,-3.3,3.3,10.]:w.box(rink,Vector3(x,2.3,z),Vector3(.25,4.6,.25),YardMesh.mat(Color("2c3a4a"),.5,.5),true)
- for spec in [[Vector3(0,.3,-9.9),Vector3(14.,.4,.15)],[Vector3(0,.3,9.9),Vector3(14.,.4,.15)],[Vector3(-6.9,.3,0),Vector3(.15,.4,20.)],[Vector3(6.9,.3,0),Vector3(.15,.4,20.)]]:
-  box(rink,spec[0],spec[1],YardMesh.mat(Color("d9b04a"),.5,.3))
- var colors:=["c0392b","2980b9","f1c40f","27ae60","8e44ad","e67e22"]
- for k in range(6):
-  var car:=Node3D.new();car.name="Dodgem";rink.add_child(car)
-  car.position=Vector3(rng.randf_range(-5.,5.),.1,rng.randf_range(-8.,8.));car.rotation.y=rng.randf()*TAU
-  var paint:=YardMesh.mat(Color(colors[k]).darkened(.25),.35,.3)
-  w.box(car,Vector3(0,.35,0),Vector3(1.1,.4,1.6),paint)
-  w.box(car,Vector3(0,.62,-.25),Vector3(.8,.4,.3),paint)
-  var bumper:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.75;t.outer_radius=.9;t.rings=24;bumper.mesh=t;bumper.material_override=YardMesh.mat(Color("151515"),.8);bumper.scale=Vector3(.85,1.,1.15);bumper.position.y=.25;car.add_child(bumper)
-  w.tube(car,Vector3(0,.6,-.55),Vector3(0,4.5,-.55),.02,YardMesh.mat(Color("888888"),.4,.8))
-  scooters.append(car);scooter_homes.append(car.transform)
-  yard.solid(car,Vector3(0,.5,0),Vector3(1.4,1.,1.9))
- yard.sign_text(rink,"AUTOSCOOTER",Vector3(0,4.4,10.25),.6,Color("ffd27a"),0.,true)
- bulb_row(rink,Vector3(-7.,4.5,10.2),Vector3(7.,4.5,10.2),30,.0)
- lamp(rink,Vector3(0,3.8,0),Color("c8d8ff"),1.2,12.,2.1)
- # Strings of bulbs across the whole fairground.
- for spec in [[Vector3(-54.,4.2,-88.),Vector3(-30.,4.2,-90.)],[Vector3(-54.,4.2,-116.),Vector3(-30.,4.4,-112.)],[Vector3(-30.,4.4,-90.),Vector3(-30.,4.4,-112.)],[Vector3(-54.,4.2,-88.),Vector3(-54.,4.2,-116.)],[Vector3(-42.,4.,-88.),Vector3(-42.,4.,-116.)]]:
-  bulb_row(root,spec[0],spec[1],42,.9)
- for p: Vector3 in [Vector3(-54.,0,-88.),Vector3(-30.,0,-90.),Vector3(-54.,0,-116.),Vector3(-30.,0,-112.),Vector3(-42.,0,-88.),Vector3(-42.,0,-116.)]:
+ _can_alley(root,Vector3(-50.3,0,-94.),PI*.5)
+ _dodgems(root)
+ # Strings of bulbs round the fairground (none across the carousel roof).
+ var corners:=[Vector3(-54.6,0,-88.),Vector3(-31.,0,-88.6),Vector3(-54.6,0,-116.),Vector3(-31.,0,-113.2)]
+ for spec in [[0,1],[2,3],[0,2]]:
+  bulb_row(root,corners[spec[0]]+Vector3.UP*4.3,corners[spec[1]]+Vector3.UP*4.3,42,.8)
+ for p: Vector3 in corners:
   w.tube(root,p,p+Vector3.UP*4.5,.07,YardMesh.mat(Color("3a3d40"),.5,.6));yard.solid(root,p+Vector3.UP*1.5,Vector3(.2,3.,.2))
  yard.lot._scatter_on(root,AABB(Vector3(-55,-.003,-118),Vector3(41,0,30)),900)
+
+# A Victorian galloper: stepped plinth, turning deck with brass poles, a
+# mirrored centre column, sweeps, striped tent roof with a crown and a
+# finial, rounding boards ringed with bulbs, scalloped drapes, an outer and
+# an inner row of horses, a low fence and an entrance arch.
+func _carousel(root: Node3D) -> void:
+ carousel=Node3D.new();carousel.name="Carousel";carousel.position=CAROUSEL;root.add_child(carousel)
+ var gold:=YardMesh.mat(Color("d9b04a"),.25,.85);var red:=gloss(Color("9e2a33"),.4,.1);var cream:=gloss(Color("ece0c0"),.45,.05)
+ var wood:=YardMesh.mat(Color("6a4632"),.6,0.,load("res://assets/wood.png"))
+ # Static plinth with a step.
+ cyl(carousel,Vector3(0,.09,0),5.75,5.85,.18,YardMesh.mat(Color("4a4540"),.85,0.,load("res://assets/aged-plaster.png")),Vector3.ZERO,48)
+ for k in range(3):
+  var r:=5.35;var c:=TAU*k/3.
+  var basis:=Basis(Vector3.UP,c)
+  var body:=StaticBody3D.new();body.name="YardSolid";body.position=CAROUSEL+Vector3(0,1.6,0);body.basis=basis;root.add_child(body)
+  var shape:=CollisionShape3D.new();var bs:=BoxShape3D.new();bs.size=Vector3(r*2.,3.2,r*2.*tan(PI/6.));shape.shape=bs;body.add_child(shape)
+ var spinner:=Node3D.new();spinner.name="Spinner";carousel.add_child(spinner)
+ # Deck: planks, a red skirt with gold beading.
+ cyl(spinner,Vector3(0,.34,0),5.3,5.3,.32,wood,Vector3.ZERO,48)
+ var skirt:=cyl(spinner,Vector3(0,.34,0),5.32,5.32,.24,red,Vector3.ZERO,48);(skirt.mesh as CylinderMesh).cap_top=false;(skirt.mesh as CylinderMesh).cap_bottom=false
+ for y: float in [.22,.46]:
+  var bead:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=5.3;t.outer_radius=5.36;t.rings=64;t.ring_segments=6;bead.mesh=t;bead.material_override=gold;bead.position.y=y;spinner.add_child(bead)
+ # Centre column: mirror panels between painted panels and gold pilasters.
+ cyl(spinner,Vector3(0,2.2,0),1.0,1.0,3.4,red,Vector3.ZERO,24)
+ var mirror:=YardMesh.mat(Color("c9d0d4"),.04,1.);var green:=gloss(Color("2f5a4a"),.4,.1)
+ for k in range(12):
+  var a:=TAU*k/12.;var dir:=Vector3(cos(a),0,sin(a))
+  var panel:=box(spinner,dir*1.02+Vector3(0,2.1,0),Vector3(.02,1.5,.42),mirror if k%2==0 else green);panel.rotation.y=-a
+  var frame:=box(spinner,dir*1.01+Vector3(0,2.1,0),Vector3(.02,1.6,.5),gold);frame.rotation.y=-a
+  w.tube(spinner,Vector3(cos(a+PI/12.)*1.02,.5,sin(a+PI/12.)*1.02),Vector3(cos(a+PI/12.)*1.02,3.9,sin(a+PI/12.)*1.02),.035,gold)
+ for y: float in [1.25,2.95,3.85]:
+  var ring:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.98;t.outer_radius=1.08;t.rings=32;ring.mesh=t;ring.material_override=gold;ring.position.y=y;spinner.add_child(ring)
+ # Sweeps carrying the roof, with bulbs along their undersides.
+ var sweep_bulbs: Array=[];var sweep_data: Array=[]
+ for k in range(16):
+  var a:=TAU*k/16.;var dir:=Vector3(cos(a),0,sin(a))
+  var beam:=box(spinner,dir*3.35+Vector3(0,4.02,0),Vector3(4.7,.16,.1),red);beam.rotation.y=-a
+  var edge:=box(spinner,dir*3.35+Vector3(0,3.935,0),Vector3(4.7,.02,.12),gold);edge.rotation.y=-a
+  for j in range(4):
+   sweep_bulbs.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.18),dir*(1.6+j*1.1)+Vector3(0,3.88,0)));sweep_data.append(Color(float(k)/16.,0,2.,rng.randf()))
+ var quad:=QuadMesh.new();quad.size=Vector2.ONE
+ YardMesh.multi(spinner,"SweepBulbs",quad,sweep_bulbs,bulbs,sweep_data).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # Striped tent roof: a cone, its underside shaded, a crown and a finial.
+ var red_cloth:=YardMesh.mat(Color("a8303a"),.75,0.,load("res://assets/paint.png"));var cream_cloth:=YardMesh.mat(Color("eadfc2"),.75,0.,load("res://assets/paint.png"))
+ red_cloth.cull_mode=BaseMaterial3D.CULL_DISABLED;cream_cloth.cull_mode=BaseMaterial3D.CULL_DISABLED
+ var seg:=32
+ for i in range(seg):
+  var st:=YardMesh.tool()
+  var a0:=TAU*i/seg;var a1:=TAU*(i+1)/seg
+  var rings:=[[5.8,4.36],[4.2,4.9],[2.6,5.45],[1.15,5.95]]
+  for r in range(rings.size()-1):
+   var ra: float=rings[r][0];var ya: float=rings[r][1];var rb: float=rings[r+1][0];var yb: float=rings[r+1][1]
+   var p00:=Vector3(cos(a0)*ra,ya,sin(a0)*ra);var p01:=Vector3(cos(a1)*ra,ya,sin(a1)*ra);var p10:=Vector3(cos(a0)*rb,yb,sin(a0)*rb);var p11:=Vector3(cos(a1)*rb,yb,sin(a1)*rb)
+   var n:=Vector3(cos((a0+a1)*.5)*(yb-ya),ra-rb,sin((a0+a1)*.5)*(yb-ya)).normalized()
+   YardMesh.face(st,p00,p01,p10,p11,n,.5)
+  var piece:=MeshInstance3D.new();piece.mesh=st.commit();piece.material_override=red_cloth if i%2==0 else cream_cloth;spinner.add_child(piece)
+ cyl(spinner,Vector3(0,6.15,0),1.05,1.15,.45,red,Vector3.ZERO,24)
+ var crown_bulbs: Array=[];var crown_data: Array=[]
+ for k in range(16):
+  var a:=TAU*k/16.;crown_bulbs.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.2),Vector3(cos(a)*1.17,6.15,sin(a)*1.17)));crown_data.append(Color(k/16.,0,2.,rng.randf()))
+ YardMesh.multi(spinner,"CrownBulbs",quad,crown_bulbs,bulbs,crown_data).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var cap:=MeshInstance3D.new();var cone:=CylinderMesh.new();cone.top_radius=.02;cone.bottom_radius=1.2;cone.height=.9;cone.radial_segments=16;cap.mesh=cone;cap.material_override=red_cloth;cap.position.y=6.82;spinner.add_child(cap)
+ var finial:=MeshInstance3D.new();var ball:=SphereMesh.new();ball.radius=.14;ball.height=.28;finial.mesh=ball;finial.material_override=gold;finial.position.y=7.35;spinner.add_child(finial)
+ w.tube(spinner,Vector3(0,7.4,0),Vector3(0,8.1,0),.02,gold)
+ var flag:=box(spinner,Vector3(.25,7.95,0),Vector3(.45,.26,.01),YardMesh.mat(Color("c23a3a"),.7));flag.rotation.y=.2
+ # Rounding boards with two rows of bulbs, drapes hanging below.
+ var board:=cyl(spinner,Vector3(0,4.05,0),5.82,5.82,.62,cream,Vector3.ZERO,48);(board.mesh as CylinderMesh).cap_top=false;(board.mesh as CylinderMesh).cap_bottom=false
+ for y: float in [3.74,4.36]:
+  var trim:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=5.8;t.outer_radius=5.9;t.rings=64;t.ring_segments=6;trim.mesh=t;trim.material_override=gold;trim.position.y=y;spinner.add_child(trim)
+ for k in range(16):
+  var a:=TAU*(k+.5)/16.;var dir:=Vector3(cos(a),0,sin(a))
+  var medal:=box(spinner,dir*5.84+Vector3(0,4.05,0),Vector3(.02,.34,.7),red);medal.rotation.y=-a
+ var rim_x: Array=[];var rim_d: Array=[]
+ for k in range(96):
+  var a:=TAU*k/96.;var y:=3.88 if k%2==0 else 4.22
+  rim_x.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.24),Vector3(cos(a)*5.86,y,sin(a)*5.86)));rim_d.append(Color(k/96.,0,2.,rng.randf()))
+ YardMesh.multi(spinner,"CarouselBulbs",quad,rim_x,bulbs,rim_d).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var drape_a:=YardMesh.tool();var drape_b:=YardMesh.tool()
+ var scallop:=YardMesh.round_poly([Vector2(-.36,0),Vector2(.36,0),Vector2(.36,-.12),Vector2(0,-.36),Vector2(-.36,-.12)],[0.,0.,.2,.25,.2],4)
+ for k in range(48):
+  var a:=TAU*k/48.;var dir:=Vector3(cos(a),0,sin(a))
+  YardMesh.prism(drape_a if k%2==0 else drape_b,scallop,-.01,.01,Transform3D(Basis(Vector3.UP,-a+PI*.5),dir*5.81+Vector3(0,3.73,0)))
+ var da:=MeshInstance3D.new();da.mesh=YardMesh.build([[drape_a,red_cloth]]);spinner.add_child(da)
+ var db:=MeshInstance3D.new();db.mesh=YardMesh.build([[drape_b,cream_cloth]]);spinner.add_child(db)
+ # Brass poles; an outer row of twelve horses and an inner row of six.
+ var mesh:=horse_mesh()
+ var coats:=[Color("ece6d8"),Color("d9cbb0"),Color("8f6a4a"),Color("f2efe8"),Color("3c3a38"),Color("c9b28c")]
+ for row in range(2):
+  var count:=HORSES if row==0 else 6;var radius:=4.15 if row==0 else 2.55
+  for i in range(count):
+   var a:=TAU*(i+(.5 if row==1 else 0.))/count
+   var pole_at:=Vector3(cos(a)*radius,0,sin(a)*radius)
+   w.tube(spinner,pole_at+Vector3(0,.5,0),pole_at+Vector3(0,3.94,0),.032,gold)
+   for y: float in [.55,3.85]:
+    var collar:=MeshInstance3D.new();var cs:=SphereMesh.new();cs.radius=.06;cs.height=.12;collar.mesh=cs;collar.material_override=gold;collar.position=pole_at+Vector3(0,y,0);spinner.add_child(collar)
+   var horse:=MeshInstance3D.new();horse.name="CarouselHorse";horse.mesh=mesh;horse.position=pole_at+Vector3(0,.5,0)
+   horse.rotation.y=PI-a;horse.set_meta("yaw",PI-a);horse.set_meta("phase",a*2.+row*1.3);horse.scale=Vector3.ONE*(.82 if row==0 else .72);spinner.add_child(horse)
+   var k:=(i*5+row*2)%coats.size()
+   horse.set_surface_override_material(0,YardMesh.mat(coats[k],.32,.1))
+   if i%3==1:horse.set_surface_override_material(1,YardMesh.mat(Color("2f5f8f"),.4,.2));horse.set_surface_override_material(5,YardMesh.mat(Color("8a2a38"),.5,.2))
+   if coats[k].v<.5:horse.set_surface_override_material(3,YardMesh.mat(Color("e6e0d0"),.4,.1))
+   if row==0:horses.append(horse)
+   else:inner_horses.append(horse)
+ lamp(carousel,Vector3(0,3.4,0),Color("ffcf86"),2.2,11.)
+ # A low fence with an entrance arch facing the bulb-lit path.
+ var rail:=YardMesh.mat(Color("2f4a3b"),.5,.4,load("res://assets/paint.png"))
+ var gap:=PI*.5
+ var steps:=28
+ for k in range(steps):
+  var a0:=TAU*k/steps;var a1:=TAU*(k+1)/steps
+  if absf(wrapf((a0+a1)*.5-gap,-PI,PI))<.22:continue
+  var p0:=Vector3(cos(a0)*7.,0,sin(a0)*7.);var p1:=Vector3(cos(a1)*7.,0,sin(a1)*7.)
+  w.tube(carousel,p0,p0+Vector3.UP*.9,.03,rail)
+  w.tube(carousel,p0+Vector3.UP*.85,p1+Vector3.UP*.85,.025,rail);w.tube(carousel,p0+Vector3.UP*.45,p1+Vector3.UP*.45,.02,rail)
+ var arch:=Node3D.new();arch.position=Vector3(0,0,7.);carousel.add_child(arch)
+ for x: float in [-.85,.85]:w.tube(arch,Vector3(x,0,0),Vector3(x,2.6,0),.06,rail)
+ var sign:=box(arch,Vector3(0,2.75,0),Vector3(2.2,.42,.06),YardMesh.mat(Color("1d1d1d"),.5))
+ yard.sign_text(sign,"KARUSSELL",Vector3(0,0,.035),.22,Color("ffd27a"),0.,true)
+ yard.sign_text(sign,"KARUSSELL",Vector3(0,0,-.035),.22,Color("ffd27a"),PI,true)
+ bulb_row(arch,Vector3(-1.05,3.0,0),Vector3(1.05,3.0,0),11,0.)
 
 func _stall(root: Node3D,at: Vector3,yaw: float,title: String) -> Node3D:
  var stall:=Node3D.new();stall.name="Stall";stall.position=at;stall.rotation.y=yaw;root.add_child(stall)
@@ -488,6 +779,199 @@ func _stall(root: Node3D,at: Vector3,yaw: float,title: String) -> Node3D:
  bulb_row(stall,Vector3(-1.45,3.6,-.9),Vector3(1.45,3.6,-.9),14,.0)
  lamp(stall,Vector3(0,2.4,-.2),Color("ffcf86"),.9,4.5)
  return stall
+
+# A proper can alley: a deep booth with a counter and ball buckets, a
+# striped backdrop, two tiers of stands with can pyramids, knocked-over
+# cans, plush prizes on hooks, a scalloped awning and a lit price board.
+func _can_alley(root: Node3D,at: Vector3,yaw: float) -> void:
+ var booth:=Node3D.new();booth.name="CanAlley";booth.position=at;booth.rotation.y=yaw;root.add_child(booth)
+ var wood:=YardMesh.mat(Color("6e4e34"),.7,0.,load("res://assets/wood.png"));var dark_wood:=YardMesh.mat(Color("3e2a1e"),.75,0.,load("res://assets/wood.png"))
+ var teal:=gloss(Color("1f5d63"),.5,.05);var red:=gloss(Color("a3302c"),.45,.05);var cream:=gloss(Color("ece0c0"),.5,.05);var yellow:=gloss(Color("e0b040"),.45,.05)
+ var half:=2.1;var back:=-3.6
+ # Floor, walls with painted panels outside, the slanted roof.
+ box(booth,Vector3(0,.08,back*.5),Vector3(half*2.,.16,-back),dark_wood)
+ w.box(booth,Vector3(0,1.6,back),Vector3(half*2.+.2,3.2,.12),wood,true)
+ for s: float in [-1.,1.]:
+  w.box(booth,Vector3(s*half,1.6,back*.5),Vector3(.12,3.2,-back),wood,true)
+  for k in range(4):box(booth,Vector3(s*(half+.065),.9+k*.5,back*.5),Vector3(.01,.22,-back-.3),red if k%2==0 else cream)
+  var side_text:=yard.sign_text(booth,"DOSENWERFEN",Vector3(s*(half+.075),2.75,back*.5),.34,Color("ffd27a"),s*PI*.5)
+  side_text.shaded=true
+ var roof:=box(booth,Vector3(0,3.3,back*.5),Vector3(half*2.+.3,.08,-back+.3),teal);roof.rotation.x=-.06
+ # Striped backdrop and a star-spangled frieze.
+ for k in range(14):
+  box(booth,Vector3(-half+.15+k*.3,1.7,back+.07),Vector3(.3,2.9,.02),red if k%2==0 else cream)
+ for k in range(9):
+  var star:=Vector3(-1.6+k*.4,2.85,back+.09)
+  for a in range(3):var arm:=box(booth,star,Vector3(.22,.04,.01),yellow);arm.rotation.z=a*PI/3.
+ # Two tiers of stands, each with can pyramids.
+ var stand_cloth:=YardMesh.mat(Color("2a2f5a"),.85)
+ for tier in [[1.0,back+.75,.7,.16],[1.55,back+.3,.5,1.0]]:
+  var top: float=tier[0];var z: float=tier[1];var depth: float=tier[2];var low: float=tier[3]
+  box(booth,Vector3(0,top-.03,z),Vector3(half*2.-.3,.06,depth),wood)
+  box(booth,Vector3(0,(top-.06+low)*.5,z+depth*.5),Vector3(half*2.-.3,top-.06-low,.02),stand_cloth)
+  for x: float in [-1.4,1.4]:box(booth,Vector3(x,(top-.06)*.5+.08,z),Vector3(.06,top-.16,.06),dark_wood)
+ var colours:=[Color("c0392b"),Color("2c7fb8"),Color("e0b13a"),Color("27ae60"),Color("ece6d8")]
+ var groups: Array=[[],[],[],[],[]]
+ var pyramids:=[[Vector3(-1.2,1.0,back+.75),3],[Vector3(0,1.0,back+.75),4],[Vector3(1.2,1.0,back+.75),3],[Vector3(-.7,1.55,back+.3),3],[Vector3(.7,1.55,back+.3),3]]
+ for p in pyramids:
+  var base: Vector3=p[0];var n: int=p[1]
+  for level in range(n):
+   for k in range(n-level):
+    var x:=(k-(n-level-1)*.5)*.115
+    groups[posmod(k+level*2+int(base.x*3.),5)].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU),base+Vector3(x,level*.121,0)))
+ # Knocked-over cans on the floor and the counter.
+ for k in range(6):
+  var p:=Vector3(rng.randf_range(-1.6,1.6),.16+.056,rng.randf_range(back+1.,back+2.3))
+  groups[k%5].append(Transform3D(Basis(Vector3.RIGHT,PI*.5).rotated(Vector3.UP,rng.randf()*TAU),p))
+ for i in range(5):
+  if not groups[i].is_empty():YardMesh.multi(booth,"Cans%d"%i,can_mesh(colours[i]),groups[i],null)
+ # Counter with stripes, a price board and buckets of balls.
+ w.box(booth,Vector3(0,.55,.1),Vector3(half*2.,1.1,.3),wood,true)
+ for k in range(8):box(booth,Vector3(-half+.26+k*.52,.55,.256),Vector3(.26,.9,.01),red if k%2==0 else yellow)
+ box(booth,Vector3(0,1.13,.05),Vector3(half*2.+.2,.06,.55),dark_wood)
+ var price:=box(booth,Vector3(1.25,1.45,.24),Vector3(.9,.55,.03),YardMesh.mat(Color("1d1d1d"),.5));price.rotation.x=-.15
+ var price_text:=Label3D.new();price_text.text="3 WÜRFE\n1 €";price_text.font_size=48;price_text.pixel_size=.0042;price_text.modulate=Color("f2e6c2");price_text.shaded=true;price_text.outline_size=0;price_text.double_sided=false;price_text.position=Vector3(0,0,.02);price.add_child(price_text)
+ w.tube(booth,Vector3(1.25,1.16,.24),Vector3(1.25,1.2,.24),.02,dark_wood)
+ var ball_m:=YardMesh.mat(Color("c8352c"),.45,.05);var ball_m2:=YardMesh.mat(Color("e8e0c8"),.5,.05)
+ var ball:=SphereMesh.new();ball.radius=.045;ball.height=.09;ball.radial_segments=12;ball.rings=6
+ var balls_a: Array=[];var balls_b: Array=[]
+ for x: float in [-1.3,-.4]:
+  var bucket:=cyl(booth,Vector3(x,1.27,.05),.14,.11,.22,YardMesh.mat(Color("2f6a9a"),.4,.4),Vector3.ZERO,18)
+  var rim:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.13;t.outer_radius=.15;t.rings=18;rim.mesh=t;rim.material_override=YardMesh.mat(Color("c9cccd"),.3,.8);rim.position=Vector3(0,.11,0);bucket.add_child(rim)
+  for k in range(7):
+   var a:=k*2.4;var r:=.06 if k>0 else 0.
+   (balls_a if k%3!=0 else balls_b).append(Transform3D(Basis.IDENTITY,Vector3(x+cos(a)*r,1.39+(.03 if k==0 else 0.),.05+sin(a)*r)))
+ for k in range(3):balls_a.append(Transform3D(Basis.IDENTITY,Vector3(.25+k*.11,1.205,-.05)))
+ YardMesh.multi(booth,"Balls",ball,balls_a,ball_m);YardMesh.multi(booth,"BallsWhite",ball,balls_b,ball_m2)
+ # Plush prizes on hooks along the side walls.
+ var bunny_scene: PackedScene=load("res://assets/arcade-v4120/prize-bunny.glb")
+ for s: float in [-1.,1.]:
+  w.tube(booth,Vector3(s*(half-.12),2.55,-.4),Vector3(s*(half-.12),2.55,back+.4),.015,YardMesh.mat(Color("9a9da0"),.3,.8))
+  for k in range(3):
+   var bunny:=bunny_scene.instantiate() as Node3D;booth.add_child(bunny);bunny.position=Vector3(s*(half-.2),2.1,-.7-k*.8);bunny.rotation.y=-s*PI*.5+rng.randf_range(-.3,.3);fit(bunny,.42)
+   w.tube(booth,Vector3(s*(half-.12),2.55,-.7-k*.8),Vector3(s*(half-.2),2.48,-.7-k*.8),.006,YardMesh.mat(Color("9a9da0"),.3,.8))
+ # Scalloped awning, title board, bulbs, lights.
+ for i in range(8):
+  var strip:=box(booth,Vector3(-half-.05+(i+.5)*(half*2.+.1)/8.,3.08,.55),Vector3((half*2.+.1)/8.,.03,1.2),teal if i%2==0 else cream);strip.rotation.x=.28
+ var valance:=YardMesh.tool();var valance_b:=YardMesh.tool()
+ var scallop:=YardMesh.round_poly([Vector2(-.13,0),Vector2(.13,0),Vector2(.13,-.06),Vector2(0,-.16),Vector2(-.13,-.06)],[0.,0.,.08,.1,.08],3)
+ for i in range(16):YardMesh.prism(valance if i%2==0 else valance_b,scallop,-.008,.008,Transform3D(Basis.IDENTITY,Vector3(-half+.13+i*.262,2.92,1.13)))
+ var va:=MeshInstance3D.new();va.mesh=YardMesh.build([[valance,teal]]);booth.add_child(va)
+ var vb:=MeshInstance3D.new();vb.mesh=YardMesh.build([[valance_b,cream]]);booth.add_child(vb)
+ var title:=box(booth,Vector3(0,3.6,.3),Vector3(3.6,.5,.08),YardMesh.mat(Color("1d1d1d"),.5))
+ yard.sign_text(title,"DOSENWERFEN · 3 BÄLLE 1 €",Vector3(0,0,.045),.2,Color("ffd27a"),0.,true)
+ bulb_row(booth,Vector3(-1.75,3.92,.3),Vector3(1.75,3.92,.3),18,0.)
+ bulb_row(booth,Vector3(-half,2.95,1.15),Vector3(half,2.95,1.15),16,.06)
+ lamp(booth,Vector3(0,2.6,back+1.4),Color("ffd9a0"),1.6,5.)
+ var spot:=SpotLight3D.new();spot.position=Vector3(0,2.9,-.3);spot.basis=Basis.looking_at(Vector3(0,-.55,-1.).normalized(),Vector3.UP);spot.light_color=Color("ffe2b0");spot.light_energy=3.;spot.spot_range=6.;spot.spot_angle=34.;spot.shadow_enabled=false;booth.add_child(spot)
+ yard.solid(booth,Vector3(0,1.6,back*.5),Vector3(half*2.,3.2,-back))
+
+# Dodgem pavilion: a raised steel floor fenced by a rubber bumper rail, a
+# ceiling grid the cars draw power from, columns, fascia boards ringed with
+# bulbs, a big lit sign, a chequered back wall, a cash booth and six cars.
+static func dodgem_mesh() -> ArrayMesh:
+ if cache.has("dodgem"):return cache.dodgem
+ var paint:=YardMesh.tool();var chrome:=YardMesh.tool();var seat:=YardMesh.tool();var dark:=YardMesh.tool();var lamp_st:=YardMesh.tool()
+ var side:=xf_side()
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-.85,.2),Vector2(.9,.2),Vector2(.86,.56),Vector2(-.85,.56)],[.08,.12,.22,.08],5),-.52,.52,side)
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(.2,.5),Vector2(.88,.5),Vector2(.8,.84),Vector2(.32,.88)],[0.,.12,.22,.15],5),-.46,.46,side)
+ YardMesh.prism(paint,YardMesh.round_poly([Vector2(-.88,.5),Vector2(-.42,.5),Vector2(-.5,1.12),Vector2(-.86,1.22)],[0.,0.,.18,.14],5),-.5,.5,side)
+ obox(seat,Vector3(0,.62,-.2),Vector3(.78,.12,.45))
+ obox(seat,Vector3(0,.88,-.44),Vector3(.78,.48,.1),Basis(Vector3.RIGHT,-.12))
+ for s: float in [-1.,1.]:obox(chrome,Vector3(s*.525,.5,.02),Vector3(.012,.04,1.6))
+ YardMesh.tube(chrome,Vector3(0,.82,.5),Vector3(0,.98,.36),.02,8)
+ YardMesh.tube(dark,Vector3(0,.2,-.78),Vector3(0,1.6,-.78),.03,8)
+ for k in range(7):
+  var y:=1.25+k*.05;YardMesh.tube(chrome,Vector3(.05,y,-.78),Vector3(-.05,y+.025,-.78),.012,6)
+ YardMesh.ellipsoid(lamp_st,Vector3(0,.72,.89),Vector3(.09,.06,.03))
+ var mesh:=YardMesh.build([[paint,YardMesh.mat(Color("ffffff"),.18,.55)],[chrome,YardMesh.mat(Color("cfd2d3"),.15,.95)],[seat,YardMesh.mat(Color("1d1a1a"),.6,.1)],[dark,YardMesh.mat(Color("2a2b2c"),.4,.6)],[lamp_st,YardMesh.glow(Color("ffe6a8"),1.2)]])
+ cache.dodgem=mesh;return mesh
+
+func _dodgems(root: Node3D) -> void:
+ var rink:=Node3D.new();rink.name="Dodgems";rink.position=Vector3(-23.,0,-101.);root.add_child(rink)
+ var hx:=7.;var hz:=10.;var roof_y:=4.6
+ var steel:=YardMesh.mat(Color("2c3a4a"),.45,.6);var gold:=YardMesh.mat(Color("d9b04a"),.3,.8)
+ var red:=gloss(Color("a3262c"),.45,.1);var yellow:=gloss(Color("e6b23a"),.45,.1);var blue:=gloss(Color("1f3f7a"),.45,.1)
+ # Floor and the outer walkway.
+ box(rink,Vector3(0,.075,0),Vector3(hx*2.,.15,hz*2.),YardMesh.pbr("metal_plate",Color("7a7d80"),.6,.35),true)
+ box(rink,Vector3(0,.152,0),Vector3(hx*2.-1.8,.004,hz*2.-1.8),YardMesh.mat(Color("4a4d50"),.25,.8))
+ # Rubber bumper rail round the track, a gap at the front.
+ var rubber:=YardMesh.mat(Color("141414"),.8);var stripe_m:=YardMesh.mat(Color("d6a62e"),.6)
+ var ix:=hx-.9;var iz:=hz-.9
+ for spec in [[Vector3(0,0,-iz),Vector3(ix*2.,0,0)],[Vector3(-ix,0,0),Vector3(0,0,iz*2.)],[Vector3(ix,0,0),Vector3(0,0,iz*2.)],[Vector3(-ix*.5-.6,0,iz),Vector3(ix-1.2,0,0)],[Vector3(ix*.5+.6,0,iz),Vector3(ix-1.2,0,0)]]:
+  var c: Vector3=spec[0];var span: Vector3=spec[1]
+  var size:=Vector3(maxf(span.x,.3),.4,maxf(span.z,.3))
+  box(rink,c+Vector3(0,.35,0),size,rubber);box(rink,c+Vector3(0,.56,0),size+Vector3(.02,-.38,.02),stripe_m)
+  yard.solid(rink,c+Vector3(0,.5,0),Vector3(size.x,1.,size.z))
+ # Columns with gold collars and knee braces.
+ var posts:=[]
+ for x: float in [-hx,hx]:
+  for z: float in [-hz,-hz/3.,hz/3.,hz]:posts.append(Vector3(x,0,z))
+ for p: Vector3 in posts:
+  cyl(rink,p+Vector3(0,roof_y*.5,0),.16,.18,roof_y,blue,Vector3.ZERO,16);yard.solid(rink,p+Vector3(0,roof_y*.5,0),Vector3(.36,roof_y,.36))
+  for y: float in [.3,roof_y-.3]:cyl(rink,p+Vector3(0,y,0),.21,.21,.1,gold,Vector3.ZERO,16)
+  var inward:=Vector3(-signf(p.x),0,0)
+  w.tube(rink,p+Vector3(0,roof_y-.9,0),p+inward*.9+Vector3(0,roof_y-.05,0),.04,steel)
+ # Ceiling grid and roof above it.
+ box(rink,Vector3(0,roof_y,0),Vector3(hx*2.+.4,.1,hz*2.+.4),YardMesh.pbr("metal_grate_rusty",Color("6e665c"),.8,.6))
+ box(rink,Vector3(0,roof_y+.75,0),Vector3(hx*2.+.8,.12,hz*2.+.8),YardMesh.pbr("corrugated_iron_02",Color("6f6f6a"),.6,.5))
+ # Fascia boards on all sides, a bulb row along each.
+ for spec in [[Vector3(0,0,hz+.25),Vector3(hx*2.+.8,0,0),0.],[Vector3(0,0,-hz-.25),Vector3(hx*2.+.8,0,0),PI],[Vector3(hx+.25,0,0),Vector3(0,0,hz*2.+.8),PI*.5],[Vector3(-hx-.25,0,0),Vector3(0,0,hz*2.+.8),-PI*.5]]:
+  var c: Vector3=spec[0];var span: Vector3=spec[1]
+  var size:=Vector3(maxf(span.x,.08),.8,maxf(span.z,.08))
+  box(rink,c+Vector3(0,roof_y+.35,0),size,red)
+  box(rink,c+Vector3(0,roof_y+.02,0),size+Vector3(.02,-.72,.02),yellow);box(rink,c+Vector3(0,roof_y+.7,0),size+Vector3(.02,-.72,.02),yellow)
+  var along:=span.normalized();var n:=Vector3(signf(c.x),0,signf(c.z))
+  bulb_row(rink,c-along*(span.length()*.5-.2)+n*.06+Vector3(0,roof_y+.36,0),c+along*(span.length()*.5-.2)+n*.06+Vector3(0,roof_y+.36,0),int(span.length()*1.6),0.)
+ # The big sign over the entrance.
+ var sign:=Node3D.new();sign.position=Vector3(0,roof_y+.8,hz+.35);rink.add_child(sign)
+ box(sign,Vector3(0,.8,0),Vector3(10.,1.6,.12),blue)
+ for y: float in [.02,1.58]:box(sign,Vector3(0,y,.07),Vector3(10.,.06,.02),gold)
+ var neon:=YardMesh.glow(Color("ffd27a"),3.2)
+ var letters:=w.venue.text(sign,"AUTOSCOOTER",Vector3(0,.78,.08),1.,Color("ffd27a"));letters.material_override=neon;(letters.mesh as TextMesh).depth=.06
+ bulb_row(sign,Vector3(-4.8,1.45,.09),Vector3(4.8,1.45,.09),40,0.);bulb_row(sign,Vector3(-4.8,.15,.09),Vector3(4.8,.15,.09),40,0.)
+ for x: float in [-4.6,4.6]:
+  for a in range(4):var ray:=box(sign,Vector3(x,.8,.09),Vector3(.5,.05,.02),yellow);ray.rotation.z=a*PI*.25
+ # Chequered back wall with painted panels either side.
+ w.box(rink,Vector3(0,1.6,-hz-.05),Vector3(hx*2.,3.,.1),blue,true)
+ for i in range(10):
+  for j in range(4):
+   if (i+j)%2==0:box(rink,Vector3(-2.25+i*.5,1.+j*.5,-hz+.01),Vector3(.5,.5,.01),YardMesh.mat(Color("e8e4d8"),.6))
+   else:box(rink,Vector3(-2.25+i*.5,1.+j*.5,-hz+.01),Vector3(.5,.5,.01),YardMesh.mat(Color("151515"),.6))
+ for s: float in [-1.,1.]:
+  for k in range(3):box(rink,Vector3(s*(3.6+k*1.1),1.6,-hz+.01),Vector3(.8,2.4,.01),red if k%2==0 else yellow)
+ # Cash booth at the front corner.
+ var kiosk:=Node3D.new();kiosk.position=Vector3(-hx-1.6,0,hz-1.);rink.add_child(kiosk)
+ w.box(kiosk,Vector3(0,1.2,0),Vector3(1.5,2.4,1.5),red,true)
+ box(kiosk,Vector3(0,1.45,.76),Vector3(1.,.7,.02),tinted_glass(.4))
+ box(kiosk,Vector3(0,2.5,0),Vector3(1.8,.12,1.8),yellow)
+ var kasse:=box(kiosk,Vector3(0,2.2,.77),Vector3(1.,.3,.02),YardMesh.mat(Color("1d1d1d"),.5))
+ yard.sign_text(kasse,"KASSE",Vector3(0,0,.015),.16,Color("ffd27a"),0.,true)
+ lamp(kiosk,Vector3(0,1.6,0),Color("ffcf86"),.6,3.)
+ # The cars, stopped where they were.
+ var colours:=["c0392b","2980b9","f1c40f","27ae60","8e44ad","e67e22"]
+ var car_mesh:=dodgem_mesh()
+ var bumper:=TorusMesh.new();bumper.inner_radius=.62;bumper.outer_radius=.78;bumper.rings=32;bumper.ring_segments=10
+ for k in range(6):
+  var car:=Node3D.new();car.name="Dodgem";rink.add_child(car)
+  car.position=Vector3(rng.randf_range(-4.6,4.6),.15,rng.randf_range(-7.4,7.4));car.rotation.y=rng.randf()*TAU
+  var body:=MeshInstance3D.new();body.mesh=car_mesh;body.set_surface_override_material(0,gloss(Color(colours[k]).darkened(.15),.18,.5));car.add_child(body)
+  var ring:=MeshInstance3D.new();ring.mesh=bumper;ring.material_override=rubber;ring.scale=Vector3(.85,1.4,1.3);ring.position.y=.22;car.add_child(ring)
+  var wheel_ring:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.13;t.outer_radius=.16;t.rings=20;wheel_ring.mesh=t;wheel_ring.material_override=rubber;wheel_ring.position=Vector3(0,1.0,.33);wheel_ring.rotation.x=PI*.5-.6;car.add_child(wheel_ring)
+  w.tube(car,Vector3(0,1.6,-.78),Vector3(0,roof_y-.2,-.78),.018,YardMesh.mat(Color("888888"),.4,.8))
+  box(car,Vector3(0,roof_y-.18,-.78),Vector3(.08,.06,.2),YardMesh.mat(Color("3a3a3a"),.4,.6))
+  var num:=yard.sign_text(car,str(k+1),Vector3(0,.95,-.885),.22,Color("f2f2ea"),PI);num.shaded=true
+  scooters.append(car);scooter_homes.append(car.transform)
+  yard.solid(car,Vector3(0,.5,0),Vector3(1.4,1.,2.2))
+ lamp(rink,Vector3(0,3.9,0),Color("c8d8ff"),1.4,13.,2.1)
+ # Work lights under the grid: warm panels and the light they throw.
+ var panel_m:=YardMesh.glow(Color("ffe3b0"),2.6)
+ for x: float in [-3.5,3.5]:
+  for z: float in [-6.,0.,6.]:
+   box(rink,Vector3(x,roof_y-.08,z),Vector3(1.2,.05,.25),panel_m).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   lamp(rink,Vector3(x,roof_y-.4,z),Color("ffdcaa"),1.1,7.5)
+ for spec in [[Vector3(-3.,4.4,-4.),Color("ff7ab0")],[Vector3(3.,4.4,4.),Color("7ad0ff")]]:
+  var spot:=SpotLight3D.new();spot.position=spec[0];spot.rotation.x=-PI*.5;spot.light_color=spec[1];spot.light_energy=2.2;spot.spot_range=6.;spot.spot_angle=40.;spot.shadow_enabled=false;rink.add_child(spot)
 
 # ---------------------------------------------------------------- car park
 func _car_park() -> void:
@@ -552,7 +1036,7 @@ func configure(id: String) -> void:
  var turned:=horses[5]
  turned.rotation.y=float(turned.get_meta("yaw"))+(PI if id=="yard_carousel_horse" else 0.)
  for i in range(scooters.size()):scooters[i].transform=scooter_homes[i]
- if id=="yard_scooter":scooters[1].position=Vector3(-4.8,.1,8.2);scooters[1].rotation.y+=1.3
+ if id=="yard_scooter":scooters[1].position=Vector3(-4.8,.15,8.2);scooters[1].rotation.y+=1.3
  prizes[6].visible=id!="yard_prize"
  counter_light.visible=id=="yard_counter"
  counter_glow.emission_enabled=id=="yard_counter";counter_glow.emission=Color("ffe2a8");counter_glow.emission_energy_multiplier=1.2
@@ -565,7 +1049,7 @@ func tick(delta: float,active: bool) -> void:
  if not active:return
  clock+=delta
  var spinner: Node3D=carousel.get_node("Spinner");spinner.rotation.y=clock*.25
- for horse in horses:horse.position.y=.5+.22*sin(clock*1.6+float(horse.get_meta("phase")))
+ for horse in horses+inner_horses:horse.position.y=.5+.22*sin(clock*1.6+float(horse.get_meta("phase")))
  var blink:=1. if fmod(clock,1.1)<.55 else 0.
  for h in hazards:h.emission_energy_multiplier=4.*blink
  for f in flicker:

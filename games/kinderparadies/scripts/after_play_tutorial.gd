@@ -181,7 +181,7 @@ Spiel einfach mit Bauklötzen oder so.");head.position=Vector2(120,46);head.size
   if i<STEPS.size()-1:
    var next:=Label.new();next.text="→";next.position=Vector2(110+i*430+398,470);next.size=Vector2(34,60);next.add_theme_font_size_override("font_size",40);next.add_theme_color_override("font_color",Color("e3261b"));screen.add_child(next)
  var button: Button=g._button("Zurück zum Hauptmenü",back,true);button.name="TutorialGiveUpBack";button.position=Vector2(680,860);button.size=Vector2(560,56);screen.add_child(button)
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;button.grab_focus()
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;NightMenus.focus(button)
 
 func _close_screen() -> void:
  if is_instance_valid(screen):screen.queue_free()
