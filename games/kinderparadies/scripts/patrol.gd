@@ -99,6 +99,16 @@ const YARD:=[
  {"id":"yard_car_color","name":"Das rote Auto auf dem Parkplatz ist grün.","zone":"Parkplatz"},
  {"id":"yard_cone","name":"Das umgefallene Hütchen steht wieder.","zone":"Parkplatz"},
  {"id":"yard_truck_open","name":"Der Rolladen am Imbisswagen ist ganz offen.","zone":"Parkplatz"},
+ {"id":"yard_bus_display","name":"Auf der Anzeige des Reisebusses steht ein anderer Text.","zone":"Parkplatz"},
+ {"id":"yard_bus_doll","name":"Im Reisebus fehlt eine Puppe.","zone":"Parkplatz"},
+ {"id":"yard_camper_dark","name":"Im Wohnmobil ist das Licht aus.","zone":"Parkplatz"},
+ {"id":"yard_carousel_horse","name":"Ein Karussellpferd schaut in die falsche Richtung.","zone":"Rummelplatz"},
+ {"id":"yard_scooter","name":"Ein Autoscooter steht an einer anderen Stelle.","zone":"Rummelplatz"},
+ {"id":"yard_prize","name":"An der Losbude fehlt ein Gewinn.","zone":"Rummelplatz"},
+ {"id":"yard_counter","name":"Am Fahrkartenschalter brennt Licht.","zone":"Bahnhof"},
+ {"id":"yard_fuel_price","name":"Der Benzinpreis an der Tankstelle hat sich geändert.","zone":"Tankstelle"},
+ {"id":"yard_garage_car","name":"Im Parkhaus fehlt ein Auto.","zone":"Parkhaus"},
+ {"id":"yard_bridge_light","name":"Auf der Fußgängerbrücke ist das Licht aus.","zone":"Bahnhof"},
 ]
 
 var rng := RandomNumberGenerator.new()

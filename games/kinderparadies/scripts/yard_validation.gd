@@ -60,6 +60,22 @@ func run(game: Node3D,verify: Callable) -> void:
  var space:=game.get_world_3d().direct_space_state
  var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-62.,1.6,-20.),Vector3(-67.,1.6,-20.)))
  verify.call(not hit.is_empty() and absf(hit.position.x-HappylandYard.EDGE_X)<.2,"Nothing keeps the guard off the tracks")
+ # 5.9.5: the footbridge, the car park ramp and the station building are walkable.
+ guard.position=Vector3(-57.3,.6,-79.);guard.velocity=Vector3.ZERO;await settle(game,6)
+ var up_ok:bool=await walk(game,Vector3(-57.3,0,-59.4),900)
+ verify.call(up_ok and guard.position.y>6.9,"The footbridge stairs do not lead up: "+str(guard.position))
+ var across_ok:bool=await walk(game,Vector3(-72.95,0,-57.4),900)
+ verify.call(across_ok and guard.position.y>6.9,"The footbridge deck cannot be crossed: "+str(guard.position))
+ var down_ok:bool=await walk(game,Vector3(-72.95,0,-35.),900)
+ verify.call(down_ok and absf(guard.position.y-HappylandYard.PLATFORM_TOP)<.1,"The stairs do not lead down to platform 2: "+str(guard.position))
+ guard.position=Vector3(-21.,0,-121.);guard.velocity=Vector3.ZERO;await settle(game,6)
+ var ramp_up:bool=await walk(game,Vector3(-21.,0,-155.),1200)
+ verify.call(ramp_up and guard.position.y>3.1,"The car park ramp does not reach the upper deck: "+str(guard.position))
+ guard.position=Vector3(-49.,0,12.);guard.velocity=Vector3.ZERO;await settle(game,6)
+ var inside_ok:bool=await walk(game,Vector3(-49.,0,22.),600)
+ verify.call(inside_ok and guard.position.y>.5,"The station building cannot be entered: "+str(guard.position))
+ var ex: YardExpansion=yard.expansion
+ verify.call(ex.horses.size()==12 and ex.scooters.size()==6 and ex.prizes.size()==10 and ex.dolls.size()==7 and ex.garage_cars.size()==7,"Fairground, coach or car park is incomplete: "+JSON.stringify(ex.snapshot()))
  # Outdoors the air clears and the view reaches the wheel.
  for i in range(5):yard.tick(1.,true,guard)
  verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.03 and yard.mist.size()==4,"The yard keeps the indoor fog or a short view distance")
@@ -90,7 +106,7 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(saved is Dictionary and check.restore(saved.patrol) and check.hard,"Brutal mode is lost in the save")
  verify.call(game.shift_save_info().get("hard",false),"Continue card does not know the brutal mode")
  # Yard anomalies, each on a freshly built world.
- for id in HappylandYard.IDS:
+ for id in HappylandYard.IDS+YardExpansion.IDS:
   game.state.current=id;game._build_world(id);game.player.active=false
   var y: HappylandYard=game.world.yard
   verify.call(y!=null and y.anomaly==id,"Yard anomaly is not applied: "+id)
@@ -126,6 +142,16 @@ func run(game: Node3D,verify: Callable) -> void:
    "yard_car_color":verify.call((y.lot.car_paints[0] as ShaderMaterial).get_shader_parameter("paint").g>(y.lot.car_paints[0] as ShaderMaterial).get_shader_parameter("paint").r,"Car still red")
    "yard_cone":verify.call(y.lot.fallen_cones[0].rotation==Vector3.ZERO,"Cone still fallen")
    "yard_truck_open":verify.call(not y.lot.shutter.visible,"Food truck shutter unchanged")
+   "yard_bus_display":verify.call(y.expansion.bus_display.text==YardExpansion.BUS_TEXT_WRONG,"Coach display unchanged")
+   "yard_bus_doll":verify.call(not y.expansion.dolls[2].visible,"No doll missing in the coach")
+   "yard_camper_dark":verify.call(not y.expansion.camper_light.visible,"Camper still lit")
+   "yard_carousel_horse":verify.call(absf(y.expansion.horses[5].rotation.y-float(y.expansion.horses[5].get_meta("yaw")))>3.,"Carousel horse not turned")
+   "yard_scooter":verify.call(y.expansion.scooters[1].transform!=y.expansion.scooter_homes[1],"Dodgem did not move")
+   "yard_prize":verify.call(not y.expansion.prizes[6].visible,"No prize missing")
+   "yard_counter":verify.call(y.expansion.counter_light.visible,"Ticket counter still dark")
+   "yard_fuel_price":verify.call(y.expansion.price_label.text==YardExpansion.PRICES_WRONG,"Fuel price unchanged")
+   "yard_garage_car":verify.call(not y.expansion.garage_cars[3].visible,"No car missing in the car park")
+   "yard_bridge_light":verify.call(not y.expansion.bridge_lights[0].visible,"Footbridge still lit")
  # Brutal deck: only quiet catalogue anomalies, details and yard anomalies.
  var deck:=PatrolState.new();deck.hard=true;deck.start(5900)
  var seen: Array=[]

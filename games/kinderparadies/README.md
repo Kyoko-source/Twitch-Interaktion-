@@ -1,5 +1,18 @@
 # After Play — Kinderparadies
 
+## Das Gelände wächst (5.9.5)
+
+- Brutaler Modus, `YardExpansion`. Das Gelände reicht jetzt von z=32 bis z=-170.
+  - **Norden:** ein betretbares Bahnhofsgebäude mit Fahrkartenschalter, Fundbüro, Fahrplan, Bänken, Uhr, Fenstern zu den Gleisen und einer Telefonzelle. Dazu eine Tankstelle mit Dach, Zapfsäulen, dunklem Shop, flackerndem Preismast und geschlossener Einfahrt mit Schranke.
+  - **Über die Gleise:** eine verglaste Fußgängerbrücke zu Bahnsteig 2.
+  - **Süden:**
+    - ein liegengebliebener Reisebus „Klassenfahrt Happyland“ mit Puppen und Rucksäcken, Warnblinker und Warndreieck;
+    - ein Wohnmobil mit Licht und einer Gestalt hinter dem Vorhang;
+    - ein Rummelplatz mit Karussell, Losbude, Dosenwerfen, Autoscooter und Lichterketten;
+    - ein zweistöckiges Parkhaus mit Rampe.
+- Zehn neue Anomalien. Insgesamt gibt es draußen 31.
+- Test `--yard-only`: 102 Prüfungen, darunter Brücke, Parkhaus-Rampe und Bahnhofsgebäude.
+
 ## Echte Sprühfarbe (5.9.4)
 
 - Graffiti im brutalen Modus werden einmal in eine Textur gerendert und dann von `spray-paint.gdshader` gesprüht. Dazu gehören wackelige Striche, raue Kanten, Sprühnebel, herablaufende Farbtropfen und abgeblätterte Stellen. Handgeschriebenes kommt in Caveat, Tags in Oswald.

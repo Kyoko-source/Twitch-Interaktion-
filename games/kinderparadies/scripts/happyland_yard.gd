@@ -7,7 +7,9 @@ extends Node3D
 # through every few seconds without stopping. The yard has anomalies of its
 # own, and there is no escape ending: Happyland does not let you go.
 const NORTH:=13.4
-const SOUTH:=-82.
+const SOUTH:=-170.
+const NORTH_FAR:=32.
+const FAR_EAST:=-30.
 const EAST_SOUTH:=-14.
 const WING_X:=-17.95
 const WING_SOUTH:=-36.15
@@ -16,7 +18,7 @@ const PLATFORM_FRONT:=-55.
 const EDGE_X:=-63.4
 const PLATFORM_TOP:=.55
 const PLATFORM_SOUTH:=-81.9
-const PLATFORM_NORTH:=13.3
+const PLATFORM_NORTH:=31.9
 const RAIL_TOP:=-.21
 const BALLAST_TOP:=-.45
 const TRACKS:=[-65.1,-69.6]
@@ -68,6 +70,7 @@ var fence_panels: Array=[]
 var fence_posts: Array=[]
 var board_alert:=0.
 var lot: YardLot
+var expansion: YardExpansion
 var mist: Array[FogVolume]=[]
 var lightning: DirectionalLight3D
 
@@ -133,7 +136,7 @@ static func is_outside(p: Vector3) -> bool:
 
 # ---------------------------------------------------------------- build
 func build(world: PlayWorld,id: String) -> void:
- w=world;name="HappylandYard";anomaly=id if id in IDS else "none"
+ w=world;name="HappylandYard";anomaly=id if id in IDS+YardExpansion.IDS else "none"
  concrete=YardMesh.pbr("concrete_wall_006",Color("8e8e86"),.35)
  paving=YardMesh.pbr("hexagonal_concrete_paving",Color("a3a199"),.45)
  facade=YardMesh.pbr("concrete_wall_006",Color("a9a493"),.22)
@@ -150,6 +153,7 @@ func build(world: PlayWorld,id: String) -> void:
  lot=YardLot.new();add_child(lot);lot.build(self)
  _platform();_tracks();_trees();_sky();_rain();_mist()
  wheel=YardWheel.new();add_child(wheel);wheel.build(self,WHEEL_AT)
+ expansion=YardExpansion.new();add_child(expansion);expansion.build(self)
  for i in range(2):
   var train:=YardTrain.new();train.position=Vector3(TRACKS[i],RAIL_TOP,0);add_child(train)
   var stop:=STOP_HEAD if i==0 and anomaly=="yard_train_stops" else NAN
@@ -163,11 +167,11 @@ func build(world: PlayWorld,id: String) -> void:
 
 # ---------------------------------------------------------------- ground and building
 func _ground() -> void:
- for spec in [[Vector2(-55,-17.95),Vector2(SOUTH,NORTH)],[Vector2(-17.95,FACADE_X-.05),Vector2(-.47,NORTH)],[Vector2(-17.95,EAST_SOUTH),Vector2(SOUTH,WING_SOUTH)]]:
+ for spec in [[Vector2(-55,-17.95),Vector2(SOUTH,NORTH)],[Vector2(-17.95,FACADE_X-.05),Vector2(-.47,NORTH)],[Vector2(-17.95,EAST_SOUTH),Vector2(SOUTH,WING_SOUTH)],[Vector2(-55,FAR_EAST),Vector2(NORTH,NORTH_FAR)]]:
   var x: Vector2=spec[0];var z: Vector2=spec[1]
   var g:=slab(self,Vector3((x.x+x.y)*.5,-.18,(z.x+z.y)*.5),Vector3(x.y-x.x,.3,z.y-z.x),asphalt);g.name="YardAsphalt";g.set_meta("foot_surface","concrete")
  # Grass verges along the fences.
- for spec in [[Vector3(-36.5,-.02,12.6),Vector3(37,.04,1.5)],[Vector3(-34.5,-.02,-81.2),Vector3(41,.04,1.5)],[Vector3(-14.7,-.02,-59),Vector3(1.3,.04,45.6)]]:
+ for spec in [[Vector3(-36.5,-.02,12.6),Vector3(37,.04,1.5)],[Vector3(-34.5,-.02,SOUTH+.75),Vector3(41,.04,1.5)],[Vector3(-14.7,-.02,-59),Vector3(1.3,.04,45.6)]]:
   slab(self,spec[0],spec[1],grass,false).name="GrassVerge"
 
 func _facades() -> void:
@@ -216,9 +220,12 @@ func _facades() -> void:
   w.box(root,Vector3(WING_X-1.05,1.42,z),Vector3(2.,.1,2.5),YardMesh.mat(Color("1d2a22"),.5,.3))
 
 func _boundary() -> void:
- fence(self,Vector2(-55,NORTH),Vector2(FACADE_X-.06,NORTH))
- fence(self,Vector2(EDGE_X,NORTH),Vector2(-55,NORTH),PLATFORM_TOP)
- fence(self,Vector2(EDGE_X,SOUTH),Vector2(-55,SOUTH),PLATFORM_TOP)
+ fence(self,Vector2(FAR_EAST,NORTH),Vector2(FACADE_X-.06,NORTH))
+ fence(self,Vector2(FAR_EAST,NORTH_FAR),Vector2(FAR_EAST,NORTH))
+ fence(self,Vector2(-55,NORTH_FAR),Vector2(-36.2,NORTH_FAR));fence(self,Vector2(-31.8,NORTH_FAR),Vector2(FAR_EAST,NORTH_FAR))
+ fence(self,Vector2(EDGE_X,NORTH_FAR),Vector2(-55,NORTH_FAR),PLATFORM_TOP)
+ fence(self,Vector2(EDGE_X,PLATFORM_SOUTH-.1),Vector2(-55,PLATFORM_SOUTH-.1),PLATFORM_TOP)
+ fence(self,Vector2(-55,PLATFORM_SOUTH-.1),Vector2(-55,SOUTH))
  fence(self,Vector2(-55,SOUTH),Vector2(EAST_SOUTH,SOUTH))
  fence(self,Vector2(EAST_SOUTH,SOUTH),Vector2(EAST_SOUTH,WING_SOUTH-.06))
  # The platform edge: nobody steps down onto the tracks.
@@ -323,7 +330,7 @@ func _platform() -> void:
    label.position=Vector3(side*.135,.14-k*.27,0);label.rotation.y=side*PI*.5;display.add_child(label);board_lines.append(label)
  _station_clock(root,Vector3(-59.2,3.55,-6.))
  # Benches, bins, the ticket machine, a vending machine, platform numbers.
- for z: float in [-24.,-17.5,-4.5,5.5,-47.,-58.,-70.]:
+ for z: float in [-24.,-17.5,-4.5,5.5,-47.,19.,27.]:
   var bench:=model(root,"modular_street_seating",Vector3(-56.6,PLATFORM_TOP,z+1.),-PI*.5)
   for part: Node in bench.find_children("*","MeshInstance3D",true,false):
    if part.name.begins_with("connector") or part.name.begins_with("suspended") or part.name=="seat_bench":part.hide()
@@ -357,7 +364,7 @@ func _platform() -> void:
  solid(shelter,Vector3(1.1,1.3,0),Vector3(.1,2.6,4.));solid(shelter,Vector3(0,1.3,-2.),Vector3(2.2,2.6,.1));solid(shelter,Vector3(0,1.3,2.),Vector3(2.2,2.6,.1))
  w.box(shelter,Vector3(.75,.45,0),Vector3(.45,.08,3.2),YardMesh.mat(Color("6f6a5e"),.7,0.,load("res://assets/wood.png")))
  # Lamp posts along the open platform.
- for z: float in [-75.,-63.,-51.,-37.,12.]:
+ for z: float in [-51.,-37.,12.,23.,31.]:
   var p:=Vector3(-55.6,PLATFORM_TOP,z)
   w.tube(root,p,p+Vector3.UP*4.8,.07,roof_paint)
   w.tube(root,p+Vector3.UP*4.7,p+Vector3(-1.2,4.8,0),.04,roof_paint)
@@ -519,7 +526,7 @@ static func dead_tree_mesh() -> ArrayMesh:
 func _trees() -> void:
  var rng:=RandomNumberGenerator.new();rng.seed=5901
  var forests: Array=[[],[],[]];var tints: Array=[[],[],[]];var dead: Array=[]
- var regions:=[[Vector2(-150,-80),Vector2(-230,230),260],[Vector2(-150,-12),Vector2(17,75),130],[Vector2(-150,40),Vector2(-170,-88),190],[Vector2(-12,40),Vector2(-170,-40),80]]
+ var regions:=[[Vector2(-150,-80),Vector2(-230,230),260],[Vector2(-150,-12),Vector2(17,75),130],[Vector2(-150,40),Vector2(-250,-176),190],[Vector2(-12,40),Vector2(-250,-40),110]]
  for region in regions:
   var xr: Vector2=region[0];var zr: Vector2=region[1]
   var placed:=0;var tries:=0
@@ -545,7 +552,7 @@ func _trees() -> void:
  YardMesh.multi(self,"DeadTrees",dead_tree_mesh(),dead,null)
  # Ground under the trees, so the edge of the world never shows.
  var dirt:=YardMesh.pbr("leafy_grass",Color("2c3326"),.12)
- for spec in [[Vector3(-117,-.25,0),Vector3(84,.2,480)],[Vector3(-37.2,-.25,48),Vector3(52.4,.2,70)],[Vector3(-18.7,-.25,-128),Vector3(89.4,.2,92)],[Vector3(14,-.25,-105.2),Vector3(56,.2,137.7)]]:
+ for spec in [[Vector3(-117,-.25,0),Vector3(84,.2,480)],[Vector3(-37.2,-.25,48),Vector3(52.4,.2,70)],[Vector3(-18.7,-.25,-216),Vector3(89.4,.2,92)],[Vector3(14,-.25,-149.2),Vector3(56,.2,225.7)],[Vector3(-34,-.25,-216),Vector3(60,.2,92)]]:
   slab(self,spec[0],spec[1],dirt,false).name="DarkGround"
 
 func _sky() -> void:
@@ -573,25 +580,26 @@ func _rain() -> void:
  rain_material=ShaderMaterial.new();rain_material.shader=load("res://assets/atmosphere-v320/rain.gdshader")
  rain=MultiMeshInstance3D.new();rain.name="YardRain";rain.material_override=rain_material;rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;rain.set_meta("nonblocking_atmosphere",true)
  var mesh:=QuadMesh.new();mesh.size=Vector2(.014,.19)
- var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.mesh=mesh;mm.instance_count=3600 if not OS.has_feature("web") else 900
- mm.custom_aabb=AABB(Vector3(-64,0,-83),Vector3(54,9,97))
+ var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.mesh=mesh;mm.instance_count=5600 if not OS.has_feature("web") else 1300
+ mm.custom_aabb=AABB(Vector3(-64,0,-171),Vector3(54,12,204))
  var rng:=RandomNumberGenerator.new();rng.seed=5902
  for i in range(mm.instance_count):
-  var p:=Vector3(rng.randf_range(-63.3,-10.6),.05,rng.randf_range(-81.8,13.3))
-  while not is_outside(p):p=Vector3(rng.randf_range(-63.3,-10.6),.05,rng.randf_range(-81.8,13.3))
+  var p:=Vector3(rng.randf_range(-63.3,-10.6),.05,rng.randf_range(SOUTH+.2,NORTH_FAR-.2))
+  while not is_outside(p) or (p.z>NORTH and p.x>FAR_EAST) or (p.x>-55.5 and p.x<-43.5 and p.z>16.5 and p.z<28.5) or (p.x>-52.5 and p.x<-17.5 and p.z>-166.5 and p.z<-123.5):p=Vector3(rng.randf_range(-63.3,-10.6),.05,rng.randf_range(SOUTH+.2,NORTH_FAR-.2))
   if p.x<PLATFORM_FRONT:p.y=PLATFORM_TOP
   mm.set_instance_transform(i,Transform3D(Basis.IDENTITY,p));mm.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
  rain.multimesh=mm;add_child(rain)
 
 # ---------------------------------------------------------------- anomalies
 func configure(id: String) -> void:
- anomaly=id if id in IDS else "none"
+ anomaly=id if id in IDS+YardExpansion.IDS else "none"
  wheel.configure(anomaly)
  for train in trains:
   train.set_dark(anomaly=="yard_train_dark")
   train.set_stare(anomaly=="yard_passengers")
   train.set_variant(anomaly)
  if lot:lot.configure(anomaly)
+ if expansion:expansion.configure(anomaly)
  for label in signs:label.text=SIGN_WRONG if anomaly=="yard_sign" else SIGN
  var lines: Array=BOARD_WRONG if anomaly=="yard_board" else BOARD
  for i in range(board_lines.size()):board_lines[i].text=lines[i%2]
@@ -611,6 +619,7 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  if active:clock+=delta
  wheel.tick(delta,active)
  if lot:lot.tick(delta,active)
+ if expansion:expansion.tick(delta,active)
  for train in trains:train.tick(clock,active)
  if not active:return
  rain_material.set_shader_parameter("clock",clock);sky_material.set_shader_parameter("clock",clock)
@@ -655,7 +664,7 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  player.camera.far=900.
 
 func safe_pose(p: Vector3) -> bool:
- if p.x< EDGE_X+.1 or p.x>FACADE_X-.1 or p.z<SOUTH+.1 or p.z>NORTH-.1 or p.y< -.3 or p.y>3.2:return false
+ if p.x< EDGE_X+.1 or p.x>FACADE_X-.1 or p.z<SOUTH+.1 or p.z>NORTH_FAR-.1 or p.y< -.3 or p.y>8.:return false
  if p.x>-51.2 and p.x<-16.8 and p.z<-51.3 and p.z>-63.8:return false
  return is_outside(p)
 
