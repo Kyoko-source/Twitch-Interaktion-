@@ -34,6 +34,7 @@ spec.loader.exec_module(t5)
 from_521 = ['font', 'text_size', 'base', 'vignette_grain', 'centered', 'glow_text', 'add', 'rgb_split', 'scaled', 'ease_out_back',
             'write_frames', 'write_wav', 'read_audio', 'tt', 'lowpass', 'highpass', 'place', 'kick', 'snare', 'crash', 'boom', 'whoosh',
             'tape_stop', 'scratch', 'riser', 'marks', 'read_audio_segment']
+from_521.remove('write_frames')
 globals().update({k: getattr(t5, k) for k in from_521})
 
 GAME = ROOT / 'games/kinderparadies'
@@ -48,6 +49,17 @@ OSWALD = str(GAME / 'assets/Oswald.ttf')
 SERIF = str(GAME / 'assets/presentation-v250/BodoniModa.ttf')
 rng = np.random.default_rng(597)
 BAR = 1.6  # Music Box Chase: 150 bpm, four beats
+# Intermediate clips are encoded on the GPU (NVENC); the final export stays x264.
+NVENC = ['-c:v', 'h264_nvenc', '-preset', 'p7', '-rc', 'vbr', '-cq', '15', '-b:v', '0', '-pix_fmt', 'yuv420p']
+
+
+def write_frames(frames, path, seconds):
+    proc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                             *NVENC, '-t', f'{seconds:.3f}', str(path)], stdin=subprocess.PIPE)
+    for f in frames:
+        proc.stdin.write(f.tobytes())
+    proc.stdin.close()
+    proc.wait()
 
 # ---------------------------------------------------------------- timeline
 TIMELINE = [
@@ -60,13 +72,13 @@ TIMELINE = [
     ('clip', 'a4', 3.0, {}),
     ('clip', 'a5', 3.0, {}),
     ('card', 'rounds', 2.6, {}),
-    ('clip', 'd1', 4.0, {'last': True}),
-    ('card', 'locked', 2.2, {}),         # tape stop at its end
+    ('clip', 'd1', 3.7, {'last': True}),
+    ('card', 'locked', 2.5, {}),         # tape stop at its end
     ('card', 'scratch', .6, {}),
     ('card', 'untilnow', 2.4, {}),
     ('card', 'brutal', 2.2, {}),         # drop at its end
     ('clip', 'y2', 4.8, {'lower': 'EIN ÜBERTRIEBEN GROSSES GELÄNDE'}),
-    ('clip', 'y3', 3.2, {'lower': 'ALLE 30 SEKUNDEN · KEIN HALT', 'offset': .3}),
+    ('clip', 'y3', 3.2, {'lower': 'ALLE 30 SEKUNDEN · KEIN HALT', 'offset': .4}),
     ('clip', 'y4', 2.4, {}),
     ('card', 'count', 1.6, {}),
     ('clip', 'y5', 2.4, {}),
@@ -90,7 +102,7 @@ TIMELINE = [
     ('clip', 'y13', .8, {}),
     ('clip', 'c8', .8, {}),
     ('card', 'list', 3.2, {}),
-    ('clip', 'y16', 3.2, {}),
+    ('clip', 'y14', 3.2, {'offset': .3}),
     ('card', 'logo', 6.0, {}),
     ('card', 'sting', 3.2, {}),
 ]
@@ -224,7 +236,7 @@ def card_frames(name, seconds, still=None):
             if t < 1.6:
                 centered(d, ['Präge dir alles ein.'], serif_big, (236, 228, 210), H / 2, alpha=min(1, t / .4))
             else:
-                centered(d, ['Es merkt sich dich auch.'], serif_mid, (255, 80, 90), H / 2, alpha=min(1, (t - 1.6) / .2, (seconds - t) / .3))
+                centered(d, ['Es merkt sich dich auch.'], serif_big, (255, 80, 90), H / 2, alpha=min(1, (t - 1.6) / .2, (seconds - t) / .3))
             yield vignette_grain(img, i)
 
 
@@ -304,7 +316,7 @@ def music(total):
     # The drop: Music Box Chase from its climb, cut to the edit.
     chase, start = chase_start()
     logo_at = at_of('logo')
-    seg = chase[int(start * SR):int((start + logo_at - t_drop + .2) * SR)].copy()
+    seg = chase[int(start * SR):int((start + logo_at - t_drop + 6.0) * SR)].copy()
     env = np.ones(len(seg))
     # Duck for the caravan and the microphone, back for the montage.
     def duck(a, b, level, ramp=.25):
@@ -315,8 +327,8 @@ def music(total):
         env[i1:i1 + r] = np.linspace(level, 1, len(env[i1:i1 + r]))
     duck(at_of('y9'), at_of('tiny'), .12)
     seg *= env
-    fade = int(.2 * SR)
-    seg[-fade:] *= np.linspace(1, 0, fade)
+    fade = int(4.5 * SR)
+    seg[-fade:] *= np.linspace(1, 0, fade) ** 1.5
     place(buf, seg * 1.1, t_drop)
     place(buf, boom(3., 42) * 1.1, t_drop)
     place(buf, crash() * 1.3, t_drop)
@@ -334,12 +346,12 @@ def music(total):
     # Montage flashes: a hit on every cut.
     for name in ('b1', 'b2', 'b3', 'c4', 'y11', 'c5', 'y13', 'c8'):
         place(buf, kick() * .8, at_of(name))
-    place(buf, braam(2.4, 31) * .9, at_of('y16'))
+    place(buf, braam(2.4, 31) * .9, at_of('y14'))
     # Logo: one huge hit, a ringing minor chord, the music box once more.
     place(buf, boom(4., 40) * 1.2, logo_at)
     place(buf, crash() * 1.5, logo_at)
     t = tt(5.5)
-    chord = sum(np.sin(2 * np.pi * 220 * 2 ** (s_ / 12) * t) for s_ in [0, 3, 7, 12]) * np.exp(-t * .7) * .12
+    chord = sum(np.sin(2 * np.pi * 220 * 2 ** (s_ / 12) * t) for s_ in [0, 3, 7, 12]) * np.exp(-t * .35) * .12
     place(buf, chord, logo_at)
     tail = read_audio(MUSIC_BOX, 4.0)
     tail[-int(1.2 * SR):] *= np.linspace(1, 0, int(1.2 * SR))
@@ -370,9 +382,9 @@ def main():
                 lower_third(extra['lower'], lt)
                 inputs += ['-loop', '1', '-t', f'{dur:.3f}', '-i', str(lt)]
                 fc = f'[0:v]{vf}[v0];[1:v]format=rgba,fade=t=in:st=0.2:d=0.25:alpha=1,fade=t=out:st={dur - .4:.2f}:d=0.3:alpha=1[lt];[v0][lt]overlay=0:0'
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-r', str(FPS), '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', str(clip)], check=True)
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-r', str(FPS), '-an', *NVENC, str(clip)], check=True)
             else:
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-vf', vf, '-r', str(FPS), '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', str(clip)], check=True)
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-vf', vf, '-r', str(FPS), '-an', *NVENC, str(clip)], check=True)
             if extra.get('last'):
                 still_path = work / 'still.png'
                 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{start + dur - .05:.3f}', '-i', str(avi), '-frames:v', '1', str(still_path)], check=True)
