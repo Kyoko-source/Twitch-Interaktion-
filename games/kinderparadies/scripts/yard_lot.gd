@@ -437,7 +437,7 @@ func _lamps() -> void:
  var points:=[Vector3(-39.,0,-32.),Vector3(-39.,0,-20.),Vector3(-39.,0,-8.),Vector3(-39.,0,3.),Vector3(-22.5,0,-34.),Vector3(-22.5,0,-22.),Vector3(-22.5,0,-10.),
   Vector3(-20.5,0,12.9),Vector3(-44.5,0,12.9),Vector3(-15.6,0,-76.),Vector3(-34.,0,-73.),Vector3(-50.,0,-72.),Vector3(-53.,0,-55.),Vector3(-53.,0,-4.),
   # 5.9.7: more old sodium lamps towards the fairground, the car park and the north.
-  Vector3(-53.,0,-18.),Vector3(-53.,0,-40.),Vector3(-53.,0,-67.),Vector3(-43.,0,-82.5),Vector3(-27.,0,-82.5),Vector3(-16.,0,-48.),Vector3(-33.,0,-86.5),Vector3(-36.,0,-121.5),Vector3(-52.,0,30.5),Vector3(-24.,0,-14.),Vector3(-47.25,0,-14.)]
+  Vector3(-53.,0,-18.),Vector3(-53.,0,-40.),Vector3(-53.,0,-61.5),Vector3(-43.,0,-82.5),Vector3(-27.,0,-82.5),Vector3(-16.,0,-48.),Vector3(-33.,0,-86.5),Vector3(-36.,0,-121.5),Vector3(-52.,0,30.5),Vector3(-24.,0,-14.),Vector3(-47.25,0,-14.)]
  for i in range(points.size()):
   var p: Vector3=points[i]
   var root:=Node3D.new();root.name="WarmStreetLamp";root.position=p;add_child(root)

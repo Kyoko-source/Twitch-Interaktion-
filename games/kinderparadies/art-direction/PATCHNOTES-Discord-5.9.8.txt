@@ -1,0 +1,14 @@
+**AFTER PLAY – Update 5.9.8: Aufgeräumt und flüssig**
+
+Ultra-Brutal-Modus, draußen:
+• Auf dem Parkplatz und am Rummelplatz ruckelt es nicht mehr – deutlich mehr FPS überall draußen.
+
+Behoben:
+• Die Autoscooter stecken nicht mehr ineinander.
+• Die Rampe am Bahnsteig führt nicht mehr in den Zaun.
+• Die schwebenden Balken im Parkhaus und am Bahnsteig sind jetzt richtige Lampen.
+• Die Spritpreise passen aufs Schild.
+• Das Bahnhof-Schild zeigt in die richtige Richtung.
+• Zwei Schilder, die im Weg standen, sind weg.
+
+Download: https://my-aviary.de

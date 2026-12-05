@@ -15,6 +15,8 @@ const PRICES:="SUPER  1,79\nDIESEL 1,69"
 const PRICES_WRONG:="SUPER  1,97\nDIESEL 1,69"
 const CAROUSEL:=Vector3(-42.,0,-101.)
 const HORSES:=12
+# Dodgem resting spots in the rink: (x, z, yaw).
+const DODGEM_SPOTS:=[Vector3(-3.2,-6.,.4),Vector3(2.6,-4.2,2.6),Vector3(-1.,-1.,4.4),Vector3(3.4,1.8,1.1),Vector3(-3.6,3.6,5.6),Vector3(1.,6.4,3.3)]
 
 static var cache: Dictionary={}
 
@@ -50,6 +52,60 @@ func build(owner_yard: HappylandYard) -> void:
  yard=owner_yard;w=yard.w;name="YardExpansion";rng.seed=5950
  bulbs=yard.wheel.bulbs
  _station_building();_petrol_station();_footbridge();_bus();_camper();_fairground();_car_park();_wayfinding()
+ _merge_static()
+
+# 5.9.8: the expansion was built from thousands of separate boxes and tubes,
+# each with its own material and draw call; from the car park the guard saw
+# ~9,000 at once. Parts are baked into one mesh per look (identical material
+# settings) and 24 m cell. Whatever moves or changes as a whole (carousel
+# deck, horses, dodgems, dolls, prizes, the hidden car) is baked within its
+# own frame. Hidden parts and parts with metadata stay as they are; an
+# emptied node keeps its transform and children (labels hang off boards).
+func _merge_static() -> void:
+ var frames: Array[Node3D]=[self,carousel.get_node("Spinner")]
+ for group: Array in [dolls,horses,inner_horses,scooters,prizes,garage_cars]:
+  for n in group:frames.append(n)
+ var live: Array[Material]=[bulbs,camper_glow,counter_glow,price_glow,bridge_tubes]
+ live.append_array(hazards)
+ var looks:={}
+ for frame in frames:_merge_frame(frame,frames,live,looks)
+
+func _merge_frame(frame: Node3D,frames: Array[Node3D],live: Array[Material],looks: Dictionary) -> void:
+ var batches:={};var inverse:=frame.global_transform.affine_inverse()
+ var stack: Array[Node]=frame.get_children()
+ while not stack.is_empty():
+  var node: Node=stack.pop_back()
+  if node in frames or (node is Node3D and not (node as Node3D).visible):continue
+  stack.append_array(node.get_children())
+  var mesh:=node as MeshInstance3D
+  if mesh==null or mesh.mesh==null or not mesh.get_meta_list().is_empty() or mesh.material_overlay!=null:continue
+  if mesh.mesh is ArrayMesh and (mesh.mesh as ArrayMesh).get_blend_shape_count()>0:continue
+  var xf:=inverse*mesh.global_transform
+  var cell:=Vector2i(floori(xf.origin.x/24.),floori(xf.origin.z/24.)) if frame==self else Vector2i.ZERO
+  for i in range(mesh.mesh.get_surface_count()):
+   var arrays:=mesh.mesh.surface_get_arrays(i);var layout:=0
+   for j in range(Mesh.ARRAY_MAX):layout|=(1<<j) if arrays[j]!=null else 0
+   var material:=mesh.get_active_material(i)
+   var key:=[_look(material,live,looks),cell,mesh.cast_shadow,layout,(mesh.mesh as ArrayMesh).surface_get_primitive_type(i) if mesh.mesh is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES]
+   if not batches.has(key):batches[key]=[material]
+   batches[key].append([mesh.mesh,i,xf])
+  mesh.mesh=null
+ if batches.is_empty():return
+ var merged:=Node3D.new();merged.name="MergedStatic";frame.add_child(merged)
+ for key: Array in batches:
+  var parts: Array=batches[key];var st:=SurfaceTool.new()
+  for k in range(1,parts.size()):st.append_from(parts[k][0],parts[k][1],parts[k][2])
+  var out:=MeshInstance3D.new();out.mesh=st.commit();out.material_override=parts[0];out.cast_shadow=key[2];merged.add_child(out)
+
+# Materials that look the same share a batch; the ones changed at run time
+# (anomalies, flicker) and shader materials only batch with themselves.
+static func _look(material: Material,live: Array[Material],looks: Dictionary) -> Variant:
+ if material==null or material in live or not material is StandardMaterial3D:return material
+ if looks.has(material):return looks[material]
+ var values: Array=[]
+ for property in material.get_property_list():
+  if property.usage&PROPERTY_USAGE_STORAGE and property.name not in ["resource_name","resource_path","resource_local_to_scene","script"]:values.append(material.get(property.name))
+ looks[material]=values;return values
 
 # ---------------------------------------------------------------- helpers
 func box(parent: Node3D,pos: Vector3,size: Vector3,material: Material,collide:=false) -> MeshInstance3D:
@@ -201,7 +257,7 @@ func _petrol_station() -> void:
  price_glow=YardMesh.glow(Color("ffd76a"),2.2)
  for side: float in [-1.,1.]:
   box(pylon,Vector3(side*.16,6.,0),Vector3(.02,1.6,1.6),YardMesh.mat(Color("0c0c0c"),.4))
-  var label:=Label3D.new();label.text=PRICES;label.font_size=64;label.pixel_size=.006;label.modulate=Color(1.6,1.2,.4);label.shaded=false;label.outline_size=0;label.double_sided=false
+  var label:=Label3D.new();label.text=PRICES;label.font_size=64;label.pixel_size=.0034;label.modulate=Color(1.6,1.2,.4);label.shaded=false;label.outline_size=0;label.double_sided=false
   label.position=Vector3(side*.18,6.,0);label.rotation.y=side*PI*.5;pylon.add_child(label)
   price_labels.append(label)
   if side>0:price_label=label
@@ -954,7 +1010,10 @@ func _dodgems(root: Node3D) -> void:
  var bumper:=TorusMesh.new();bumper.inner_radius=.62;bumper.outer_radius=.78;bumper.rings=32;bumper.ring_segments=10
  for k in range(6):
   var car:=Node3D.new();car.name="Dodgem";rink.add_child(car)
-  car.position=Vector3(rng.randf_range(-4.6,4.6),.15,rng.randf_range(-7.4,7.4));car.rotation.y=rng.randf()*TAU
+  # 5.9.8: fixed spots at least 4.8 m apart; random ones let cars overlap.
+  # The rng still advances so everything built after keeps its old layout.
+  rng.randf_range(-4.6,4.6);rng.randf_range(-7.4,7.4);rng.randf()
+  var spot: Vector3=DODGEM_SPOTS[k];car.position=Vector3(spot.x,.15,spot.y);car.rotation.y=spot.z
   var body:=MeshInstance3D.new();body.mesh=car_mesh;body.set_surface_override_material(0,gloss(Color(colours[k]).darkened(.15),.18,.5));car.add_child(body)
   var ring:=MeshInstance3D.new();ring.mesh=bumper;ring.material_override=rubber;ring.scale=Vector3(.85,1.4,1.3);ring.position.y=.22;car.add_child(ring)
   var wheel_ring:=MeshInstance3D.new();var t:=TorusMesh.new();t.inner_radius=.13;t.outer_radius=.16;t.rings=20;wheel_ring.mesh=t;wheel_ring.material_override=rubber;wheel_ring.position=Vector3(0,1.0,.33);wheel_ring.rotation.x=PI*.5-.6;car.add_child(wheel_ring)
@@ -1005,12 +1064,14 @@ func _car_park() -> void:
   for x: float in [-51.,-35.]:
    yard.sign_text(root,"P1" if z>-140. else "P2",Vector3(x,1.8,z+.26),.3,Color("f2f2ea"),0.,true)
  yard.sign_text(root,"AUSFAHRT  →",Vector3(-30.,2.6,-124.3),.3,Color("8fe08f"),0.,true)
- var tube_on:=YardMesh.glow(Color("dfe8ff"),2.4);var tube_dead:=YardMesh.mat(Color("3a3a3a"),.5)
+ var tube_on:=YardMesh.glow(Color("dfe8ff"),2.4);var tube_dead:=YardMesh.mat(Color("3a3a3a"),.5);var housing:=YardMesh.mat(Color("8d9091"),.45,.5)
  var k:=0
  for x: float in [-47.,-39.,-31.]:
   for z: float in [-129.,-145.,-161.]:
    var dead:=k==2 or k==6
-   box(root,Vector3(x,top-.38,z),Vector3(.2,.06,1.4),tube_dead if dead else tube_on).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   # 5.9.8: a housing screwed to the deck; the bare tube looked like a floating bar.
+   box(root,Vector3(x,top-.41,z),Vector3(.32,.12,1.62),housing)
+   box(root,Vector3(x,top-.485,z),Vector3(.22,.03,1.44),tube_dead if dead else tube_on).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    if not dead:lamp(root,Vector3(x,top-.6,z),Color("dfe8ff"),.9,7.,4.1 if k==4 else 0.)
    k+=1
  var exit_m:=YardMesh.glow(Color("2fcf6a"),2.)
@@ -1046,11 +1107,9 @@ func _neon_sign(at: Vector3,arrow: String,words: String,color: Color,height:=3.)
 
 func _wayfinding() -> void:
  # Pointing south (towards the fairground) along the lot's three walkways.
- var pink:=Color("ff4fb0");var amber:=Color("ffb648")
+ var pink:=Color("ff4fb0")
  _neon_sign(Vector3(-22.5,0,-2.),"↑","RUMMELPLATZ",pink)
- _neon_sign(Vector3(-52.5,0,-44.),"↑","RUMMELPLATZ",amber)
  _neon_sign(Vector3(-16.6,0,-40.),"↑","AUTOSCOOTER",pink)
- _neon_sign(Vector3(-36.,0,-82.),"→","KARUSSELL · DOSENWERFEN",amber,2.6)
  # A neon arch over the fairground entrance.
  var arch:=Node3D.new();arch.name="FairgroundArch";arch.position=Vector3(-48.5,0,-85.);add_child(arch)
  var red:=gloss(Color("8e1f2a"),.45,.1);var gold:=YardMesh.mat(Color("d9b04a"),.3,.8)

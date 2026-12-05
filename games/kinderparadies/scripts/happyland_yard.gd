@@ -75,9 +75,34 @@ var mist: Array[FogVolume]=[]
 var lightning: DirectionalLight3D
 var last_ground:=Vector3.INF
 var torch_ref: GuardTorch
+# 5.9.8: what the hall stops doing while the guard is out in the yard.
+var indoor_shadows: Array[Light3D]=[]
+var indoor_far: Array[GeometryInstance3D]=[]
+var indoor_parked:=false
 
 func _exit_tree() -> void:
  if is_instance_valid(torch_ref):torch_ref.outdoor=0.
+ _park_indoor(false)
+
+# Out in the yard the hall still sat inside the view frustum: its shadow-casting
+# lamps re-rendered their maps every frame (~15,000 draw calls) and its rooms
+# were drawn through the facade window (~5,000). Nobody sees those shadows from
+# out here, and beyond 60 m the hall's contents are a speck in the window.
+func _park_indoor(park: bool) -> void:
+ if park==indoor_parked:return
+ indoor_parked=park
+ if park:
+  for node in w.find_children("*","GeometryInstance3D",true,false):
+   var g:=node as GeometryInstance3D
+   if g.visibility_range_end==0. and not is_ancestor_of(g):g.visibility_range_end=60.;indoor_far.append(g)
+  for light: Light3D in w.find_children("*","Light3D",true,false):
+   if light.shadow_enabled and not is_ancestor_of(light):indoor_shadows.append(light);light.shadow_enabled=false
+ else:
+  for light in indoor_shadows:
+   if is_instance_valid(light):light.shadow_enabled=true
+  for g in indoor_far:
+   if is_instance_valid(g):g.visibility_range_end=0.
+  indoor_shadows.clear();indoor_far.clear()
 
 # ---------------------------------------------------------------- helpers
 func solid(parent: Node3D,pos: Vector3,size: Vector3,basis:=Basis.IDENTITY) -> StaticBody3D:
@@ -124,6 +149,27 @@ func fence(parent: Node3D,a: Vector2,b: Vector2,y:=0.) -> void:
   fence_posts.append(origin*Transform3D(Basis.IDENTITY,at-Vector3(po.position.x+po.size.x*.5,0,po.position.z+po.size.z*.5))*(post.xform as Transform3D))
  solid(parent,(start+end)*.5+Vector3.UP*1.3,Vector3(.14,2.6,length),Basis.looking_at(dir,Vector3.UP))
 
+# 5.9.8: the yard is thousands of separate little meshes, and from the car
+# park the guard saw nearly all of them at once (about 9,000 draw calls).
+# Small unlit parts stop drawing beyond a distance that grows with their size;
+# at night, in the mist, nobody can tell. Lit parts (bulbs, neon, lamp glass,
+# windows) always stay, and so do the wheel and the trains.
+func _cull_small_details() -> void:
+ for mesh: MeshInstance3D in find_children("*","MeshInstance3D",true,false):
+  if wheel.is_ancestor_of(mesh) or trains.any(func(t):return t.is_ancestor_of(mesh)):continue
+  var size:=mesh.get_aabb().size*mesh.global_basis.get_scale()
+  var longest:=maxf(size.x,maxf(size.y,size.z))
+  if longest>3.5 or _glows(mesh):continue
+  mesh.visibility_range_end=maxf(32.,longest*36.);mesh.visibility_range_end_margin=2.
+
+static func _glows(mesh: MeshInstance3D) -> bool:
+ var materials: Array[Material]=[mesh.material_override]
+ if mesh.mesh:
+  for i in range(mesh.mesh.get_surface_count()):materials.append(mesh.get_active_material(i))
+ for m in materials:
+  if m is ShaderMaterial or (m is BaseMaterial3D and (m as BaseMaterial3D).emission_enabled):return true
+ return false
+
 func _finish_fences() -> void:
  var parts:=fence_parts()
  if not fence_panels.is_empty():YardMesh.multi(self,"ChainLinkPanels",parts.modular_chainlink_fence_double.mesh,fence_panels,null)
@@ -166,6 +212,7 @@ func build(world: PlayWorld,id: String) -> void:
   train.position.x=TRACKS[i];train.position.y=RAIL_TOP
   train.approaching.connect(_chime);trains.append(train)
  _finish_fences()
+ _cull_small_details()
  var env:=w.environment.environment
  env_base={"fog":env.fog_density,"volumetric":env.volumetric_fog_density,"ambient":env.ambient_light_energy}
  configure(anomaly)
@@ -192,6 +239,11 @@ func _facades() -> void:
   [Vector3(-14.19,2.2,-.47),Vector3(7.52,4.4,t)],[Vector3(WING_X-.05,2.2,-18.3),Vector3(t,4.4,35.8)],[Vector3(3.,3.9,WING_SOUTH),Vector3(42.,7.8,t)]]
  for piece in pieces:
   var mesh:=w.box(root,piece[0],piece[1],facade,true);mesh.set_meta("yard_facade",true)
+  # 5.9.8: the solid wall pieces occlude the hall behind them; without them the
+  # whole interior (~5,500 draw calls) was drawn behind the facade. The window
+  # and the entrance are gaps between pieces, so the view inside stays.
+  var occluder:=OccluderInstance3D.new();occluder.name="FacadeOccluder";var shape:=BoxOccluder3D.new()
+  shape.size=Vector3(piece[1])-Vector3.ONE*PlayOccluders.INSET*2.;occluder.occluder=shape;mesh.add_child(occluder)
  # Copings and a plinth.
  var cap:=YardMesh.mat(Color("2d3133"),.4,.6)
  for spec in [[Vector3(FACADE_X-.02,7.86,-7.4),Vector3(.32,.14,57.)],[Vector3(-14.19,4.46,-.47),Vector3(7.6,.14,.3)],[Vector3(WING_X-.05,4.46,-18.3),Vector3(.3,.14,35.9)],[Vector3(3.,7.86,WING_SOUTH),Vector3(42.2,.14,.3)]]:
@@ -278,8 +330,8 @@ func _lot() -> void:
  var post:=Vector3(-22.5,0,12.4)
  w.tube(root,post,post+Vector3.UP*2.9,.05,steel)
  var plate:=slab(root,post+Vector3(-.75,2.55,0),Vector3(1.6,.42,.04),YardMesh.mat(Color("1f4d8c"),.4,.2),false)
- sign_text(plate,"Bahnhof  →",Vector3(0,0,.025),.2,Color("f2f2ea"),0.,true)
- sign_text(plate,"←  Bahnhof",Vector3(0,0,-.025),.2,Color("f2f2ea"),PI,true)
+ sign_text(plate,"←  Bahnhof",Vector3(0,0,.025),.2,Color("f2f2ea"),0.,true)
+ sign_text(plate,"Bahnhof  →",Vector3(0,0,-.025),.2,Color("f2f2ea"),PI,true)
 
 # ---------------------------------------------------------------- station
 func _platform() -> void:
@@ -292,7 +344,8 @@ func _platform() -> void:
  slab(root,Vector3(EDGE_X+1.3,PLATFORM_TOP+.003,mid),Vector3(.3,.006,span),YardMesh.mat(Color("d6d1bf"),.5,0.,load("res://assets/paint.png")),false)
  slab(root,Vector3(PLATFORM_FRONT-.15,PLATFORM_TOP+.01,mid),Vector3(.3,.02,span),concrete,false)
  # Ramps up from the lot.
- for z: float in [9.4,-63.8]:
+ # 5.9.8: the south ramp moved from z -63.8 (it ran into the wheel's fence corner).
+ for z: float in [9.4,-68.5]:
   var rise:=atan2(PLATFORM_TOP+.03,6.);var ramp:=MeshInstance3D.new();var rb:=BoxMesh.new();rb.size=Vector3(6./cos(rise),.2,4.6);ramp.mesh=rb;ramp.material_override=paving
   ramp.position=Vector3(-52.,(PLATFORM_TOP-.03)*.5-.1/cos(rise),z);ramp.rotation.z=-rise;root.add_child(ramp);solid(root,ramp.position,rb.size,ramp.basis)
   for side: float in [-1.,1.]:
@@ -315,6 +368,10 @@ func _platform() -> void:
   for i in range(8):
    var z:=-25.5+i*4.6
    var fitting:=slab(root,Vector3(x,4.18,z),Vector3(.22,.08,1.3),tubes_on,false);fitting.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   # 5.9.8: housing and two rods up to the sloping roof; the bare tubes floated.
+   slab(root,Vector3(x,4.25,z),Vector3(.28,.07,1.36),YardMesh.mat(Color("7d8487"),.45,.5),false)
+   var roof_under:=4.49+(x+59.15)*tan(.035)
+   for dz: float in [-.5,.5]:w.tube(root,Vector3(x,4.28,z+dz),Vector3(x,roof_under+.02,z+dz),.012,roof_paint)
    if x< -60 and i==3:
     var own:=tubes_on.duplicate() as StandardMaterial3D;fitting.material_override=own;flicker.append({"material":own,"base":3.,"rate":5.3})
  for z: float in [-21.,-9.,3.]:
@@ -653,6 +710,7 @@ func tick(delta: float,active: bool,player: NightGuard) -> void:
  # Out in the open the air clears and the night sky opens up.
  var p:=player.global_position
  outdoor=move_toward(outdoor,1. if is_outside(p) else 0.,delta*.9)
+ _park_indoor(is_outside(p) and p.x<FACADE_X-3.)
  if player.torch_body:player.torch_body.outdoor=outdoor;torch_ref=player.torch_body
  # 5.9.6: a safety net. Whoever slips through the yard's edge is put back
  # where they last stood instead of being dropped back into the hall.

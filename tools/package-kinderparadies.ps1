@@ -1,4 +1,4 @@
-param([string]$Version='5.9.7')
+param([string]$Version='5.9.8')
 $ErrorActionPreference='Stop'
 $taskRepo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $taskProject=Join-Path $taskRepo 'games/kinderparadies'

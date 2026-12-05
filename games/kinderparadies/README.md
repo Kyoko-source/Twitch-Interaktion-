@@ -1,5 +1,15 @@
 # After Play — Kinderparadies
 
+## Aufgeräumt und flüssig (5.9.8)
+
+- Brutaler Modus, Gelände:
+  - Die sechs Autoscooter stehen auf festen Plätzen mit mindestens 4,8 m Abstand und stecken nicht mehr ineinander.
+  - Die Schilder „KARUSSELL · DOSENWERFEN“ und das gelbe „RUMMELPLATZ“ am Bahnsteig sind weg.
+  - Die südliche Bahnsteigrampe liegt 4,7 m weiter südlich und endet nicht mehr im Riesenrad-Zaun; eine Laterne ist dafür umgezogen.
+  - Die Leuchtröhren im Parkhaus und unter dem Bahnsteigdach haben Gehäuse und Aufhängungen und schweben nicht mehr.
+  - Die Spritpreise passen auf das Preisschild. Das Bahnhof-Schild am Parkplatz zeigt auf beiden Seiten zum Bahnhof.
+- Leistung draußen: Die Schatten der Hallenlampen ruhen, solange man draußen ist; die Fassade verdeckt die Halle (Occluder, Fenster und Tür bleiben offen), Hallen-Inhalt über 60 m wird draußen nicht gezeichnet. Statische Teile von Rummelplatz, Bus, Parkhaus usw. sind zu wenigen Meshes zusammengefasst, kleine unbeleuchtete Details blenden in der Ferne aus. Blick vom Parkhaus auf den Rummelplatz: 29 → 100 FPS (RTX 4080, 1080p).
+
 ## Wegweiser und Licht (5.9.7)
 
 - Brutaler Modus, Gelände:
