@@ -1,5 +1,17 @@
 # After Play — Kinderparadies
 
+## Wegweiser und Licht (5.9.7)
+
+- Brutaler Modus, Gelände:
+  - Neon-Wegweiser führen vom Parkplatz zum Rummelplatz. Über dem Eingang steht ein leuchtender Bogen „RUMMELPLATZ“.
+  - Elf zusätzliche alte Natriumlampen. Alle Laternen sind heller (4,4 statt 3,3) und reichen weiter (16 m).
+  - Am Südende von Bahnsteig 1 steht ein „DEAD END“-Schild mit Absperrung. Das Loch zwischen Bahnsteigende und Rummelplatz-Zaun hat jetzt Boden.
+  - Die Züge kommen alle 30 Sekunden: Jedes Gleis hat einen 60-s-Takt, die beiden Gleise sind 30 s versetzt.
+  - Das Graffito „KRX“ heißt jetzt „Kyoko“.
+  - Fahrplan und Speisekarte passen auf ihre Schilder. Die Gestalt hinter dem Vorhang hat jetzt eine menschliche Silhouette.
+- Taschenlampe draußen: Der Lichtkegel beginnt an der Lampe und trifft etwa 12 m vor dir das Fadenkreuz. Der Nebel blendet nicht mehr (Volumen-Energie 1,3 statt 5).
+- Test `--yard-only`: 109 Prüfungen.
+
 ## Feinschliff draußen (5.9.6)
 
 - Brutaler Modus, Gelände:

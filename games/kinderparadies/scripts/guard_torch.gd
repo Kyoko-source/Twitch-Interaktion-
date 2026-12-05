@@ -21,9 +21,10 @@ var landing:=0.0
 var landing_speed:=0.0
 var walk_phase:=0.0
 const OUTDOOR_BOOST:=3.2
-const OUTDOOR_FOG:=5.
+const OUTDOOR_FOG:=1.3
 var outdoor:=0.0
 var fog_base:=2.4
+var lamp_home:=Vector3.INF
 
 func surface(color: Color,metal: float,rough: float) -> StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=color;m.metallic=metal;m.roughness=rough
@@ -134,6 +135,12 @@ func tick(delta: float,on: bool,fright: float,guard=null) -> void:
  lamp.light_energy=BASE_ENERGY*strength*lerpf(1.,.42,near_wall)*lerpf(1.,OUTDOOR_BOOST,outdoor)
  lamp.spot_range=lerpf(22.,48.,outdoor)
  lamp.light_volumetric_fog_energy=lerpf(fog_base,OUTDOOR_FOG,outdoor)
+ # 5.9.7: outside, where the cone shows in the mist, it starts at the lens.
+ if lamp_home==Vector3.INF:lamp_home=lamp.position
+ lamp.position=lamp_home.lerp(transform*Vector3(0,0,-.28),outdoor)
+ # ...and still meets the crosshair about 12 m ahead.
+ var aim:=Basis.looking_at(Vector3(0,0,-12.)-lamp.position,Vector3.UP) if outdoor>0. else Basis.IDENTITY
+ lamp.quaternion=Quaternion.IDENTITY.slerp(aim.get_rotation_quaternion(),outdoor)
  lamp.light_size=.035;lamp.shadow_normal_bias=.24
  var moving: float=Vector2(guard.velocity.x,guard.velocity.z).length()
  walk_phase+=delta*(10.5 if moving>3. else 6.5)

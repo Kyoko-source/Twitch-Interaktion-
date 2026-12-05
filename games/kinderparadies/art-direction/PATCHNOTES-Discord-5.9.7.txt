@@ -1,0 +1,15 @@
+**AFTER PLAY – Update 5.9.7: Wegweiser und Licht**
+
+Ultra-Brutal-Modus, draußen:
+• Neon-Schilder zeigen dir den Weg zum Rummelplatz. Über dem Eingang leuchtet jetzt ein großer Bogen.
+• Der Parkplatz ist viel besser beleuchtet, mit alten gelblichen Laternen.
+• Die Züge rasen jetzt alle 30 Sekunden durch den Bahnhof.
+• Am Ende von Bahnsteig 1 steht jetzt: DEAD END.
+• An der Lärmschutzwand steht ein neues Graffiti.
+
+Behoben:
+• Der Lichtkegel der Taschenlampe kommt jetzt aus der Lampe und blendet nicht mehr.
+• Das Loch am Ende des Bahnsteigs ist zu.
+• Fahrplan und Speisekarte passen auf ihre Schilder.
+
+Download: https://my-aviary.de

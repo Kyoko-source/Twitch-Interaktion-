@@ -98,6 +98,7 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(yard.outdoor>.99 and guard.camera.far>=800 and w.environment.environment.volumetric_fog_density<.03 and yard.mist.size()==4,"The yard keeps the indoor fog or a short view distance")
  guard.lamp_on=true;guard.torch_body.burst=-1;guard.torch_body.tick(.016,true,0.,guard)
  verify.call(guard.torch_body.outdoor>.99 and guard.lamp.spot_range>40. and guard.lamp.light_energy>GuardTorch.BASE_ENERGY*2.,"The torch is as weak outside as in the hall: "+str([guard.lamp.spot_range,guard.lamp.light_energy]))
+ verify.call(guard.lamp.position.distance_to(guard.torch_body.transform*Vector3(0,0,-.28))<.05 and guard.lamp.light_volumetric_fog_energy<2.,"Outside, the torch cone does not start at the lens or glares: "+str([guard.lamp.position,guard.lamp.light_volumetric_fog_energy]))
  verify.call(ex.inner_horses.size()==6 and ex.carousel.get_node("Spinner").get_child_count()>100,"The carousel is not dressed")
  # A train through the station: lit, moving, with passengers in the windows.
  var train: YardTrain=yard.trains[0]
@@ -106,7 +107,7 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(train.lights.all(func(l):return l.visible) and train.people[0].visible and not train.people[1].visible,"Train interior is dark or shows the wrong passengers")
  verify.call(train.cues.has("chime") and not train.horn.playing,"No platform gong before the run-through, or the train still hoots")
  verify.call(yard.lot!=null and yard.lot.cars.size()>=9 and yard.lot.neon_letters.size()==9 and yard.lot.lamp_flicker.size()>=3,"The parking lot is not dressed")
- verify.call(train.period<40. and yard.trains[1].offset>0,"Trains do not come every few seconds")
+ verify.call(absf(train.period-YardTrain.CYCLE)<.01 and absf(yard.trains[1].offset-YardTrain.CYCLE*.5)<.01,"Trains do not come every 30 seconds: "+str([train.period,yard.trains[1].offset]))
  # Several trains pass without stopping.
  var heads: Array=[]
  for k in range(6):train.tick(yard.clock+k*.5,true);heads.append(train.head)

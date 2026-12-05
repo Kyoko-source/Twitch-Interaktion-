@@ -418,7 +418,7 @@ func tick(delta: float,active: bool) -> void:
   var rate: float=f.rate
   var on:=1. if sin(clock*rate)+sin(clock*rate*2.3+1.1)+.4*sin(clock*rate*7.)>-.6 else .05
   var light: Light3D=f.light
-  light.light_energy=float(f.get("light_base",3.3))*on
+  light.light_energy=float(f.get("light_base",4.4))*on
   (f.glass as StandardMaterial3D).emission_energy_multiplier=float(f.get("base",5.))*on
  # The dead neon letter sputters back for a moment now and then.
  if neon_dead>=0:neon_letters[neon_dead].emission_energy_multiplier=6. if fmod(clock,9.3)<.12 or (fmod(clock,9.3)>.3 and fmod(clock,9.3)<.36) else 0.
@@ -435,7 +435,9 @@ func _lamps() -> void:
  var pole:=YardMesh.mat(Color("2c3a33"),.55,.5,load("res://assets/paint.png"))
  var warm:=YardMesh.glow(Color("ffb24a"),5.)
  var points:=[Vector3(-39.,0,-32.),Vector3(-39.,0,-20.),Vector3(-39.,0,-8.),Vector3(-39.,0,3.),Vector3(-22.5,0,-34.),Vector3(-22.5,0,-22.),Vector3(-22.5,0,-10.),
-  Vector3(-20.5,0,12.9),Vector3(-44.5,0,12.9),Vector3(-15.6,0,-76.),Vector3(-34.,0,-73.),Vector3(-50.,0,-72.),Vector3(-53.,0,-55.),Vector3(-53.,0,-4.)]
+  Vector3(-20.5,0,12.9),Vector3(-44.5,0,12.9),Vector3(-15.6,0,-76.),Vector3(-34.,0,-73.),Vector3(-50.,0,-72.),Vector3(-53.,0,-55.),Vector3(-53.,0,-4.),
+  # 5.9.7: more old sodium lamps towards the fairground, the car park and the north.
+  Vector3(-53.,0,-18.),Vector3(-53.,0,-40.),Vector3(-53.,0,-67.),Vector3(-43.,0,-82.5),Vector3(-27.,0,-82.5),Vector3(-16.,0,-48.),Vector3(-33.,0,-86.5),Vector3(-36.,0,-121.5),Vector3(-52.,0,30.5),Vector3(-24.,0,-14.),Vector3(-47.25,0,-14.)]
  for i in range(points.size()):
   var p: Vector3=points[i]
   var root:=Node3D.new();root.name="WarmStreetLamp";root.position=p;add_child(root)
@@ -451,7 +453,7 @@ func _lamps() -> void:
   yard.solid(root,Vector3(0,1.5,0),Vector3(.26,3.,.26))
   lamp_nodes.append({"glass":glass,"spot":null,"lit":glass.material_override})
   var spot:=SpotLight3D.new();spot.name="WarmLampLight";spot.position=Vector3(1.2,5.75,0);spot.rotation.x=-PI*.5
-  spot.light_color=Color("ffb14e");spot.light_energy=3.3;spot.spot_range=13.;spot.spot_angle=72.;spot.spot_attenuation=.9;spot.shadow_enabled=false;spot.light_volumetric_fog_energy=.8;root.add_child(spot);lamp_nodes[-1].spot=spot
+  spot.light_color=Color("ffb04a");spot.light_energy=4.4;spot.spot_range=16.;spot.spot_angle=72.;spot.spot_attenuation=.9;spot.shadow_enabled=false;spot.light_volumetric_fog_energy=.8;root.add_child(spot);lamp_nodes[-1].spot=spot
   if i==4 or i==9:
    var own:=warm.duplicate() as StandardMaterial3D;glass.material_override=own
    lamp_flicker.append({"light":spot,"glass":own,"rate":2.3+i*.4})
@@ -525,7 +527,7 @@ func _food_truck() -> void:
  var torn:=yard.slab(body,Vector3(1.85,2.75,1.3),Vector3(.02,.9,.6),awning,false);torn.rotation=Vector3(.2,0,.15)
  for z: float in [-.9,1.6]:w.tube(body,Vector3(1.16,3.15,z),Vector3(2.3,2.75,z),.025,steel)
  var name_text:=w.venue.text(body,"HAPPY SNACK",Vector3(1.17,2.85,.6),.42,Color("e9d9a2"));name_text.rotation.y=PI*.5
- var menu:=Label3D.new();menu.text="POMMES ........ 2,50\nBRATWURST ...... 3,–\nZUCKERWATTE .... 2,–\nCOLA ........... 1,50";menu.font_size=40;menu.pixel_size=.004;menu.modulate=Color("2a2a2a");menu.outline_size=0;menu.shaded=true;menu.double_sided=false
+ var menu:=Label3D.new();menu.text="POMMES ........ 2,50\nBRATWURST ...... 3,–\nZUCKERWATTE .... 2,–\nCOLA ........... 1,50";menu.font_size=40;menu.pixel_size=.0018;menu.modulate=Color("2a2a2a");menu.outline_size=0;menu.shaded=true;menu.double_sided=false
  w.box(body,Vector3(1.17,1.9,2.55),Vector3(.03,.9,.9),YardMesh.mat(Color("d8d0b6"),.8,0.,load("res://assets/paint.png")))
  menu.position=Vector3(1.19,1.9,2.55);menu.rotation.y=PI*.5;body.add_child(menu)
  var closed:=Label3D.new();closed.text="GESCHLOSSEN";closed.font_size=56;closed.pixel_size=.004;closed.modulate=Color("a01f1a");closed.outline_size=0;closed.shaded=true;closed.double_sided=false
@@ -572,7 +574,7 @@ func _graffiti(parent: Node3D,text: String,at: Vector3,yaw: float,size: float,co
 func _decay() -> void:
  # Graffiti on the noise wall (seen from the platform), the wing and the booth.
  var wall_x:=HappylandYard.WALL_X+.14
- for spec in [["SIE SIND NOCH HIER",-28.,Color("d8d4c8"),.9,-.04],["13",-14.,Color("c22a22"),2.2,.08],["NICHT EINSTEIGEN",-47.,Color("e0c23a"),.7,.03],["KRX",-6.,Color("6fb6d8"),1.4,-.1],["wo seid ihr?",-58.,Color("c8c8c8"),.6,0.],["HAPPY?",4.,Color("d06aa8"),1.,.05]]:
+ for spec in [["SIE SIND NOCH HIER",-28.,Color("d8d4c8"),.9,-.04],["13",-14.,Color("c22a22"),2.2,.08],["NICHT EINSTEIGEN",-47.,Color("e0c23a"),.7,.03],["Kyoko",-6.,Color("6fb6d8"),1.2,-.1],["wo seid ihr?",-58.,Color("c8c8c8"),.6,0.],["HAPPY?",4.,Color("d06aa8"),1.,.05]]:
   _graffiti(self,spec[0],Vector3(wall_x,1.7,spec[1]),PI*.5,spec[3],spec[2],spec[4])
  var wing_x:=HappylandYard.WING_X-.115
  for spec in [["LAUF",-6.,Color("c22a22"),1.1,.06],["Kevin war hier",-20.,Color("7fbf6a"),.45,-.02],["ANOMALIE",-32.,Color("e6e1d0"),.8,.0]]:

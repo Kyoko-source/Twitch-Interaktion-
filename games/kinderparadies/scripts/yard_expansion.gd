@@ -49,7 +49,7 @@ var flicker: Array[Dictionary]=[]
 func build(owner_yard: HappylandYard) -> void:
  yard=owner_yard;w=yard.w;name="YardExpansion";rng.seed=5950
  bulbs=yard.wheel.bulbs
- _station_building();_petrol_station();_footbridge();_bus();_camper();_fairground();_car_park()
+ _station_building();_petrol_station();_footbridge();_bus();_camper();_fairground();_car_park();_wayfinding()
 
 # ---------------------------------------------------------------- helpers
 func box(parent: Node3D,pos: Vector3,size: Vector3,material: Material,collide:=false) -> MeshInstance3D:
@@ -125,7 +125,7 @@ func _station_building() -> void:
  w.box(lost,Vector3(.6,1.85,0),Vector3(.22,.12,.1),YardMesh.mat(Color("c83a6a"),.6))
  w.box(lost,Vector3(.2,1.2,0),Vector3(.26,.14,.16),YardMesh.mat(Color("d9cdb0"),.7))
  var board:=box(root,Vector3(-45.75,top+2.,z0+.15),Vector3(2.,1.4,.04),YardMesh.mat(Color("f0eee6"),.8))
- var plan:=Label3D.new();plan.text="FAHRPLAN  ·  Happyland\n\nRB 13  Sonderfahrt   —   Durchfahrt\nRB 13  Sonderfahrt   —   Durchfahrt\nRB 13  Sonderfahrt   —   Durchfahrt\n\nKein Halt bis auf Weiteres.";plan.font_size=36;plan.pixel_size=.0042;plan.modulate=Color("1d1d1d");plan.outline_size=0;plan.shaded=true;plan.double_sided=false
+ var plan:=Label3D.new();plan.text="FAHRPLAN  ·  Happyland\n\nRB 13  Sonderfahrt   —   Durchfahrt\nRB 13  Sonderfahrt   —   Durchfahrt\nRB 13  Sonderfahrt   —   Durchfahrt\n\nKein Halt bis auf Weiteres.";plan.font_size=36;plan.pixel_size=.0024;plan.modulate=Color("1d1d1d");plan.outline_size=0;plan.shaded=true;plan.double_sided=false
  plan.position=Vector3(0,0,.03);board.add_child(plan)
  for z: float in [20.5,23.5]:
   var bench:=yard.model(root,"modular_street_seating",Vector3(-50.,top,z+1.),-PI*.5)
@@ -494,7 +494,7 @@ func _camper() -> void:
  var steel:=YardMesh.mat(Color("5a5e60"),.4,.7);var rubber:=YardMesh.mat(Color("151515"),.85)
  # Lit windows with drawn curtains; a figure stands behind one of them.
  camper_glow=YardMesh.glow(Color("ffb35a"),2.2)
- var curtain_shader:=Shader.new();curtain_shader.code="shader_type spatial;render_mode unshaded,cull_disabled;uniform vec4 glow:source_color;uniform float energy=2.2;uniform float figure=0.;void fragment(){float folds=.75+.25*sin(UV.x*60.);vec2 c=UV-vec2(.62,.62);float head=step(length(c*vec2(1.,1.3)),.12);float body=step(abs(UV.x-.62),.16)*step(UV.y,1.)*step(.68,UV.y)*(1.-step(.96,UV.y));float sil=max(head,body)*figure;float edge=smoothstep(0.,.06,UV.x)*smoothstep(1.,.94,UV.x)*smoothstep(0.,.08,UV.y)*smoothstep(1.,.92,UV.y);ALBEDO=glow.rgb*energy*folds*(1.-sil*.92)*mix(.55,1.,edge);}"
+ var curtain_shader:=Shader.new();curtain_shader.code="shader_type spatial;render_mode unshaded,cull_disabled;uniform vec4 glow:source_color;uniform float energy=2.2;uniform float figure=0.;void fragment(){float folds=.75+.25*sin(UV.x*60.);vec2 c=(UV-vec2(.62,.47))*vec2(1.,.8);float head=1.-smoothstep(.07,.1,length(c));float neck=(1.-smoothstep(.03,.05,abs(UV.x-.62)))*step(.5,UV.y)*step(UV.y,.64);float w=mix(.05,.2,smoothstep(.6,.74,UV.y))+.02*sin(UV.y*9.);float body=(1.-smoothstep(w-.03,w,abs(UV.x-.62)))*smoothstep(.58,.62,UV.y);float sil=max(max(head,neck),body)*figure;float edge=smoothstep(0.,.06,UV.x)*smoothstep(1.,.94,UV.x)*smoothstep(0.,.08,UV.y)*smoothstep(1.,.92,UV.y);ALBEDO=glow.rgb*energy*folds*(1.-sil*.92)*mix(.55,1.,edge);}"
  for spec in [[Vector3(hw+.018,1.95,-1.9),1.,Vector2(1.04,.66),PI*.5,0.],[Vector3(hw+.018,1.95,1.55),0.,Vector2(.84,.54),PI*.5,0.],[Vector3(-hw-.018,1.95,-1.2),0.,Vector2(1.24,.66),-PI*.5,0.],[Vector3(-hw-.018,1.95,1.4),0.,Vector2(.84,.54),-PI*.5,0.],
   [Vector3(0,1.95,-3.12),0.,Vector2(.9,.4),PI,0.],[Vector3(0,1.97,3.2),0.,Vector2(1.5,.48),0.,-.284]]:
   var win:=MeshInstance3D.new();var q:=QuadMesh.new();q.size=spec[2];win.mesh=q
@@ -970,7 +970,7 @@ func _dodgems(root: Node3D) -> void:
   for z: float in [-6.,0.,6.]:
    box(rink,Vector3(x,roof_y-.08,z),Vector3(1.2,.05,.25),panel_m).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    lamp(rink,Vector3(x,roof_y-.4,z),Color("ffdcaa"),1.1,7.5)
- for spec in [[Vector3(-3.,4.4,-4.),Color("ff7ab0")],[Vector3(3.,4.4,4.),Color("7ad0ff")]]:
+ for spec in [[Vector3(-3.,4.4,-4.),Color("ffd9b0")],[Vector3(3.,4.4,4.),Color("ffe7c8")]]:
   var spot:=SpotLight3D.new();spot.position=spec[0];spot.rotation.x=-PI*.5;spot.light_color=spec[1];spot.light_energy=2.2;spot.spot_range=6.;spot.spot_angle=40.;spot.shadow_enabled=false;rink.add_child(spot)
 
 # ---------------------------------------------------------------- car park
@@ -1024,6 +1024,61 @@ func _car_park() -> void:
  for spec in [["sedan",Vector3(-47.,0,-155.2),"5a5f66"],["hatch",Vector3(-39.,0,-134.4),"7a2a2a"],["van",Vector3(-31.,0,-160.4),"c9c4b4"],["sedan",Vector3(-39.,top,-147.4),"2e3f5a"],["hatch",Vector3(-47.,top,-131.8),"5b6b4f"],["sedan",Vector3(-31.,top,-139.6),"8c7a5a"]]:
   var car:=yard.lot._car(spec[0],spec[1],PI*.5,spec[2]);car.reparent(root);garage_cars.append(car)
  var covered:=yard.model(root,"covered_car",Vector3(-39.,0,-160.4),PI*.5);yard.solid(covered,Vector3(0,.75,-.03),Vector3(1.85,1.5,4.4));garage_cars.append(covered)
+
+# ---------------------------------------------------------------- wayfinding (5.9.7)
+# Neon signs that lead from the lot to the fairground, a neon arch over its
+# entrance, a DEAD END sign at the south end of platform 1 and ground behind it.
+func _neon_sign(at: Vector3,arrow: String,words: String,color: Color,height:=3.) -> void:
+ var root:=Node3D.new();root.name="NeonSign";root.position=at;add_child(root)
+ var pole:=YardMesh.mat(Color("2c2f31"),.5,.6)
+ w.tube(root,Vector3.ZERO,Vector3(0,height+.95,0),.07,pole);yard.solid(root,Vector3(0,1.5,0),Vector3(.24,3.,.24))
+ var width:=maxf(2.6,words.length()*.3+.8)
+ box(root,Vector3(0,height+.4,0),Vector3(width,1.05,.12),YardMesh.mat(Color("101114"),.6,.3))
+ var glow:=YardMesh.glow(color,5.5);var frame:=YardMesh.glow(Color("39e6ff"),3.5)
+ for side: float in [-1.,1.]:
+  var face:=Node3D.new();face.position=Vector3(0,height+.4,side*.07);face.rotation.y=0. if side>0 else PI;root.add_child(face)
+  # The north face (seen walking towards the fairground) carries the arrow.
+  var t:=w.venue.text(face,words,Vector3(0,.16 if side>0 else 0.,0),.36,color);t.material_override=glow;(t.mesh as TextMesh).depth=.03
+  if side>0:var a:=w.venue.text(face,arrow,Vector3(0,-.27,0),.42,color);a.material_override=glow;(a.mesh as TextMesh).depth=.03
+  var c:=[Vector3(-width*.5+.08,.45,.03),Vector3(width*.5-.08,.45,.03),Vector3(width*.5-.08,-.45,.03),Vector3(-width*.5+.08,-.45,.03)]
+  for k in range(4):w.tube(face,c[k],c[(k+1)%4],.025,frame)
+ var spill:=OmniLight3D.new();spill.position=Vector3(0,height,0);spill.light_color=color;spill.light_energy=1.6;spill.omni_range=8.;spill.shadow_enabled=false;root.add_child(spill)
+
+func _wayfinding() -> void:
+ # Pointing south (towards the fairground) along the lot's three walkways.
+ var pink:=Color("ff4fb0");var amber:=Color("ffb648")
+ _neon_sign(Vector3(-22.5,0,-2.),"↑","RUMMELPLATZ",pink)
+ _neon_sign(Vector3(-52.5,0,-44.),"↑","RUMMELPLATZ",amber)
+ _neon_sign(Vector3(-16.6,0,-40.),"↑","AUTOSCOOTER",pink)
+ _neon_sign(Vector3(-36.,0,-82.),"→","KARUSSELL · DOSENWERFEN",amber,2.6)
+ # A neon arch over the fairground entrance.
+ var arch:=Node3D.new();arch.name="FairgroundArch";arch.position=Vector3(-48.5,0,-85.);add_child(arch)
+ var red:=gloss(Color("8e1f2a"),.45,.1);var gold:=YardMesh.mat(Color("d9b04a"),.3,.8)
+ for x: float in [-4.6,4.6]:
+  cyl(arch,Vector3(x,2.3,0),.14,.17,4.6,red,Vector3.ZERO,16);yard.solid(arch,Vector3(x,1.5,0),Vector3(.34,3.,.34))
+  for y: float in [.3,4.5]:cyl(arch,Vector3(x,y,0),.22,.22,.12,gold,Vector3.ZERO,16)
+ box(arch,Vector3(0,5.05,0),Vector3(10.2,1.25,.16),YardMesh.mat(Color("15121a"),.6,.3))
+ var neon:=YardMesh.glow(Color("ff4fb0"),6.);var cyan:=YardMesh.glow(Color("39e6ff"),4.)
+ for side: float in [-1.,1.]:
+  var face:=Node3D.new();face.position=Vector3(0,5.05,side*.09);face.rotation.y=0. if side>0 else PI;arch.add_child(face)
+  var t:=w.venue.text(face,"RUMMELPLATZ",Vector3(0,.06,0),.85,Color("ff4fb0"));t.material_override=neon;(t.mesh as TextMesh).depth=.05
+  var c:=[Vector3(-4.95,.55,.03),Vector3(4.95,.55,.03),Vector3(4.95,-.55,.03),Vector3(-4.95,-.55,.03)]
+  for k in range(4):w.tube(face,c[k],c[(k+1)%4],.035,cyan)
+  bulb_row(face,Vector3(-4.8,.72,.02),Vector3(4.8,.72,.02),36,0.)
+ for z: float in [-1.,1.]:
+  var l:=OmniLight3D.new();l.position=Vector3(0,4.2,z*1.2);l.light_color=Color("ff7ac0");l.light_energy=2.;l.omni_range=10.;l.shadow_enabled=false;arch.add_child(l)
+ # DEAD END at the south end of platform 1.
+ var end:=Node3D.new();end.name="DeadEnd";end.position=Vector3(-59.2,HappylandYard.PLATFORM_TOP,-81.2);add_child(end)
+ var post:=YardMesh.mat(Color("6d7072"),.4,.7)
+ for x: float in [-.9,.9]:w.tube(end,Vector3(x,0,0),Vector3(x,2.3,0),.04,post)
+ var board:=box(end,Vector3(0,2.05,0),Vector3(2.2,.7,.04),YardMesh.mat(Color("e0b432"),.6,.1,load("res://assets/paint.png")))
+ for side: float in [-1.,1.]:
+  var label:=yard.sign_text(board,"DEAD END",Vector3(0,0,side*.025),.34,Color("141414"),0. if side>0 else PI);label.shaded=true
+ for k in range(6):box(end,Vector3(-1.25+k*.5,.85,.02),Vector3(.5,.22,.05),YardMesh.mat(Color("c42a20") if k%2==0 else Color("ece8dc"),.6))
+ box(end,Vector3(0,2.52,.12),Vector3(.3,.06,.12),YardMesh.glow(Color("fff0c8"),3.))
+ var spot:=SpotLight3D.new();spot.position=Vector3(0,2.5,.25);spot.basis=Basis.looking_at(Vector3(0,-1.,-.5).normalized(),Vector3.UP);spot.light_color=Color("ffe2a8");spot.light_energy=2.;spot.spot_range=4.;spot.spot_angle=50.;spot.shadow_enabled=false;end.add_child(spot)
+ # Ground south of the platform, between the tracks and the fairground fence.
+ yard.slab(self,Vector3((HappylandYard.EDGE_X-55.)*.5,-.18,(HappylandYard.SOUTH+HappylandYard.PLATFORM_SOUTH)*.5),Vector3(-55.-HappylandYard.EDGE_X+.2,.3,HappylandYard.PLATFORM_SOUTH-HappylandYard.SOUTH+.2),yard.grass,false).name="SouthVerge"
 
 # ---------------------------------------------------------------- anomalies
 func configure(id: String) -> void:

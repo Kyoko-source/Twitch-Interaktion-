@@ -162,7 +162,7 @@ func build(world: PlayWorld,id: String) -> void:
  for i in range(2):
   var train:=YardTrain.new();train.position=Vector3(TRACKS[i],RAIL_TOP,0);add_child(train)
   var stop:=STOP_HEAD if i==0 and anomaly=="yard_train_stops" else NAN
-  train.station_z=STATION_Z;train.build(-1. if i==0 else 1.,0. if i==0 else 18.,stop,590+i)
+  train.station_z=STATION_Z;train.build(-1. if i==0 else 1.,0. if i==0 else YardTrain.CYCLE*.5,stop,590+i)
   train.position.x=TRACKS[i];train.position.y=RAIL_TOP
   train.approaching.connect(_chime);trains.append(train)
  _finish_fences()

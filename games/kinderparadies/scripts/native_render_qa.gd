@@ -1163,7 +1163,15 @@ func yard_views(game: Node3D, output: String) -> void:
   ["yard-37-bridge-end",Vector3(-66.,7.2,-57.4),PI*.5,-.1],
   ["yard-38-torch",Vector3(-30.,0,-40.),PI*.5,-.25],
   ["yard-39-coach-side",Vector3(-38.5,0,-81.),PI-.15,-.05],
-  ["yard-40-coach-front",Vector3(-26.5,0,-78.5),-PI*.5+.45*-1.,-.03]]
+  ["yard-40-coach-front",Vector3(-26.5,0,-78.5),-PI*.5+.45*-1.,-.03],
+  ["yard-41-menu",Vector3(-48.55,0,-35.4),0.,.15],
+  ["yard-42-figure",Vector3(-19.6,0,-72.8),0.,.12],
+  ["yard-43-arch",Vector3(-48.5,0,-73.),0.,.2],
+  ["yard-44-lot-sign",Vector3(-22.5,0,8.),0.,.12],
+  ["yard-45-dead-end",Vector3(-59.2,.55,-74.),0.,.0],
+  ["yard-46-kyoko",Vector3(-61.5,.55,-6.),PI*.5,.05],
+  ["yard-47-south",Vector3(-59.2,.55,-79.),.3,-.3],
+  ["yard-48-timetable",Vector3(-45.75,.55,19.4),0.,.25]]
  var only:=OS.get_environment("YARD_QA_VIEWS")
  if only!="" and game.mic_warden:
   var warden: MicWarden=game.mic_warden;game.mic_warden=null;warden.reset();warden.title.hide();warden.note.hide()

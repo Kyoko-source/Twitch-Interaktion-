@@ -29,6 +29,8 @@ const BRAKE:=1.4
 const PULL:=1.1
 const DWELL:=14.0
 const IDLE:=6.5
+# 5.9.7: each track sees a train once a minute, half a minute apart.
+const CYCLE:=60.
 
 static var cache: Dictionary={}
 
@@ -364,7 +366,7 @@ func build(direction: float,start_offset: float,stop_at: float,rng_seed: int) ->
  horn=_audio("train-horn.ogg",4.,false,Vector3(0,3,-1))
  brake=_audio("train-brake.ogg",0.,false,Vector3(0,1,-length()*.5))
  horn.unit_size=26.;horn.max_distance=420.
- period=_duration()+IDLE
+ period=maxf(_duration()+IDLE,CYCLE)
  _place(0.)
 
 func _audio(file: String,db: float,loop: bool,at: Vector3) -> AudioStreamPlayer3D:

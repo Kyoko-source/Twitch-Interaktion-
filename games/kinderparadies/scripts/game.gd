@@ -1352,7 +1352,8 @@ func _self_test() -> void:
 
 func _trailer() -> void:
  if not AUTHOR_TOOLS: return
- await load("res://scripts/trailer_director.gd").new().run(self)
+ var director:="res://scripts/trailer_director_v597.gd" if "--trailer-v597" in OS.get_cmdline_user_args() else "res://scripts/trailer_director.gd"
+ await load(director).new().run(self)
 
 func _render_qa() -> void:
  if not AUTHOR_TOOLS: return
