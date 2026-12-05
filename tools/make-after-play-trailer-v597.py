@@ -18,6 +18,7 @@ Music: the user's own tracks (Musikbox, Music Box Chase) plus generated hits.
 Footage is unmodified game capture.
 """
 import importlib.util
+import json
 import math
 import subprocess
 import sys
@@ -292,20 +293,46 @@ def chase_start():
     return x, best
 
 
+def ambient_bed(length):
+    """Low, slowly breathing string pads in A minor, air and room noise, a
+    faint pulse that grows towards the glass door. No melody, no music box."""
+    t = tt(length)
+    pad = np.zeros(len(t))
+    chords = [(45, 52, 57, 60), (41, 48, 53, 57), (43, 50, 55, 59), (45, 52, 57, 64)]
+    span = length / len(chords)
+    for c, notes in enumerate(chords):
+        a, b = c * span, (c + 1) * span + 2.
+        m = (t >= a) & (t < b)
+        local = t[m] - a
+        env = np.minimum(local / 3., 1) * np.minimum((b - a - local) / 2., 1)
+        for n in notes:
+            f = 440 * 2 ** ((n - 69) / 12)
+            for det in (.997, 1., 1.004):
+                pad[m] += (((local * f * det) % 1) * 2 - 1) * env * (.9 if n < 50 else .5)
+    pad = lowpass(pad, 520) * .05
+    swell = .75 + .25 * np.sin(2 * np.pi * t / 7.)
+    air = highpass(lowpass(np.random.default_rng(31).standard_normal(len(t)), 2400), 500) * .012 * swell
+    sub = np.sin(2 * np.pi * 36 * t) * .05 * np.minimum(t / 8, 1)
+    pulse = np.zeros(len(t))
+    thump = np.sin(2 * np.pi * 48 * tt(.2)) * np.exp(-tt(.2) * 20)
+    pos = length * .55
+    while pos < length - .4:
+        k = (pos - length * .55) / (length * .45)
+        place(pulse, thump * (.25 + .6 * k), pos)
+        pos += 1.1 - .35 * k
+    out = pad * swell + air + sub + lowpass(pulse, 200) * 1.2
+    fade = int(2.5 * SR)
+    out[:fade] *= np.linspace(0, 1, fade)
+    return out
+
+
 def music(total):
     buf = np.zeros(int((total + 1) * SR))
     t_switch = at_of('scratch')
     t_drop = at_of('y2')
-    box = read_audio(MUSIC_BOX, t_switch)
-    if len(box) < int(t_switch * SR):
-        box = np.tile(box, 3)[:int(t_switch * SR)]
-    box = tape_stop(box, 1.6)
-    box[:int(1.5 * SR)] *= np.linspace(0, 1, int(1.5 * SR))
-    place(buf, box * .85, 0)
-    # Low drones under act one, a door creak hit when the glass door opens.
-    t = tt(t_switch)
-    drone = (np.sin(2 * np.pi * 55 * t) * .08 + np.sin(2 * np.pi * 82.4 * t) * .04) * np.minimum(t / 6, 1)
-    place(buf, drone, 0)
+    # Act one: a dark ambient bed instead of the music box (the user's wish).
+    bed = ambient_bed(t_switch)
+    bed = tape_stop(bed, 1.6)
     place(buf, boom(2.2, 46) * .5, at_of('d1') + .6)
     # The switch.
     place(buf, scratch(), t_switch)
@@ -330,6 +357,9 @@ def music(total):
     fade = int(4.5 * SR)
     seg[-fade:] *= np.linspace(1, 0, fade) ** 1.5
     place(buf, seg * 1.1, t_drop)
+    # The ambient bed sits at about a third of the drop's loudness.
+    rms = lambda v: float(np.sqrt(np.mean(v ** 2))) + 1e-9
+    place(buf, bed * (.35 * rms(seg[:int(20 * SR)] * 1.1) / rms(bed[int(4 * SR):])), 0)
     place(buf, boom(3., 42) * 1.1, t_drop)
     place(buf, crash() * 1.3, t_drop)
     place(buf, braam(2.6, 31), t_drop)
@@ -353,9 +383,10 @@ def music(total):
     t = tt(5.5)
     chord = sum(np.sin(2 * np.pi * 220 * 2 ** (s_ / 12) * t) for s_ in [0, 3, 7, 12]) * np.exp(-t * .35) * .12
     place(buf, chord, logo_at)
-    tail = read_audio(MUSIC_BOX, 4.0)
-    tail[-int(1.2 * SR):] *= np.linspace(1, 0, int(1.2 * SR))
-    place(buf, tail * .6, at_of('sting'))
+    t = tt(3.2)
+    low = sum(np.sin(2 * np.pi * f * t) for f in (55, 82.4, 110)) * np.minimum(t / .4, 1) * np.exp(-t * .9) * .09
+    place(buf, low + lowpass(np.random.default_rng(12).standard_normal(len(t)), 300) * np.exp(-t * 1.2) * .05, at_of('sting'))
+    place(buf, boom(2.5, 38) * .6, at_of('sting') + 1.6)
     return buf[:int(total * SR)]
 
 
@@ -390,7 +421,7 @@ def main():
                 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{start + dur - .05:.3f}', '-i', str(avi), '-frames:v', '1', str(still_path)], check=True)
                 still = Image.open(still_path).convert('RGB').resize((W, H))
             sound = read_audio_segment(avi, start, dur)
-            level = .3 if name.startswith(('a', 'd')) else .25 if name.startswith(('b', 'c')) else .9 if name in ('y3', 'y15', 'y9') else .5
+            level = .08 if name.startswith(('a', 'd')) else .25 if name.startswith(('b', 'c')) else .9 if name in ('y3', 'y15', 'y9') else .5
             place(game_audio, sound * level, at)
         else:
             write_frames(card_frames(name, dur, still), clip, dur)
@@ -400,11 +431,18 @@ def main():
     video = work / 'video.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', str(listing), '-c', 'copy', str(video)], check=True)
     mix = music(total) * .8 + game_audio[:int(total * SR)] * .9
-    mix = mix / max(1e-6, np.max(np.abs(mix))) * .95
+    mix = np.tanh(mix / np.percentile(np.abs(mix), 99.9) * .9) * .9
     audio = work / 'mix.wav'
     write_wav(audio, mix)
+    # Two-pass, linear loudness normalisation: one gain for the whole film, so
+    # the quiet first act stays quiet and the drop keeps its punch.
+    probe = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(audio), '-af', 'loudnorm=I=-14:TP=-1.2:LRA=20:print_format=json', '-f', 'null', '-'],
+                           capture_output=True, text=True).stderr
+    m = json.loads(probe[probe.rindex('{'):probe.rindex('}') + 1])
+    norm = (f"loudnorm=I=-14:TP=-1.2:LRA=20:linear=true:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
+            f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']},alimiter=limit=0.85:level=false")
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(video), '-i', str(audio),
-                    '-af', 'loudnorm=I=-14:TP=-1.2:LRA=10', '-map', '0:v', '-map', '1:a',
+                    '-af', norm, '-map', '0:v', '-map', '1:a',
                     '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-maxrate', '16M', '-bufsize', '32M', '-pix_fmt', 'yuv420p',
                     '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-movflags', '+faststart', '-shortest',
                     '-metadata', 'title=After Play — Nachtschicht Trailer', '-metadata', 'comment=Unmodified game capture, the creator\'s music, generated cards and hits.',
