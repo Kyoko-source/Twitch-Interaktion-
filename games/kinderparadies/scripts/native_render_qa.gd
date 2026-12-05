@@ -1005,6 +1005,8 @@ func run(game: Node3D) -> void:
   await v270_views(game,output);game._quit();return
  if "--v260-qa" in OS.get_cmdline_user_args():
   await v260_views(game,output);game._quit();return
+ if "--store-qa" in OS.get_cmdline_user_args():
+  await store_views(game,output);game._quit();return
  if "--yard-qa" in OS.get_cmdline_user_args():
   await yard_views(game,output);game._quit();return
  if "--menu-only" in OS.get_cmdline_user_args():
@@ -1936,3 +1938,68 @@ func sparkle_frames(game: Node3D,output: String) -> void:
    author.pose(game,eye,Vector3(-13.4,2.0,-31.3));game.player.lamp.show();game.player.torch_body.hide();game.hud.hide()
    for f in range(3):await game.get_tree().process_frame
    await capture(game,output,"sparkle-%s-%02d"%[variant,i])
+
+# Store page screenshots (itch.io): clean frames without HUD, captions or the
+# microphone meter. Normal shift indoors, then the ULTRA BRUTAL yard.
+# Optional STORE_QA_SHOTS="hall,yard-wheel" renders only those.
+func store_views(game: Node3D, output: String) -> void:
+ var only:=OS.get_environment("STORE_QA_SHOTS").split(",",false)
+ var annex:=ServiceAnnex.OFFSET
+ var indoor:=[
+  ["store-01-hall",Vector3(-1,.012,12),Vector3(6.,1.2,-2.)],
+  ["store-02-play",Vector3(-3.5,.012,6.4),Vector3(4.,1.,-1.)],
+  ["store-03-crocodile",Vector3(9.6,0,15.2),Vector3(12.3,1.6,12.6)],
+  ["store-04-party",Vector3(7.2,.012,-5.4),Vector3(12.,1.,-9.)],
+  ["store-05-counter",Vector3(-6.4,.012,5.8),Vector2(PI*.5,-.1)],
+  ["store-06-costumes",Vector3(17.6,.2,-13.5),Vector3(13.2,1.7,-16.1)],
+  ["store-07-cinema",Vector3(-2.8,0,-17.7)+annex,Vector3(3.48,1.9,-17.7)+annex],
+  ["store-08-doors",Vector3(-3.2,0,-8.0),Vector3(-3.2,1.9,PatrolPassage.ENTRY_Z)]]
+ var outdoor:=[
+  ["store-11-wheel",Vector3(-22.,0,8.),Vector3(-34.,14.,-54.)],
+  ["store-12-lot",Vector3(-36.,0,-11.),Vector3(-34.,6.,-54.)],
+  ["store-13-platform",Vector3(-58.4,.55,-2.),Vector3(-64.,2.,-40.)],
+  ["store-14-fair",Vector3(-36.,0,-84.),Vector3(-42.,2.5,-101.)],
+  ["store-15-carousel",Vector3(-38.,0,-93.5),Vector3(-42.,2.,-101.)],
+  ["store-16-dodgems",Vector3(-23.,0,-86.),Vector3(-23.,2.,-101.)],
+  ["store-17-coach",Vector3(-29.5,0,-70.5),Vector3(-36.,1.6,-76.)],
+  ["store-18-arch",Vector3(-48.5,0,-73.),Vector3(-48.5,4.,-85.)]]
+ game._new_shift()
+ while game.world_loading:await game.get_tree().process_frame
+ game.intro.skip();await game.get_tree().create_timer(6.).timeout
+ for shot in indoor:
+  if only.is_empty() or shot[0].substr(6) in only or shot[0] in only:await _store_shot(game,output,shot)
+ if not only.is_empty() and not outdoor.any(func(s):return s[0].substr(6) in only or s[0] in only):return
+ game._main_menu();await game.get_tree().create_timer(.5).timeout
+ game._start_hard_shift()
+ while game.world_loading:await game.get_tree().process_frame
+ game.intro.skip();await game.get_tree().create_timer(1.).timeout
+ game.world.backstage.interact_exit(game.player)
+ if game.mic_warden:var warden: MicWarden=game.mic_warden;game.mic_warden=null;warden.reset();warden.title.hide();warden.note.hide()
+ var yard: HappylandYard=game.world.yard
+ for shot in outdoor:
+  if not (only.is_empty() or shot[0].substr(6) in only or shot[0] in only):continue
+  for i in range(6):yard.tick(1.,true,game.player)
+  await _store_shot(game,output,shot)
+
+func _store_shot(game: Node3D,output: String,shot: Array) -> void:
+ var guard: NightGuard=game.player
+ guard.position=shot[1];guard.velocity=Vector3.ZERO
+ if shot[2] is Vector2:guard.rotation.y=shot[2].x;guard.camera.rotation=Vector3(shot[2].y,0,0)
+ else:
+  var eye: Vector3=shot[1]+Vector3(0,guard.camera.position.y,0);var look: Vector3=shot[2]
+  guard.rotation.y=atan2(-(look.x-eye.x),-(look.z-eye.z))
+  guard.camera.rotation=Vector3(atan2(look.y-eye.y,Vector2(look.x-eye.x,look.z-eye.z).length()),0,0)
+ await game.get_tree().create_timer(1.6).timeout
+ # The guard's spoken thoughts (text and drifting letters) stay out of the frame.
+ game.dialogue.reset();game.dialogue.visible=false
+ for item: CanvasItem in game.dialogue.find_children("*","CanvasItem",true,false):item.visible=false
+ await game.get_tree().create_timer(.3).timeout
+ game.hud.hide()
+ if game.captions:game.captions.hide()
+ for layer: CanvasLayer in game.find_children("*","CanvasLayer",true,false):
+  if layer.has_meta("store_hidden") or layer.visible:layer.set_meta("store_hidden",true);layer.hide()
+ await capture(game,output,shot[0])
+ for layer: CanvasLayer in game.find_children("*","CanvasLayer",true,false):
+  if layer.has_meta("store_hidden"):layer.show();layer.remove_meta("store_hidden")
+ game.hud.show();game.dialogue.visible=true
+ for item: CanvasItem in game.dialogue.find_children("*","CanvasItem",true,false):item.visible=true
