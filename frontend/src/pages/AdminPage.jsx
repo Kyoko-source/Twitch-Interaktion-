@@ -207,15 +207,15 @@ export function AdminRow({ title, text, onDelete }) {
 
 // The current After Play trailer: watch it, grab the file for socials or itch.io.
 function TrailerAdmin() {
-  const src = "/downloads/after-play-trailer-1080p.mp4?v=5.2.2";
+  const src = "/downloads/after-play-trailer-1080p.mp4?v=5.9.7";
   return (
     <section className="card adminTrailer">
-      <h2>After Play · Partynacht-Trailer</h2>
-      <p>83 Sekunden · 1080p · 30 fps · echte Spielszenen aus Version 5.2.2. Läuft auch auf der After-Play-Seite.</p>
-      <video controls playsInline preload="metadata" poster="/assets/after-play/trailer-v5.2.2.jpg" style={{ width: "100%", borderRadius: 12, background: "#000" }} aria-label="After Play – Partynacht-Trailer">
+      <h2>After Play · Nachtschicht-Trailer</h2>
+      <p>102 Sekunden · 1080p · 30 fps · echte Spielszenen aus Version 5.9.7. Läuft auch auf der After-Play-Seite.</p>
+      <video controls playsInline preload="metadata" poster="/assets/after-play/trailer-v5.9.7.jpg" style={{ width: "100%", borderRadius: 12, background: "#000" }} aria-label="After Play – Nachtschicht-Trailer">
         <source src={src} type="video/mp4" />
       </video>
-      <p><a href={src} download="After-Play-Partynacht-Trailer-1080p.mp4" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "10px 15px", borderRadius: 8, background: "linear-gradient(135deg, var(--amber), var(--copper))", color: "#190f13", fontWeight: 900, textDecoration: "none" }}><Download size={16} aria-hidden="true" /> Trailer herunterladen</a></p>
+      <p><a href={src} download="After-Play-Nachtschicht-Trailer-1080p.mp4" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "10px 15px", borderRadius: 8, background: "linear-gradient(135deg, var(--amber), var(--copper))", color: "#190f13", fontWeight: 900, textDecoration: "none" }}><Download size={16} aria-hidden="true" /> Trailer herunterladen</a></p>
     </section>
   );
 }
