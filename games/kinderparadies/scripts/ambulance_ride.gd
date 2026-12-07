@@ -46,7 +46,14 @@ const FIGHT_TIME:=7.0
 const MASH_GAIN:=.085
 const MASH_DRAIN:=.26
 const BLEED_TIME:=30.0
-const FOREST_STAGES:=["forest","meet","fight","bleed","collapse","lost"]
+const FOREST_STAGES:=["forest","meet","fight","stab","bleed","collapse","lost"]
+# 6.0.1: the guard's own body. The eyes sit 8 cm in front of its centre line,
+# so a look down shows the belly instead of the chest.
+const BODY_BACK:=.08
+const STAB_HIT:=.28
+const STAB_TIME:=2.4
+# The wound on the body (Godot coordinates of guard-body.glb).
+const WOUND_AT:=Vector3(.015,1.0,-.072)
 
 var g: Node3D
 var stage:="ride"
@@ -111,6 +118,13 @@ var last_drop:=Vector3.ZERO
 var base_brightness:=1.0
 var ring_ui: Control
 var wound: ColorRect
+var guard_body: Node3D
+var body_hanging: Node3D
+var body_wound: Node3D
+var body_knife: Node3D
+var stain: Decal
+var stab_clock:=0.0
+var stab_from:=Vector3.ZERO
 # UI
 var layer: CanvasLayer
 var shade: ColorRect
@@ -159,6 +173,7 @@ func build(game: Node3D, skippable: bool=false) -> void:
  _lights()
  _exterior()
  _girl()
+ _guard_body()
  head=Node3D.new();head.name="GuardHead";body.add_child(head)
  camera=Camera3D.new();camera.name="GuardEyes";camera.fov=float(g.settings.get("fov",75));camera.near=.03;camera.far=120;camera.environment=env;camera.attributes=attributes;head.add_child(camera)
  look_base=Basis.from_euler(Vector3(-.12,PI-.15,0))
@@ -384,6 +399,43 @@ func _girl() -> void:
  girl_light=OmniLight3D.new();girl_light.name="GirlBacklight";girl_light.position=GIRL_POS+Vector3(0,1.6,2.2);girl_light.light_color=Color("b8c6dc");girl_light.light_energy=.7;girl_light.omni_range=5.5;girl_light.light_volumetric_fog_energy=.8;outside.add_child(girl_light)
  # And a faint cold glow on her face once the guard is close.
  var face:=OmniLight3D.new();face.name="GirlFaceGlow";face.position=Vector3(0,1.35,.9);face.light_color=Color("9fb2d6");face.light_energy=.45;face.omni_range=2.2;face.light_volumetric_fog_energy=0;girl.add_child(face)
+
+# The guard's uniform, belt with the pager, hands; the knife once it is in.
+func _guard_body() -> void:
+ var scene: PackedScene=load(ROOT+"guard-body.glb")
+ guard_body=scene.instantiate();guard_body.name="GuardBody";add_child(guard_body);guard_body.hide()
+ CharacterFinish.dynamic_only(guard_body)
+ body_hanging=guard_body.find_child("ArmsHanging",true,false)
+ body_wound=guard_body.find_child("ArmsWound",true,false)
+ body_knife=guard_body.find_child("BellyKnife",true,false)
+ if body_wound:body_wound.hide()
+ if body_knife:body_knife.hide()
+ # Never let the body cast shadows into the guard's own eyes.
+ for mesh: MeshInstance3D in guard_body.find_children("*","MeshInstance3D",true,false):mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # A faint cold light from above, so the guard can see his own hands at night.
+ var glow:=OmniLight3D.new();glow.name="BodyMoonlight";glow.position=Vector3(.1,1.9,-.55);glow.light_color=Color("aab8d6");glow.light_energy=.55;glow.omni_range=1.6;glow.light_volumetric_fog_energy=0;glow.shadow_enabled=false;guard_body.add_child(glow)
+ # A spreading stain, projected from the front onto shirt, hands and trousers.
+ stain=Decal.new();stain.name="WoundStain";stain.texture_albedo=_stain_texture();stain.modulate=Color(.55,.03,.04);stain.albedo_mix=1.0
+ stain.rotation.x=-PI/2;stain.position=WOUND_AT+Vector3(0,0,-.05);stain.size=Vector3(.01,.22,.01);stain.upper_fade=.05;stain.lower_fade=.05;stain.hide()
+ guard_body.add_child(stain)
+
+func _stain_texture() -> ImageTexture:
+ var noise:=FastNoiseLite.new();noise.seed=601;noise.frequency=.035;noise.fractal_octaves=4
+ var size:=192;var img:=Image.create(size,size,false,Image.FORMAT_RGBA8)
+ for y in range(size):
+  for x in range(size):
+   var u:=(x-size*.5)/(size*.5);var v:=(y-size*.5)/(size*.5)
+   # Wider at the bottom where it runs down.
+   var r:=Vector2(u*(1.0+maxf(0,v)*.35),v*.85).length()
+   var edge:=r+noise.get_noise_2d(x,y)*.38
+   var drip:=0.0
+   for k in range(5):
+    var cx:=-.55+k*.27+noise.get_noise_1d(k*31.0)*.1
+    if v>0 and absf(u-cx)<.045*(1.0-v*.4):drip=maxf(drip,1.0-smoothstep(.4+k*.11,.95,v))
+   var a:=maxf(1.0-smoothstep(.55,.72,edge),drip)
+   var dark:=.65+.35*(1.0-smoothstep(0,.6,r))
+   img.set_pixel(x,y,Color(dark,dark*.92,dark*.92,a))
+ return ImageTexture.create_from_image(img)
 
 func _ui() -> void:
  layer=CanvasLayer.new();layer.name="AmbulanceUI";layer.layer=15;add_child(layer)
@@ -683,6 +735,10 @@ func _place_head() -> void:
  if stage in FOREST_STAGES:
   head.position=forest_pos
   head.basis=Basis.from_euler(Vector3(0,yaw,0))*Basis.from_euler(Vector3(pitch,0,0))*Basis.from_euler(Vector3(0,0,roll))
+  if guard_body:
+   var turn:=Basis.from_euler(Vector3(0,yaw,0))
+   guard_body.position=Vector3(forest_pos.x,forest_pos.y-1.6,forest_pos.z)+turn*Vector3(0,0,BODY_BACK)
+   guard_body.basis=turn*Basis.from_euler(Vector3(0,0,roll*.35))
   return
  head.position=player_pos if stage=="free" else EYE_LYING
  head.basis=Basis.from_euler(Vector3(0,yaw,0))*look_base*Basis.from_euler(Vector3(pitch,0,0))
@@ -695,6 +751,7 @@ func _step_out() -> void:
  var forward:=global_basis.inverse()*(-camera.global_basis.z)
  head.reparent(self,true)
  stage="forest";forest_clock=0.0;roll=0.0
+ if guard_body:guard_body.show()
  forest_pos=Vector3(eye.x,eye.y,maxf(eye.z,2.35))
  yaw=atan2(-forward.x,-forward.z);look_base=Basis.IDENTITY
  pitch=clampf(asin(clampf(forward.normalized().y,-1,1)),-1.2,1.2)
@@ -711,6 +768,7 @@ func _forest(delta: float) -> void:
  _flicker()
  subtitle_panel.visible=clock<line_until
  match stage:
+  "stab":_stab(delta)
   "forest","meet":
    _forest_walk(delta,FOREST_SPEED)
    _girl_watch(delta)
@@ -834,13 +892,45 @@ func _draw_ring() -> void:
  var font:=ThemeDB.fallback_font
  ring_ui.draw_string(font,c+Vector2(-40,18),"F",HORIZONTAL_ALIGNMENT_CENTER,80,52,Color("f1ebdc"))
 
-# She lets go of the knife, but it is in the guard's belly now.
+# Overpowered, she drives the knife in anyway. The guard looks down at it.
 func _stabbed() -> void:
- stage="bleed";bleed_clock=0.0;ring_ui.hide();prompt.text=""
- crash.pitch_scale=1.7;crash.volume_db=-12;crash.play()
- ring.volume_db=-14;ring.play()
- shade.color=Color(.55,0,0,.85)
- if girl_knife:girl_knife.hide()
+ stage="stab";stab_clock=0.0;ring_ui.hide();prompt.text="";stab_from=girl.position
+ camera.h_offset=0;camera.v_offset=0
+ if girl_arms.size()==2:girl_arms[1].rotation=Vector3(-.5,0,0)
+
+func _stab(delta: float) -> void:
+ stab_clock+=delta
+ var t:=stab_clock
+ var to:=Vector3(forest_pos.x-stab_from.x,0,forest_pos.z-stab_from.z)
+ if t<STAB_HIT:
+  # One lunge: right up to the guard, the knife arm thrusting.
+  var k:=smoothstep(0,STAB_HIT,t)
+  girl.position=stab_from+to.normalized()*maxf(0,to.length()-.5)*k
+  if girl_arms.size()==2:girl_arms[1].rotation=Vector3(lerpf(-.5,-1.45,k),0,0)
+  pitch=lerpf(pitch,-.55,minf(1,delta*8))
+ elif not cues.has("stab_hit"):
+  cues["stab_hit"]=true
+  crash.pitch_scale=1.7;crash.volume_db=-12;crash.play()
+  ring.volume_db=-14;ring.play()
+  shade.color=Color(.55,0,0,.85)
+  if girl_knife:girl_knife.hide()
+  if body_knife:body_knife.show()
+  if body_hanging:body_hanging.hide()
+  if body_wound:body_wound.show();body_wound.position=Vector3(0,-.28,.06)
+  stain.show();stain.size=Vector3(.05,.22,.06)
+  heart_bpm=165
+ if t>=STAB_HIT:
+  shade.color=Color(shade.color.r,0,0,maxf(0,shade.color.a-delta*1.4))
+  # Looking down at it; the hands come up to the wound.
+  pitch=lerpf(pitch,-1.12 if t<1.7 else -.3,minf(1,delta*(5.0 if t<1.7 else 2.2)))
+  if body_wound:body_wound.position=body_wound.position.lerp(Vector3.ZERO,minf(1,delta*7))
+  stain.size=Vector3(.05,.22,.06).lerp(Vector3(.09,.22,.11),smoothstep(STAB_HIT,STAB_TIME,t))
+  roll=sin(t*3.0)*.03
+ if t>=1.2 and not cues.has("girl_falls"):
+  cues["girl_falls"]=true;_girl_falls()
+ if t>=STAB_TIME:stage="bleed";bleed_clock=0.0
+
+func _girl_falls() -> void:
  if girl_arms.size()==2:girl_arms[0].rotation=Vector3(.2,0,.3);girl_arms[1].rotation=Vector3(.2,0,-.3)
  var fall:=create_tween().set_parallel()
  fall.tween_property(girl,"rotation:x",-PI/2+.08,.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
@@ -858,6 +948,10 @@ func _bleed(delta: float) -> void:
  yaw+=sin(bleed_clock*.43)*.05*delta*(1.0+k*3.0)
  heart_bpm=lerpf(150,38,smoothstep(0,BLEED_TIME,bleed_clock))
  var beat:=pow(maxf(0,1.0-heart_clock*3.0),2)
+ var grow:=smoothstep(0,BLEED_TIME*.8,bleed_clock)
+ stain.size=Vector3(lerpf(.09,.3,grow),.22,lerpf(.11,.46,grow))
+ stain.position=WOUND_AT+Vector3(0,-stain.size.z*.28,-.05)
+ if body_wound:body_wound.position=Vector3(0,-.004*beat,-.003*beat)
  wound.material.set_shader_parameter("amount",clampf(.18+k*.55+beat*.2,0,1))
  attributes.dof_blur_far_distance=lerpf(6.0,.9,k);attributes.dof_blur_far_transition=lerpf(6,2,k);attributes.dof_blur_amount=lerpf(.08,.4,k)
  attributes.dof_blur_near_enabled=true;attributes.dof_blur_near_distance=.4
@@ -881,6 +975,7 @@ func _drop_blood() -> void:
 func _collapse(delta: float) -> void:
  end_clock+=delta
  var k:=smoothstep(0,1.6,end_clock)
+ if guard_body and end_clock>.45:guard_body.hide()
  forest_pos.y=lerpf(FOREST_EYE,GROUND_Y+.2,k);roll=lerpf(roll,1.35,minf(1,delta*2.5));pitch=lerpf(pitch,.05,minf(1,delta*2))
  heart_bpm=lerpf(38,18,smoothstep(0,4,end_clock))
  wound.material.set_shader_parameter("amount",.85)
@@ -891,7 +986,7 @@ func _collapse(delta: float) -> void:
  if end_clock>=6.0:finish("bled_out")
 
 func lose() -> void:
- if stage in ["lost","bleed","collapse"]:return
+ if stage in ["lost","stab","bleed","collapse"]:return
  stage="lost";end_clock=0.0;prompt.text="";ring_ui.hide();subtitle_panel.hide();line_until=0
  # One step and she is right in the guard's face.
  var ahead:=Basis.from_euler(Vector3(0,yaw,0))*Vector3(0,0,-.62)
@@ -937,5 +1032,5 @@ func dispose() -> void:
  queue_free()
 
 func snapshot() -> Dictionary:
- return {"girl_distance":snappedf(girl_distance(),.01),"fight_fill":fight_fill,"bleed":snappedf(bleed_clock,.01),"girl_visible":girl!=null and girl.visible,"knife_in_hand":girl_knife!=null and girl_knife.visible,"blood":blood_trail.size(),"forest_pos":forest_pos,"stage":stage,"clock":snappedf(clock,.01),"subtitle":subtitle.text if subtitle_panel.visible else "","prompt":prompt.text,"standing":standing,"door_open":door_open,
+ return {"body":guard_body!=null and guard_body.visible,"belly_knife":body_knife!=null and body_knife.visible,"hands_on_wound":body_wound!=null and body_wound.visible,"stain":stain.size.z if stain and stain.visible else 0.0,"girl_distance":snappedf(girl_distance(),.01),"fight_fill":fight_fill,"bleed":snappedf(bleed_clock,.01),"girl_visible":girl!=null and girl.visible,"knife_in_hand":girl_knife!=null and girl_knife.visible,"blood":blood_trail.size(),"forest_pos":forest_pos,"stage":stage,"clock":snappedf(clock,.01),"subtitle":subtitle.text if subtitle_panel.visible else "","prompt":prompt.text,"standing":standing,"door_open":door_open,
   "paramedic_dead":paramedic_face!=null and paramedic_face.albedo_texture!=null and paramedic_face.albedo_texture.resource_path.ends_with("dead.png"),"flatline":monitor_screen.flatline,"done":done}

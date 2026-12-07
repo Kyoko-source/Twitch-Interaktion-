@@ -35,6 +35,7 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(load(AmbulanceRide.ROOT+"paramedic.glb")!=null,"Paramedic model is missing")
  verify.call(load(AmbulanceRide.ROOT+"paramedic-face-dead.png")!=null,"Dead paramedic face is missing")
  verify.call(load(AmbulanceRide.ROOT+"forest-girl.glb")!=null,"Forest girl model is missing")
+ verify.call(load(AmbulanceRide.ROOT+"guard-body.glb")!=null,"Guard body model is missing")
  game.achievements.unlocked.erase("ambulance")
 
  game._new_shift();game.intro.skip()
@@ -146,13 +147,23 @@ func run(game: Node3D,verify: Callable) -> void:
  var presses:=0
  while ride.stage=="fight" and presses<40:
   ride.attack_press();await _advance(ride,.06);presses+=1
- verify.call(ride.stage=="bleed","Mashing F does not overpower the girl: "+ride.stage)
- verify.call(not ride.girl_knife.visible,"The knife is still in the girl's hand")
+ verify.call(ride.stage=="stab","Mashing F does not overpower the girl: "+ride.stage)
+ verify.call(ride.guard_body.visible and ride.body_hanging.visible and not ride.body_knife.visible,"Before the stab the guard's own body is not there, arms down")
+ await _advance(ride,AmbulanceRide.STAB_HIT+.5)
+ verify.call(not ride.girl_knife.visible and ride.body_knife.visible,"The knife does not move from her hand into the guard's belly")
+ verify.call(ride.body_wound.visible and not ride.body_hanging.visible and ride.stain.visible,"No hands on the wound or no blood on the shirt")
+ verify.call(ride.pitch<-.8,"The guard does not look down at the knife: %.2f"%ride.pitch)
+ await _shot_forest(ride,"forest-stab.png")
+ await _advance(ride,AmbulanceRide.STAB_TIME)
+ verify.call(ride.stage=="bleed","The stab does not hand over to bleeding: "+ride.stage)
+ var stain_start: float=ride.stain.size.z
  await _advance(ride,2.0)
  Input.action_press("forward")
  await _advance(ride,6.0)
  Input.action_release("forward")
  verify.call(ride.blood_trail.size()>=3,"No blood on the forest floor: %d"%ride.blood_trail.size())
+ verify.call(ride.stain.size.z>stain_start+.05,"The blood stain does not spread")
+ ride.pitch=-1.1;await _shot_forest(ride,"forest-wound-down.png")
  verify.call(ride.heart_bpm<130 and float(ride.wound.material.get_shader_parameter("amount"))>.2,"Bleeding shows no slowing heart or red edges")
  await _shot_forest(ride,"forest-bleeding.png")
  await _advance(ride,AmbulanceRide.BLEED_TIME-ride.bleed_clock-.5)

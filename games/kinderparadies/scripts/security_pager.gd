@@ -50,7 +50,8 @@ func tick(delta: float, hard: bool, show_setting: bool) -> void:
  blink_clock+=delta
  visible=vitals.running and wanted and (not hidden_on_belt or raise>0)
  # The pager chirps as the collapse comes closer, whether it is visible or not.
- if vitals.running and vitals.danger()>.5:
+ # 6.0.1: only while the pulse is actually critical; calmed down, it stops at once.
+ if vitals.running and vitals.critical() and vitals.danger()>.5:
   beep_clock-=delta
   if beep_clock<=0:beep.play();beep_clock=lerpf(1.6,.55,(vitals.danger()-.5)/.5)
  else:beep_clock=0
@@ -86,7 +87,7 @@ func _draw() -> void:
  _layout()
  draw_texture_rect(texture,Rect2(origin,SIZE*s),false)
  var danger:=vitals.danger()
- var alarm:=danger>.35
+ var alarm:=alarming()
  var flash:=alarm and fmod(blink_clock,.5)<.25
  # Backlight: a warm flicker as the alarm builds.
  if alarm:draw_rect(Rect2(_p(LCD.position.x,LCD.position.y),LCD.size*s),Color(.9,.25,.1,.07+.08*float(flash)))
@@ -155,3 +156,7 @@ func _stamina() -> void:
   var rect:=Rect2(_p(1160+i*30.5,534),Vector2(25,36)*s)
   if i<full:draw_rect(rect,INK)
   else:draw_rect(rect,INK,false,maxf(1,3*s))
+
+# ALARM on the display: only while the pulse is critical and the collapse is near.
+func alarming() -> bool:
+ return vitals!=null and vitals.running and vitals.critical() and vitals.danger()>.35

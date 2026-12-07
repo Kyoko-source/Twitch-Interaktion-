@@ -1,5 +1,13 @@
 # After Play — Kinderparadies
 
+## Das Messer im Bauch, Pager-Alarm hört auf (6.0.1)
+
+- **Eigener Körper im Wald** (`tools/model-after-play-guard-body-v601.py`, `assets/ambulance-v600/guard-body.glb`): Uniformhemd im Grün der Ärmel, Gürtel mit dem Pager, Hose, Schuhe, Hände. Die Augen sitzen 8 cm vor der Körperachse, damit man beim Blick nach unten den Bauch sieht und nicht die Brust. Ein schwaches kaltes Licht macht die Hände im Dunkeln lesbar.
+- **Der Stich** (`stage "stab"`, 2,4 s): Ist der Ring voll, springt sie heran und stößt zu. Der Blick wird nach unten gezogen, das Messer steckt im Bauch, die Hände kommen hoch: die rechte um den Griff, die linke flach daneben. Erst dann fällt sie um.
+- **Verbluten:** Der Griff bleibt sichtbar, die Hände bleiben auf der Wunde und drücken im Herzschlag. Ein Blutfleck (Decal, erzeugte Textur mit Rinnspuren) breitet sich in 24 s über Hemd und Hose aus.
+- **Pager:** ALARM und Piepen nur noch, solange der Puls wirklich kritisch ist. Der Zähler bis zur Ohnmacht baut sich nach dem kritischen Bereich viermal so schnell ab (vorher Alarm bis zu ~17 s und Piepen bis zu ~12 s nach dem Beruhigen).
+- Tests: `--ambulance-only` (73 Prüfungen, neu Stich, Körper, Messer, Fleck), `--vitals-only` (41, neu Pager nach dem Beruhigen).
+
 ## Pager, Puls und Rettungswagen (6.0.0)
 
 - **Sicherheits-Pager** (`scripts/security_pager.gd`, Grafik `assets/pager-v600/`, LCD in VT323): klein unten links, mit **Q** groß zum Ablesen. Im brutalen Modus hängt er am Gürtel und ist nur mit Q zu sehen. Einstellungen > Spiel: „Pager anzeigen“, „Puls-Effekte (Unschärfe und Rot)“.

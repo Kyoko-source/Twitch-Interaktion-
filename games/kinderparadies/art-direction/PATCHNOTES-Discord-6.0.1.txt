@@ -1,0 +1,11 @@
+**AFTER PLAY – Update 6.0.1**
+
+**Neu**
+• Draußen im Nebel hast du jetzt einen eigenen Körper. Schau nach unten: deine Uniform, der Gürtel mit deinem Pager, deine Hände.
+• Wer weiß, was im Wald passiert: Das Ende ist jetzt deutlich … spürbarer. Mehr wird nicht verraten.
+
+**Behoben**
+• Der Pager hat weiter Alarm geschlagen und gepiept, obwohl sich dein Puls längst beruhigt hatte. Jetzt hört er sofort auf, sobald du aus dem kritischen Bereich bist.
+• Wer nur kurz im kritischen Bereich war, ist nach ein paar Sekunden Ruhe wieder sicher vor der Ohnmacht.
+
+Download: https://my-aviary.de · auch auf itch.io

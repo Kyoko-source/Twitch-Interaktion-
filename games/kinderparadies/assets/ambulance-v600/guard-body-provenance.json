@@ -1,0 +1,14 @@
+{
+  "original": [
+    "uniform shirt",
+    "trousers",
+    "shoes",
+    "belt",
+    "hands",
+    "knife handle"
+  ],
+  "pager_face": "security-pager-blank.png (the owner's pager artwork, LCD painted out)",
+  "models": {
+    "guard-body": 16690
+  }
+}

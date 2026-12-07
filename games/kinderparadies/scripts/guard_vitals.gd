@@ -169,7 +169,8 @@ func tick(delta: float) -> void:
  var target:=REST_BPM+4.0*sin(clock*.23)+2.0*sin(clock*1.7)+stress*95.0+exertion*38.0
  bpm=move_toward(bpm,target,delta*(18.0 if target>bpm else 3.0))
  if critical():critical_time+=delta
- else:critical_time=maxf(0,critical_time-delta*.5)
+ # 6.0.1: settles four times faster once the pulse is out of the critical range.
+ else:critical_time=maxf(0,critical_time-delta*2.0)
  _beat(delta)
  _effects(delta)
  if critical_time>=FAINT_AFTER and not fired:

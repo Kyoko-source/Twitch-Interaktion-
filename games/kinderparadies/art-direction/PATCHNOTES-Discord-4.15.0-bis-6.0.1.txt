@@ -1,6 +1,6 @@
 NACHRICHT 1/7
 
-**AFTER PLAY – Der große Changelog: 4.15.0 bis 6.0.0**
+**AFTER PLAY – Der große Changelog: 4.15.0 bis 6.0.1**
 Alles, was seit dem Nightwatch Protocol passiert ist, in einem Rutsch. Viel Spaß beim Lesen! 🐰
 
 **4.15.0 – Nightwatch Protocol**
@@ -177,6 +177,10 @@ NACHRICHT 7/7
 • Neue Erfolge: „Notruf“ und ein geheimer.
 • Pager und Puls-Effekte lassen sich in den Einstellungen unter „Spiel“ abschalten oder abschwächen.
 • Ab der zweiten Fahrt kannst du die Szene mit gedrückter Leertaste überspringen.
+
+**6.0.1**
+• Draußen im Nebel hast du einen eigenen Körper: Uniform, Gürtel mit Pager, deine Hände. Das Ende im Wald ist jetzt deutlich … spürbarer.
+• Behoben: Der Pager schlug weiter Alarm, obwohl dein Puls schon unten war.
 
 Danke an alle, die getestet, gemeldet und mitgefiebert haben! ❤️
 

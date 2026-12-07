@@ -79,6 +79,12 @@ func run(game: Node3D,verify: Callable) -> void:
  verify.call(v.can_sprint() and v.stamina>=GuardVitals.RECOVERED,"Stamina does not recover")
  _run_for(10)
  verify.call(v.stamina>99,"Stamina does not refill")
+ # 6.0.1: calmed down after a close call, the pager stops at once.
+ v.reset();v.critical_time=11.0;v.bpm=112.0;game.player.lamp_on=true
+ _run_for(.1);game.pager.tick(.1,false,true)
+ verify.call(not game.pager.alarming() and game.pager.beep_clock==0,"The pager keeps alarming after the pulse came down")
+ _run_for(6)
+ verify.call(v.critical_time==0.0,"The collapse timer does not settle after calming down: %.1f"%v.critical_time)
  # Pager: visible in the corner, readable in the normal shift.
  game.pager.raise=0;game.pager.tick(.1,false,true)
  verify.call(game.pager.visible,"Pager is not on screen in the normal shift")
