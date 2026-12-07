@@ -28,7 +28,7 @@ var weather: HappylandWeather
 var menu_music: AudioStreamPlayer
 var effect: AudioStreamPlayer
 var interaction_hit:=Vector3.ZERO
-const DEFAULT_SETTINGS={"volume":.7,"brightness":1.15,"sensitivity":.0022,"motion":true,"quality":2,"render_version":2,"fov":75,"render_scale":1.0,"grain":true,"vsync":true,"fps":0,"ambience":.8,"voice":1.0,"menu_music":.35,"invert_y":false,"crosshair":true,"language":"de","subtitles":true,"sign_subtitles":true,"strobe":true,"hand_actions":true,"body_motion":.65,"body_audio":.55,"mic":false,"mic_sensitivity":.5,"mic_device":"Default"}
+const DEFAULT_SETTINGS={"volume":.7,"brightness":1.15,"sensitivity":.0022,"motion":true,"quality":2,"render_version":2,"fov":75,"render_scale":1.0,"grain":true,"vsync":true,"fps":0,"ambience":.8,"voice":1.0,"menu_music":.35,"invert_y":false,"crosshair":true,"language":"de","subtitles":true,"sign_subtitles":true,"strobe":true,"hand_actions":true,"body_motion":.65,"body_audio":.55,"mic":false,"mic_sensitivity":.5,"mic_device":"Default","pager":true,"vitals_fx":true}
 var settings:=DEFAULT_SETTINGS.duplicate()
 var settings_tab:="Bild"
 var captions: AfterPlayCaptions
@@ -87,6 +87,10 @@ var zombies: ZombiesMode
 var mic: MicListener
 var mic_warden: MicWarden
 var tutorial: AfterPlayTutorial
+# 6.0.0: heart rate, temperature and stamina on the security pager.
+var vitals: GuardVitals
+var pager: SecurityPager
+var ambulance: AmbulanceRide
 
 func _ready() -> void:
  AfterPlayLanguage.setup()
@@ -126,7 +130,7 @@ func _actions() -> void:
   InputMap.add_action("crouch")
   for key in ([KEY_C] if OS.has_feature("web") else [KEY_C,KEY_CTRL]):
    var crouch_key:=InputEventKey.new();crouch_key.physical_keycode=key;InputMap.action_add_event("crouch",crouch_key)
- var keys:={"forward":[KEY_W,KEY_UP],"back":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"sprint":[KEY_SHIFT],"jump":[KEY_SPACE],"grab":[KEY_G],"turn_prop":[KEY_R],"interact":[KEY_E],"torch":[KEY_F],"notes":[KEY_TAB],"pause":[KEY_ESCAPE],"fullscreen":[KEY_F11]}
+ var keys:={"forward":[KEY_W,KEY_UP],"back":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"sprint":[KEY_SHIFT],"jump":[KEY_SPACE],"grab":[KEY_G],"turn_prop":[KEY_R],"interact":[KEY_E],"torch":[KEY_F],"notes":[KEY_TAB],"pager":[KEY_Q],"pause":[KEY_ESCAPE],"fullscreen":[KEY_F11]}
  for action in keys:
   if not InputMap.has_action(action): InputMap.add_action(action)
   for key in keys[action]:
@@ -296,7 +300,9 @@ func _ui() -> void:
  # 5.4.0: microphone mode. Too loud for too long wakes something.
  mic_warden=MicWarden.new();add_child(mic_warden);mic_warden.build(self)
  mic_warden.awakened.connect(_mic_awakened);mic_warden.finished.connect(_mic_finished)
+ vitals=GuardVitals.new();add_child(vitals);vitals.build(self,root,post);vitals.fainted.connect(_faint)
  hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;root.add_child(hud)
+ pager=SecurityPager.new();hud.add_child(pager);pager.build(vitals)
  round_label=_label("RUNDE 00 / 13",23);round_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT);round_label.offset_left=-275;round_label.offset_right=-30;round_label.offset_top=28;round_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;hud.add_child(round_label)
  crosshair=_label("+",23,Color(1,1,1,.65));var cross:=crosshair;cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER);cross.offset_left=-8;cross.offset_top=-15;hud.add_child(cross)
  prompt=_label("",19);prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);prompt.offset_left=-330;prompt.offset_right=330;prompt.offset_top=-100;prompt.offset_bottom=-65;prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;hud.add_child(prompt)
@@ -675,7 +681,7 @@ func _read_settings() -> void:
   var low:=65.0 if key=="fov" else .65 if key=="render_scale" else 0.0
   var high:=100.0 if key=="fov" else 1.0
   var number=float(data.get(key,DEFAULT_SETTINGS[key]));settings[key]=clampf(number,low,high) if is_finite(number) else DEFAULT_SETTINGS[key]
- for key in ["grain","vsync","invert_y","crosshair","strobe","hand_actions","mic"]: settings[key]=bool(data.get(key,DEFAULT_SETTINGS[key]))
+ for key in ["grain","vsync","invert_y","crosshair","strobe","hand_actions","mic","pager","vitals_fx"]: settings[key]=bool(data.get(key,DEFAULT_SETTINGS[key]))
  settings.fps=int(data.get("fps",0)) if int(data.get("fps",0)) in [0,30,60,120,144] else 0
  settings.language="en" if data.get("language","de")=="en" else "de"
  settings.subtitles=bool(data.get("subtitles",true));settings.sign_subtitles=bool(data.get("sign_subtitles",true))
@@ -803,6 +809,9 @@ func _process(delta: float) -> void:
   if phase=="play": player.active=false;hud.hide()
  else: memories.hide()
  player.fright=maxf(maxf(maxf(world.encounters.shock,world.terrors.shock),maxf(world.backstage.shock,world.horse_hunt.shock)),world.blackout.fright())
+ if vitals:
+  vitals.tick(delta);player.sprint_allowed=vitals.can_sprint()
+  pager.tick(delta,state.hard,bool(settings.get("pager",true)))
  if phase=="play":
   if not tutoring_now:state.seconds+=delta
   if state.endless and state.timed() and not tutoring_now:
@@ -924,6 +933,7 @@ func _finish_lift(red: bool) -> void:
  _build_world(state.current);_arrival(false)
 
 func _arrival(wake: bool) -> void:
+ if vitals:vitals.reset()
  intro_pending=false;arrival_pending=not wake;wake_pending=wake
  phase="arrival";menu.hide();hud.hide();player.camera.current=true;intro.start_return(wake);_telemetry()
 
@@ -964,6 +974,40 @@ func _wake_after_death() -> void:
  await create_tween().tween_property(death_label,"modulate:a",1,.45).finished
  await get_tree().create_timer(1.65).timeout
  if phase=="quitting": return
+ death_label.hide();_build_world(state.current);_arrival(true);await _fade(0,.7)
+
+# 6.0.0: too long in the critical heart rate range. The guard collapses and
+# wakes at the start of the same round; the shift's progress stays.
+func _faint() -> void:
+ if phase!="play" or tutoring() or state.endless:return
+ phase="faint";hud.hide();menu.hide();player.release();prompt.text="";room_audio.stop()
+ if mp:mp.event("Spieler 1 ist in Runde %d zusammengebrochen."%(state.streak+1))
+ _telemetry()
+ var tilt:=create_tween().set_parallel()
+ tilt.tween_property(player.camera,"rotation:z",.5,2.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+ tilt.tween_property(player.camera,"position:y",.35,2.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+ await _fade(1,2.4)
+ if phase!="faint":return
+ player.lamp.hide();player.camera.rotation.z=0
+ intro_pending=false;wake_pending=true;arrival_pending=false;_save(true)
+ # The pager raised the alarm: wake up in the ambulance.
+ phase="ambulance";transition_shade.hide()
+ ambulance=AmbulanceRide.new();add_child(ambulance);ambulance.build(self,achievements.has("ambulance"))
+ ambulance.start();_telemetry()
+ var outcome: String=await ambulance.finished
+ achievements.unlock("ambulance")
+ if phase!="ambulance":return
+ await _fade(1,.6)
+ ambulance.dispose();ambulance=null
+ if not is_instance_valid(world):return
+ if outcome=="bled_out":
+  # The secret ending in the forest: the shift ends here.
+  _show_ending(5);await _fade(0,.4);return
+ world.show();player.camera.current=true
+ death_label.text=AfterPlayLanguage.t("Du bist zusammengebrochen.");death_label.modulate.a=0;death_label.show()
+ await create_tween().tween_property(death_label,"modulate:a",1,.6).finished
+ await get_tree().create_timer(1.6).timeout
+ if phase!="ambulance":return
  death_label.hide();_build_world(state.current);_arrival(true);await _fade(0,.7)
 
 # 5.4.0: it woke up. Not an anomaly: the night is simply lost.

@@ -1,0 +1,17 @@
+{
+  "head_base": "Lee Perry-Smith head scan, CC BY 3.0, via the existing credited clown derivative, eyes opened, repainted as a living adult",
+  "original": [
+    "body",
+    "rescue uniform",
+    "gloves",
+    "boots",
+    "radio",
+    "stethoscope",
+    "hair",
+    "eyes",
+    "face painting"
+  ],
+  "models": {
+    "paramedic": 76626
+  }
+}

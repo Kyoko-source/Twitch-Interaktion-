@@ -37,6 +37,8 @@ var hands: GuardActions
 var foley: GuardFoley
 # Wave mode modifiers (perks, events); 1.0 everywhere else.
 var speed_scale:=1.0
+# 6.0.0: an empty stamina bar (GuardVitals) stops the sprint.
+var sprint_allowed:=true
 var gravity_scale:=1.0
 # Unstuck: recent standing spots that were clear of solid geometry.
 signal unstuck(automatic: bool)
@@ -112,7 +114,7 @@ func _physics_process(delta: float) -> void:
  var eye_height:=.8 if crouching else 1.65
  var direction:=Input.get_vector("left","right","forward","back")
  var aim:=transform.basis*Vector3(direction.x,0,direction.y)
- var speed:=(1.35 if crouching else 4.5 if Input.is_action_pressed("sprint") else 2.8)*speed_scale
+ var speed:=(1.35 if crouching else 4.5 if Input.is_action_pressed("sprint") and sprint_allowed else 2.8)*speed_scale
  var target:=aim*speed
  velocity.x=move_toward(velocity.x,target.x,delta*18)
  velocity.z=move_toward(velocity.z,target.z,delta*18)

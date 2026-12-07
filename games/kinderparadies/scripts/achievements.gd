@@ -22,6 +22,7 @@ const LIST:=[
  {"id":"ending_2","title":"Die Wahrheit hinter der Tür","text":"Finde heraus, was im Archiv liegt.","secret":true},
  {"id":"ending_3","title":"Ich bin dann mal weg","text":"Verlasse Happyland auf eigene Faust.","secret":true},
  {"id":"ending_4","title":"Alle wieder da","text":"Bringe alle Kinder zurück nach Happyland.","secret":true},
+ {"id":"ending_5","title":"Verblutet","text":"Stell dich dem Kind im Wald.","secret":true},
  {"id":"brutal_13","title":"Fotografisches Gedächtnis","text":"Schaffe alle 13 Rundgänge im ultra brutalen Modus."},
  {"id":"plushes","title":"Puppensammler","text":"Finde alle fünf Puppen in einer Schicht.","secret":true},
  {"id":"nightwatch_first","title":"Wieder an seinem Platz","text":"Behebe im Nightwatch Protocol deine erste Anomalie."},
@@ -37,6 +38,7 @@ const LIST:=[
  {"id":"album_10","title":"Schnappschuss","text":"Sammle 10 Polaroids im Anomalie-Album."},
  {"id":"album_34","title":"Halbes Album","text":"Sammle 34 Polaroids im Anomalie-Album."},
  {"id":"album_all","title":"Lückenlos","text":"Sammle alle Polaroids im Anomalie-Album.","secret":true},
+ {"id":"ambulance","title":"Notruf","text":"Brich vor Angst zusammen und wache im Rettungswagen auf."},
 ]
 const ROUNDS:=[10,15,25,50,100,200,250,350,500]
 

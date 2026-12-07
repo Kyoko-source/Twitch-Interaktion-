@@ -276,7 +276,7 @@ static func home(g: Node3D) -> void:
   advice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;advice.add_theme_font_override("font",menu_font());advice.add_theme_font_size_override("font_size",15);advice.add_theme_color_override("font_color",Color("d6b98c"))
   advice.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);advice.offset_left=-620;advice.offset_right=-35;advice.offset_top=-110;advice.offset_bottom=-80
   advice.grow_horizontal=Control.GROW_DIRECTION_BEGIN;advice.grow_vertical=Control.GROW_DIRECTION_BEGIN;advice.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;advice.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;g.menu.add_child(advice)
- var version: Label=g._label("v5.9.8",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
+ var version: Label=g._label("v6.0.0",15,Color("aaa994"));version.add_theme_font_override("font",menu_font());version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);version.offset_left=-110;version.offset_right=-35;version.offset_top=-65;version.offset_bottom=-35;g.menu.add_child(version)
 
 # 5.9.0: a new night shift asks for its difficulty first.
 const BRUTAL:="Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist"
@@ -371,9 +371,12 @@ static func settings(g: Node3D, tab: String="Bild") -> void:
    toggle(g,column,"Kamerabewegung","motion")
    slider(g,column,"Körperbewegungen","body_motion",0,1,.05)
    toggle(g,column,"Handanimationen","hand_actions")
-   column.add_child(g._paragraph("WASD / Pfeiltasten   Bewegen\nMaus   Umsehen\nUmschalt   Schnell gehen\nLeertaste   Springen / Intro gedrückt überspringen\nC halten   Ducken\nE   Interagieren\nF   Taschenlampe\nG   Aufheben / Loslassen\nLinke Maustaste   Werfen\nMausrad / R   Getragenes drehen (Umschalt + Mausrad kippen)\nTAB   Fundstücke und Zeitungen\nESC   Pause",18))
+   column.add_child(g._paragraph("WASD / Pfeiltasten   Bewegen\nMaus   Umsehen\nUmschalt   Schnell gehen\nLeertaste   Springen / Intro gedrückt überspringen\nC halten   Ducken\nE   Interagieren\nF   Taschenlampe\nQ halten   Pager ablesen\nG   Aufheben / Loslassen\nLinke Maustaste   Werfen\nMausrad / R   Getragenes drehen (Umschalt + Mausrad kippen)\nTAB   Fundstücke und Zeitungen\nESC   Pause",18))
   "Spiel":
    toggle(g,column,"Fadenkreuz","crosshair")
+   toggle(g,column,"Pager anzeigen","pager")
+   toggle(g,column,"Puls-Effekte (Unschärfe und Rot)","vitals_fx")
+   column.add_child(g._paragraph("Der Pager zeigt Temperatur, Puls und Ausdauer. Langes Dunkel und Schreckmomente treiben den Puls hoch. Licht und Stillstehen beruhigen. Bleibt er zu lange kritisch, brichst du zusammen. In Ultra Brutal hängt der Pager am Gürtel: Q halten, um ihn abzulesen.",18))
    column.add_child(g._paragraph("Deine handschriftliche Kontrollliste liegt im TAB-Inventar. Sie ist eine freiwillige Merkhilfe für den aktuellen Rundgang.",18))
    var prank:=CheckButton.new();prank.text="Jumpscares  Off / On";prank.custom_minimum_size.y=60
    prank.toggled.connect(func(_on):g._menu_jump());column.add_child(prank)

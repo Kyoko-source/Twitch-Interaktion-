@@ -30,14 +30,19 @@ var hold_started_at:=-1
 var party_started_at:=-1
 var album_exposed:=false
 var drive: SecretDrive
+var kicker: Label
 var drive_done:=false
 var preparation_done:=false
 
 func build(game: Node3D, number: int=2) -> void:
- g=game;ending_number=clampi(number,1,4);name="EndCredits";set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ g=game;ending_number=clampi(number,1,5);name="EndCredits";set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  music=AudioStreamPlayer.new();music.name="CreditsFernAndFeather";music.playback_type=AudioServer.PLAYBACK_TYPE_STREAM;music.stream=load(MUSIC);(music.stream as AudioStreamMP3).loop=true;music.bus="Master";music.volume_db=-60;add_child(music)
  black=ColorRect.new();black.color=Color.BLACK;black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(black)
  word=g._label(end_title(),128);word.add_theme_font_override("font",g.title_font);word.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;word.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;word.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);word.modulate.a=0;add_child(word)
+ if ending_number==5:
+  # 6.0.0: bled out in the forest. Dark red word under a small secret line.
+  word.add_theme_color_override("font_color",Color("8e1a14"))
+  kicker=g._label("Geheimes Ende",34,Color("c9bfa8"));kicker.name="SecretKicker";kicker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;kicker.position=Vector2(0,380);kicker.size=Vector2(1920,60);kicker.modulate.a=0;add_child(kicker)
  if ending_number==3:
   black.color.a=0;word.offset_bottom=-180
   secret_line=g._label(SECRET_LINE,37,Color("d5cbbb"));secret_line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;secret_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;secret_line.position=Vector2(260,570);secret_line.size=Vector2(1400,150);secret_line.modulate.a=0;add_child(secret_line)
@@ -81,7 +86,7 @@ func prepare_last_look() -> void:
  while ending_number==1 and clock<title_length()+1.:
   await get_tree().process_frame
   if not is_inside_tree() or g.end_credits!=self or g.phase!="ending":return
- if ending_number==4:
+ if ending_number in [4,5]:
   # The children already had the venue's last look before the credits.
   preparation_done=true
   if skip_pending:_finish_card()
@@ -116,6 +121,8 @@ func wait_prepared() -> void:
 
 func end_title() -> String:
  # 4.10.0: the plush ending is the secret one; leaving Happyland became ENDE 3/3.
+ # 6.0.0: the second secret ending is named after what happened.
+ if ending_number==5:return AfterPlayLanguage.t("Verblutet")
  return AfterPlayLanguage.t("Geheimes Ende" if ending_number==4 else "ENDE %d/3"%ending_number)
 
 func title_length() -> float:
@@ -150,6 +157,7 @@ func tick(delta: float) -> void:
   return
  word.modulate.a=clampf((clock-(2.7 if ending_number==3 else .22))/.38,0,1)*clampf((title_length()-clock)/.6,0,1)
  if secret_line:secret_line.modulate.a=word.modulate.a
+ if kicker:kicker.modulate.a=word.modulate.a
  if clock<title_length(): return
  if escape_audio:escape_audio.stop()
  if ending_number==3 and not drive_done:
@@ -170,7 +178,7 @@ func finish_scroll() -> void:
   if preparation_done:_finish_secret()
   else:skip_pending=true
   return
- if ending_number==4:
+ if ending_number in [4,5]:
   if preparation_done:_finish_card()
   else:skip_pending=true
   return
@@ -222,6 +230,7 @@ func _finish_card() -> void:
  done=true;skip_pending=false;black.color.a=1;music.stop()
  get_node("SkipHint").hide();roll.hide()
  word.text=end_title();word.add_theme_font_size_override("font_size",128);word.modulate.a=1;word.show();word.offset_bottom=-610;actions.show()
+ if kicker:kicker.position.y=70;kicker.modulate.a=1;kicker.show()
 
 func _finish_afterglow() -> void:
  # The opaque end card needs no 3D view. Restoring the inactive player camera

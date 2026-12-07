@@ -1,5 +1,22 @@
 # After Play — Kinderparadies
 
+## Pager, Puls und Rettungswagen (6.0.0)
+
+- **Sicherheits-Pager** (`scripts/security_pager.gd`, Grafik `assets/pager-v600/`, LCD in VT323): klein unten links, mit **Q** groß zum Ablesen. Im brutalen Modus hängt er am Gürtel und ist nur mit Q zu sehen. Einstellungen > Spiel: „Pager anzeigen“, „Puls-Effekte (Unschärfe und Rot)“.
+  - **Temperatur** je Raum (Halle 21 °C, Kino 17,5 °C, Archiv 15,5 °C …), draußen 6,5 °C, auf dem Gelände 4 °C, bei der Kälte-Anomalie in der Küche **−12 °C**.
+  - **Herzfrequenz** mit laufender EKG-Kurve (`scripts/guard_vitals.gd`): Ruhe ~68. Lange Dunkelheit (Lampe aus, Stromausfall) treibt den Stress hoch, Licht und Stillstehen beruhigen. Nach einem Jumpscare springt der Puls auf über 170.
+  - **Ausdauer** in 12 Segmenten: Sprinten leert sie, leer ist kein Sprint möglich, bis sie sich erholt hat.
+  - Je höher der Puls, desto schneller und lauter der Herzschlag. Ab etwa 120 werden die Ränder rot, ab etwa 140 wird das Bild unscharf. Ab 150 ist der Puls kritisch: nach 5 s zeigt der Pager ALARM, nach 7 s piept er. Wer **14 s im kritischen Bereich** bleibt, bricht zusammen. Nicht im Endlosmodus und nicht im Tutorial.
+- **Im Rettungswagen** (`scripts/ambulance_ride.gd`): Nach dem Zusammenbruch wacht man unter Blaulicht auf der Trage auf. Der Sanitäter (`tools/model-after-play-paramedic-v600.py`, Kopf auf Basis des Lee-Perry-Smith-Scans, CC BY 3.0) erzählt nur per Untertitel, dass der Pager Alarm geschlagen hat. Monitor mit dem eigenen EKG, Martinshorn, Regen.
+  - Dann: „Was zum … da steht ein Kind auf der Straße!“ Vollbremsung, Schlingern, Aufprall. Der Sanitäter ist tot, der Monitor zeigt Asystolie, eine Deckenleuchte flackert, das Martinshorn erstirbt.
+  - **E halten** löst die drei Gurte, gebückt zur Hecktür hinken, **E** öffnet sie.
+- **Draußen im Wald:** dichter Nebel, das Blaulicht dreht sich noch, der Wagen steckt vor einem Baum. Auf der Straße steht das Mädchen von der Rückbank (Ende 3) mit einem Küchenmesser (`tools/model-after-play-forest-girl-v600.py`). Kommt man näher: „Du kannst uns nicht entkommen.“
+  - **Nicht angreifen** (weggehen oder warten): Sie steht plötzlich vor dir, und du wachst am Anfang derselben Runde auf. Der Fortschritt der Schicht bleibt.
+  - **F · Angreifen:** F schnell drücken, um den Ring zu füllen, während sie sich wehrt (7 s). Schafft man es, steckt ihr Messer im Bauch: 30 Sekunden langsames Schwanken durch den Nebel mit Blutspur, verschwommener Sicht, roten Rändern und langsamer werdendem Herz, dann der Zusammenbruch. Schafft man es nicht, wacht man in derselben Runde wieder auf.
+- **Neues geheimes Ende 5: „Verblutet“.** Eigenes Feld im Erinnerungsalbum (Foto vom Waldboden), geheimer Erfolg „Verblutet“. Dazu der Erfolg „Notruf“ für die erste Fahrt.
+- Ab der zweiten Fahrt springt **Leertaste halten** direkt zur offenen Hecktür.
+- Tests: `--vitals-only` (39 Prüfungen, `--pager-shot DIR`), `--ambulance-only` (67 Prüfungen, `--ambulance-shot DIR`).
+
 ## Aufgeräumt und flüssig (5.9.8)
 
 - Brutaler Modus, Gelände:

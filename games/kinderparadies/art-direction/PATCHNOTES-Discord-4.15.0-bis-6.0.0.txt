@@ -1,0 +1,183 @@
+NACHRICHT 1/7
+
+**AFTER PLAY – Der große Changelog: 4.15.0 bis 6.0.0**
+Alles, was seit dem Nightwatch Protocol passiert ist, in einem Rutsch. Viel Spaß beim Lesen! 🐰
+
+**4.15.0 – Nightwatch Protocol**
+• Neuer Spielmodus: Du sitzt im Kontrollraum unter Happyland und überwachst das Spieleparadies über zehn Kameras.
+• Anomalien tauchen während des Zuschauens auf und müssen gemeldet werden.
+• Der Strom sinkt ständig. Am Generator tippst du Wörter, um ihn wieder auf 100 % zu bringen.
+• Eigener Highscore und sechs neue Erfolge.
+• Aufgeräumtes Hauptmenü mit hellerem Hintergrund.
+• Jede Toilettenkabine hat ihre eigenen Kritzeleien.
+
+**4.16.0 – Ein echter Kontrollraum**
+• Der Kontrollraum ist komplett neu eingerichtet: Metallschreibtisch, Gelenklampe, Regale, Generator, Funkgerät, Neonröhren und vieles mehr.
+• Selbst modellierte CCTV-Röhrenmonitore und ein Kamera-Umschaltpult mit leuchtenden Tasten.
+• Stromanzeige mit LED-Ziffern an der Wand.
+• Weichere Blicksteuerung über den Bildschirmrand.
+
+NACHRICHT 2/7
+
+**5.0.0 – Partynacht** 🎉
+• Neuer Wellen-Überlebensmodus im Spieleparadies: Jede Runde kommen mehr, schnellere und stärkere Partygäste.
+• Elitegäste ab Runde 5, Bosse ab Runde 10: Marell, der Plüsch-Titan, das mutierte Krokodil und der Geburtstagsjäger.
+• Sieben Zonen, die du mit Punkten freikaufst.
+• **30 Waffen**, Wandkäufe, ein Chaos-Geschenk und die Fleischmaschine für Upgrades.
+• 12 Perks, Munitionskisten, 16 Bonus-Pickups und 12 Spezialereignisse wie Blutmond, Schwerkraftausfall oder Zeitstillstand.
+• Ab Runde 15 bekommt die Realität Risse.
+• Rekorde und neue Erfolge.
+
+**5.0.1 – Eigene Ansagen**
+• Die ersten eingesprochenen Ansagen für Bonus-Pickups.
+• Neues Pickup: Doppeltes Tempo.
+
+**5.1.0 – Partykinder**
+• Mein eigener Partykind-Avatar ist jetzt der Hauptgegner, geriggt und animiert.
+• Alle Partykinder laufen, rennen, schlagen, krabbeln und sterben mit echten Animationen.
+• Neue Schuss-, Treffer- und Kill-Sounds.
+• Leichterer Einstieg in die ersten Runden.
+
+**5.1.1 – Weitere Spielmodi**
+• Endlosmodus, Nightwatch Protocol, Partynacht und Multiplayer sitzen jetzt im Hauptmenü unter „Weitere Spielmodi“.
+
+**5.1.2 – Hellere Kameras, Schläge**
+• Nightwatch: Nachtsicht auf jeder Kamera und Vollbild per Linksklick.
+• Partynacht: Krallenhiebe, Kratzspuren auf dem Bildschirm und ein Lebensbalken.
+
+NACHRICHT 3/7
+
+**5.2.0 – Effekt-Gewitter** 💥
+• Mündungsfeuer, Leuchtspuren, Blutfontänen, Konfetti bei jedem Kill, Explosionen, Kettenblitze und brennende Gäste.
+• Neue Partywaffen: Flammenwerfer, Tesla-Spule und Tortenwerfer.
+• Aufgewertete Waffen leuchten mit animierter Tarnung, Upgrades stapeln sich.
+• Lebensbalken über den Köpfen und eine riesige Rundenzahl bei jeder neuen Runde.
+• Neonschilder und Warnband an allen Absperrungen.
+• Eigene gruselige Spieluhr-Musik, die mit der Horde lauter und bedrohlicher wird.
+
+**5.2.1** • Schüsse fliegen durch die Netze des Klettergerüsts.
+**5.2.2** • Bosse erzeugen keine riesigen Blendflecken mehr. Explosionen direkt vor dem Gesicht blenden nicht mehr.
+**5.2.3** • Alle 17 Bonus-Pickups haben jetzt eingesprochene Ansagen.
+**5.2.4** • Jeder Perk spielt beim Kauf seinen eigenen Jingle. Nightwatch Protocol war vorübergehend in Arbeit.
+**5.2.5** • Die Ruckler beim Schießen sind weg: mit SMG-Dauerfeuer jetzt rund doppelt so viele FPS.
+**5.2.6** • Kein Absturz mehr beim Wechsel auf Runde 10.
+
+**5.2.7 – Mehr Leben**
+• Jede Anomalie kommt höchstens einmal pro Schicht, auch nach einem Tod.
+• Partynacht: keine Zombies mehr im Krokodil oder hinter Wänden.
+• Das Clownhaar funkelt nicht mehr.
+• Über 50 echte Geräusche im Gebäude: Knarzen, Rohre, Ratten in den Wänden, Spielzeug, Regen, Wind, ferne Sirenen …
+
+**5.2.8 – Anomalie-Album** 📸
+• Jede Anomalie, die du richtig meldest, wird ein Polaroid mit echtem Spielfoto und handgeschriebener Beschriftung.
+• 68 Karten, Fortschrittsbalken und drei neue Erfolge.
+
+NACHRICHT 4/7
+
+**5.3.0 – Lichtstimmung, etwas folgt dir**
+• Jeder Raum hat seine eigene Lichtstimmung: Neon am Empfang, kaltes Blau in der Halle, kränkliches Grün in der Wartung …
+• Lampen stottern, Pendelleuchten schwingen, Autoscheinwerfer streichen durchs Fenster.
+• **Etwas folgt dir.** Manchmal hörst du Schritte hinter dir, im Takt deiner eigenen. Drehst du dich um, ist nichts da.
+• Das Funkeln an der Abzugshaube ist behoben.
+
+**5.3.1 – Echte Jumpscares**
+• Springt dich etwas an, gehört ihm für eine Sekunde der ganze Bildschirm.
+• Neu: der Krabbler. Er huscht auf allen Vieren durch die Krabbelszenen.
+• Lampen statt schwebender Leuchtkugeln.
+
+**5.4.0 – Mikrofon-Modus: Weck es nicht auf** 🎙️
+• Im Gebäude schläft etwas. Bist du zu laut, wacht es Stück für Stück auf. Beim dritten Mal ist die Nacht vorbei.
+• Es wird nur die Lautstärke gemessen, nichts aufgenommen.
+• Sechs neue Jumpscare-Sounds. Die Ballons platzen wieder richtig.
+
+**5.4.1** • Beim dritten Mal flüstert es jetzt wirklich hinter dir.
+
+**5.5.0 – Nightwatch Protocol (Beta)**
+• Der Modus ist zurück. Der Krabbler kriecht von Kamera zu Kamera auf dich zu. Halte das Rolltor bereit.
+• Anomalien meldest du direkt im Kamerabild.
+
+NACHRICHT 5/7
+
+**5.6.0 – Fünf Nächte bis 06:00**
+• Nightwatch Protocol hat jetzt fünf Nächte von 00:00 bis 06:00 Uhr.
+• Anomalien sind Veränderungen am Raum. Ein Linksklick im Kamerabild behebt sie.
+• Bei drei offenen Anomalien läuft der kritische Alarm.
+• Links die Tür mit dem Krabbler, rechts der Lüftungsschacht mit dem Clown. Die Taschenlampe schickt ihn zurück.
+
+**5.6.1 – Der Stoffhase**
+• Ab Nacht 3 läuft der Stoffhase über die Kameras, aber nur, solange niemand hinschaut.
+• Höchstens 10 Fehlklicks pro Nacht.
+• Tickende Uhren im Kontrollraum und am Empfang.
+
+**5.7.0 – Tutorial**
+• Neuer Menüpunkt „Tutorial“: Der Partyhase erklärt dir das Spiel. Wer dreimal die falsche Tür nimmt, bekommt eine … sehr deutliche Anleitung.
+
+**5.7.1** • Das Abbruchbild im Tutorial zeigt jetzt echte Screenshots.
+
+**5.8.0 – Neues Hauptmenü**
+• Dunkles Glas-Panel, der Partyhase steht frei im Raum.
+• Dein Spielstand als Karte ganz oben mit Rundgang und Dienstzeit.
+• Neues Untermenü „Extras“ mit beiden Alben, Erfolgen und Mitwirkenden.
+
+**5.8.1 – Feststecken behoben**
+• Man bleibt nicht mehr in den Rampen des Klettergerüsts stecken.
+• Steckst du trotzdem fest, bringt dich das Spiel automatisch frei. Im Pausenmenü gibt es dafür außerdem „Feststecken? Befreien“.
+
+NACHRICHT 6/7
+
+**5.9.0 – Fotografisches Gedächtnis** 🎡
+• Neuer Schwierigkeitsgrad: **Fotografisches Gedächtnis Ultra Brutal schwerer Modus, selbst der Entwickler weiß nicht wieso das so ausgeartet ist.**
+• 13 Rundgänge mit winzigen Detail-Anomalien.
+• Die Glastür am alten Eingang ist offen: draußen ein 48-m-Riesenrad, der Bahnhof Happyland und Züge, die durchrasen.
+
+**5.9.1 – Parkplatz mit Leben**
+• Geparkte Autos, Laternen, Bäume, eine Neon-Werbetafel, ein verlassener Imbisswagen, Graffiti und Bodennebel.
+
+**5.9.2 – Geteilter Startbildschirm**
+• Links NORMAL mit dem Partyhasen, rechts ULTRA BRUTAL mit einem Zombie-Einhorn auf einer Dreamcore-Wiese.
+• Im Ultra-Brutal-Modus ist das Mikrofon immer an.
+• Zehn neue feine Anomalien draußen.
+
+**5.9.3** • Ein viel detaillierteres Zombie-Einhorn.
+**5.9.4** • Graffiti sehen aus wie echte Sprühfarbe. Neue Bremsschwellen.
+
+**5.9.5 – Das Gelände wächst**
+• Bahnhofsgebäude, Tankstelle, Fußgängerbrücke, ein liegengebliebener Reisebus, ein Wohnmobil, ein Rummelplatz und ein Parkhaus.
+• Zehn neue Anomalien. Draußen gibt es jetzt 31.
+
+**5.9.6 – Feinschliff draußen**
+• Neuer Reisebus, Wohnwagen, Pferdekarussell, Dosenwerfen-Bude und Autoscooter-Halle.
+• Die Taschenlampe ist draußen viel stärker.
+
+**5.9.7 – Wegweiser und Licht**
+• Neon-Wegweiser zum Rummelplatz, mehr Natriumlampen, alle 30 Sekunden ein Zug.
+
+**5.9.8 – Aufgeräumt und flüssig**
+• Viele Fehler draußen behoben. Vom Parkhaus aus läuft das Spiel jetzt mit rund 100 statt 29 FPS.
+
+NACHRICHT 7/7
+
+**6.0.0 – Notruf** 🚑
+**Dein Pager**
+• Unten links hängt jetzt dein Sicherheits-Pager. Mit **Q** hältst du ihn hoch. Im Ultra-Brutal-Modus hängt er am Gürtel und ist nur mit Q zu sehen.
+• **Temperatur:** Jeder Raum hat seine eigene. Draußen ist es kälter, und bei der Kälte-Anomalie in der Küche zeigt er **−12 °C**.
+• **Herzfrequenz:** Lange Dunkelheit treibt deinen Puls hoch, ein Jumpscare schickt ihn sofort in den kritischen Bereich. Licht und Stillstehen beruhigen dich.
+• **Ausdauer:** Sprinten leert sie. Leer kannst du erst wieder rennen, wenn du dich erholt hast.
+• Je höher dein Puls, desto lauter dein Herz. Das Bild verschwimmt, die Ränder werden rot, der Pager schlägt Alarm.
+• Bleibst du zu lange im kritischen Bereich, **wirst du ohnmächtig**.
+
+**Notruf**
+• Du wachst im Rettungswagen auf, mit Blaulicht auf dem Weg ins Krankenhaus. Der Sanitäter erzählt dir, dass dein Pager Alarm geschlagen hat.
+• Dann steht ein Kind auf der Straße.
+• Nach dem Unfall ist es still. Schnall dich ab und finde den Weg nach draußen.
+• Was im Nebel auf dich wartet, findest du selbst heraus.
+
+**Und sonst**
+• **Neues geheimes Ende.** Das Erinnerungsalbum hat dafür ein fünftes Feld.
+• Neue Erfolge: „Notruf“ und ein geheimer.
+• Pager und Puls-Effekte lassen sich in den Einstellungen unter „Spiel“ abschalten oder abschwächen.
+• Ab der zweiten Fahrt kannst du die Szene mit gedrückter Leertaste überspringen.
+
+Danke an alle, die getestet, gemeldet und mitgefiebert haben! ❤️
+
+Download: https://my-aviary.de · auch auf itch.io

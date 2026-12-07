@@ -1,4 +1,4 @@
-param([string]$Version='5.9.8')
+param([string]$Version='6.0.0')
 $ErrorActionPreference='Stop'
 $taskRepo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $taskProject=Join-Path $taskRepo 'games/kinderparadies'
@@ -39,6 +39,7 @@ $taskNotices=[ordered]@{
  'assets/Oswald-OFL.txt'='Oswald-OFL.txt'
  'assets/presentation-v250/BodoniModa-OFL.txt'='BodoniModa-OFL.txt'
  'assets/backstage-v270/Caveat-OFL.txt'='Caveat-OFL.txt'
+ 'assets/pager-v600/VT323-OFL.txt'='VT323-OFL.txt'
  'assets/props/Head-Attribution.txt'='Lee-Perry-Smith.txt'
  'assets/rosenyan-v450/LICENSE.txt'='Rosenyan.txt'
  'assets/einsmarello-v460/LICENSE.txt'='einsmarello.txt'
