@@ -57,6 +57,22 @@ class StreamControlTests(unittest.TestCase):
         ok = self.client.post("/api/admin/stream-control", headers=ADMIN, json={"effect": "ad", "video": "after-play"}).json()
         self.assertEqual(ok["event"]["video"], "after-play")
 
+    def test_sounds_need_a_plain_id_and_can_be_stopped(self):
+        post = lambda **body: self.client.post("/api/admin/stream-control", headers=ADMIN, json=body)
+        self.assertEqual(post(effect="sound").status_code, 400)
+        self.assertEqual(post(effect="sound", sound="../secret").status_code, 422)
+        self.assertEqual(post(effect="sound", sound="tuturu").json()["event"]["sound"], "tuturu")
+        self.assertEqual(post(effect="sound-stop").json()["message"], "Alle Sounds gestoppt.")
+        self.assertEqual([e["effect"] for e in self.client.get("/api/stream-control").json()["events"]], ["sound", "sound-stop"])
+
+    def test_the_table_from_before_the_soundboard_is_upgraded(self):
+        with self.store.connection(write=True) as db:
+            db.execute("""CREATE TABLE stream_events (id INTEGER PRIMARY KEY AUTOINCREMENT, effect TEXT NOT NULL,
+                duration INTEGER NOT NULL, video TEXT, created REAL NOT NULL)""")
+            db.execute("INSERT INTO stream_events(effect, duration, created) VALUES ('gg', 5, 1)")
+        self.assertEqual(self.client.get("/api/stream-control").json()["last_id"], 1)
+        self.assertEqual(self.client.post("/api/admin/stream-control", headers=ADMIN, json={"effect": "sound", "sound": "kgf"}).status_code, 200)
+
     def test_old_events_leave_the_feed(self):
         self.client.post("/api/admin/stream-control", headers=ADMIN, json={"effect": "gg"})
         with self.store.connection(write=True) as db:

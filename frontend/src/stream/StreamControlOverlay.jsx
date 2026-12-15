@@ -3,7 +3,7 @@
 //   /stream/control?muted=1   silent copy for the preview in the admin area
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StreamAudio } from "./audio.js";
-import { BY_ID, VIDEOS } from "./effects.js";
+import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx } from "./engine.js";
 import "./stream-control.css";
 
@@ -54,6 +54,7 @@ export function StreamControlOverlay() {
   const engine = useRef(null);
   const stops = useRef(new Map());
   const timers = useRef([]);
+  const sounds = useRef(new Map());   // sound id -> playing <audio>
   const lastId = useRef(null);
   const audio = useMemo(() => new StreamAudio(), []);
 
@@ -65,13 +66,31 @@ export function StreamControlOverlay() {
       document.documentElement.classList.remove("streamOverlay");
       engine.current?.dispose(); timers.current.forEach(clearTimeout);
       for (const stop of stops.current.values()) stop?.();
+      for (const s of sounds.current.values()) s.pause();
       audio.music(null); audio.dispose?.();
     };
   }, [audio, muted]);
 
   const later = (ms, fn) => { const t = setTimeout(fn, ms); timers.current.push(t); };
 
+  const stopSounds = useCallback(() => {
+    for (const s of sounds.current.values()) s.pause();
+    sounds.current.clear();
+  }, []);
+
+  // Different sounds may overlap; firing the same one again restarts it.
+  const playSound = useCallback((id) => {
+    if (muted || !/^[a-z0-9-]+$/.test(id || "")) return;
+    sounds.current.get(id)?.pause();
+    const el = new Audio(soundFile(id));
+    const done = () => { if (sounds.current.get(id) === el) sounds.current.delete(id); };
+    el.onended = done; el.onerror = done;
+    sounds.current.set(id, el);
+    el.play()?.catch(done);
+  }, [muted]);
+
   const stopAll = useCallback(() => {
+    stopSounds();
     engine.current?.stop();
     for (const stop of stops.current.values()) stop?.();
     stops.current.clear();
@@ -79,11 +98,13 @@ export function StreamControlOverlay() {
     later(900, () => setLayers([]));
     setAd((a) => (a ? { ...a, leaving: true } : a));
     later(900, () => setAd(null));
-  }, []);
+  }, [stopSounds]);
 
   const play = useCallback((event) => {
     const meta = BY_ID[event.effect];
     if (event.effect === "stop") { stopAll(); return; }
+    if (event.effect === "sound-stop") { stopSounds(); return; }
+    if (event.effect === "sound") { playSound(event.sound); return; }
     if (!meta) return;
     audio.ensure();
     if (event.effect === "ad") {
@@ -99,7 +120,7 @@ export function StreamControlOverlay() {
     setLayers((all) => [...all, { key, id: event.effect, dur }]);
     later(dur * 1000, () => { stops.current.get(key)?.(); stops.current.delete(key); setLayers((all) => all.map((l) => (l.key === key ? { ...l, leaving: true } : l))); });
     later(dur * 1000 + 900, () => setLayers((all) => all.filter((l) => l.key !== key)));
-  }, [audio, stopAll]);
+  }, [audio, playSound, stopAll, stopSounds]);
 
   useEffect(() => {
     let timer = 0, alive = true;

@@ -54,8 +54,48 @@ test.describe("overlay", () => {
   });
 });
 
+// The real sounds are not in Git: serve two seconds of silence instead.
+async function fakeSounds(page) {
+  const wav = Buffer.alloc(44 + 8000 * 4); // 2 s, 8 kHz, 16 bit
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+  await page.route("**/stream-media/sounds/**", (route) => (route.request().url().includes("sounds.json")
+    ? route.fulfill({ json: [{ id: "kgf", label: "KGF", emoji: "😈", dur: 21.2 }, { id: "tuturu", label: "Tuturu", emoji: "🎀", dur: 1.2 }] })
+    : route.fulfill({ body: wav, contentType: "audio/wav" })));
+  await page.addInitScript(() => {
+    window.sounds = [];
+    const Real = window.Audio;
+    window.Audio = function Audio(src) { const el = new Real(src); window.sounds.push(el); return el; };
+  });
+}
+
+for (const muted of [false, true]) {
+  test(`soundboard: the overlay ${muted ? "stays silent as a preview" : "plays sounds and stops them"}`, async ({ page }) => {
+    await fakeSounds(page);
+    const fire = feed(page);
+    await page.goto(`/stream/control${muted ? "?muted=1" : ""}`);
+    await page.waitForTimeout(1500);
+    fire("sound", { sound: "tuturu" });
+    if (muted) {
+      await page.waitForTimeout(2000);
+      expect(await page.evaluate(() => window.sounds.length)).toBe(0);
+      return;
+    }
+    await page.waitForFunction(() => window.sounds[0]?.currentTime > 0, null, { timeout: 5000 });
+    expect(await page.evaluate(() => window.sounds[0].src)).toContain("/stream-media/sounds/tuturu.mp3");
+    await page.waitForFunction(() => window.sounds[0].ended, null, { timeout: 5000 });
+    await page.evaluate(() => { const P = window.Audio; window.Audio = function Audio(src) { const el = new P(src); el.loop = true; return el; }; });
+    fire("sound", { sound: "kgf" });
+    await page.waitForFunction(() => window.sounds[1]?.currentTime > 0, null, { timeout: 5000 });
+    fire("sound-stop");
+    await page.waitForFunction(() => window.sounds[1].paused, null, { timeout: 5000 });
+  });
+}
+
 test("admin tab fires effects, custom durations, ads and the stop button", async ({ page }) => {
   const posts = [];
+  await fakeSounds(page);
   await page.route("**/api/**", (route) => {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path.endsWith("/api/admin/stream-control")) {
@@ -96,5 +136,17 @@ test("admin tab fires effects, custom durations, ads and the stop button", async
   await expect.poll(() => posts.length).toBe(4);
   expect(posts[3].effect).toBe("stop");
   await expect(page.locator(".scBtn.live")).toHaveCount(0);
+  await page.locator(".scSoundPlay", { hasText: "KGF" }).click();
+  await expect.poll(() => posts.length).toBe(5);
+  expect(posts[4]).toEqual({ effect: "sound", sound: "kgf" });
+  await expect(page.locator(".scSound.live")).toContainText("läuft");
+  await page.getByRole("button", { name: "Tuturu nur bei mir anhören" }).click();
+  await page.waitForFunction(() => window.sounds[0]?.currentTime > 0);
+  await page.getByRole("button", { name: "Sounds stoppen" }).click();
+  await expect.poll(() => posts.length).toBe(6);
+  expect(posts[5]).toEqual({ effect: "sound-stop" });
+  await expect(page.locator(".scSound.live")).toHaveCount(0);
+  await page.getByLabel("Sound suchen").fill("tutu");
+  await expect(page.locator(".scSound")).toHaveCount(1);
   if (SHOTS) await page.locator(".streamControl").screenshot({ path: `${SHOTS}/admin.png` });
 });

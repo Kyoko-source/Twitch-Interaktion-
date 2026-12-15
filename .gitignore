@@ -35,6 +35,8 @@ games/kinderparadies/assets/menu/*.mp3.import
 
 # Ad videos for Admin Stream Control live on the server (mounted), not in Git.
 frontend/public/stream-media/*.mp4
+# Soundboard: built and uploaded by tools/publish-stream-sounds.mjs.
+frontend/public/stream-media/sounds*/
 
 # Personal Claude Code settings
 .claude/settings.local.json

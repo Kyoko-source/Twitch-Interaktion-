@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Copy, Eye, EyeOff, Megaphone, OctagonX, Play, Radio, Timer, Volume2, VolumeX } from "lucide-react";
+import { Copy, Eye, EyeOff, Headphones, Megaphone, Music, OctagonX, Play, Radio, Square, Timer, Volume2, VolumeX } from "lucide-react";
 import { api } from "../api";
-import { CATEGORIES, EFFECTS, VIDEOS } from "./effects.js";
+import { CATEGORIES, EFFECTS, SOUND_LIST, VIDEOS, soundFile } from "./effects.js";
 import "./stream-admin.css";
 
 export function StreamControlAdmin({ password }) {
@@ -17,6 +17,35 @@ export function StreamControlAdmin({ password }) {
   const [preview, setPreview] = useState(true);
   const [previewSound, setPreviewSound] = useState(false);
   const [, tick] = useState(0);
+  const [sounds, setSounds] = useState([]);
+  const [search, setSearch] = useState("");
+  const [listening, setListening] = useState("");   // sound id played only here
+  const listen = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(SOUND_LIST, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : [])).then((all) => { if (alive && Array.isArray(all)) setSounds(all); }).catch(() => { /* no sounds uploaded */ });
+    return () => { alive = false; listen.current?.pause(); };
+  }, []);
+
+  function preListen(id) {
+    listen.current?.pause();
+    if (listening === id) { setListening(""); return; }
+    const el = new Audio(soundFile(id));
+    const done = () => setListening((now) => (listen.current === el && now === id ? "" : now));
+    listen.current = el; setListening(id);
+    el.onended = done; el.onerror = done;
+    el.play()?.catch(done);
+  }
+
+  async function fireSound(sound) {
+    setError("");
+    try {
+      const result = await api("/api/admin/stream-control", { method: "POST", headers: { "X-Admin-Password": password }, body: JSON.stringify(sound ? { effect: "sound", sound: sound.id } : { effect: "sound-stop" }) });
+      setNote(sound ? `${sound.emoji} ${sound.label}: ${result.message}` : result.message);
+      setRunning((r) => (sound ? { ...r, [`sound:${sound.id}`]: Date.now() + sound.dur * 1000 } : Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith("sound:")))));
+    } catch (e) { setError(e.message); }
+  }
 
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(t); }, []);
 
@@ -33,6 +62,7 @@ export function StreamControlAdmin({ password }) {
   }
 
   const now = Date.now();
+  const found = sounds.filter((s) => s.label.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <section className="stack streamControl">
       <div>
@@ -66,6 +96,33 @@ export function StreamControlAdmin({ password }) {
           <p>{previewSound ? "Vorschau mit Ton: zum Testen. Während des Streams wieder ausschalten, sonst hörst du alles doppelt." : "Zeigt stumm genau das, was im Stream erscheint. Im Stream selbst haben Effekte und Werbung Ton."}</p>
         </div>
       </div>
+
+      {sounds.length > 0 && (
+        <div className="panel scSoundPanel">
+          <div className="communitySectionHeading"><h3><Music size={18} /> Soundboard</h3>
+            <div className="row">
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Sound suchen" aria-label="Sound suchen" />
+              <button className="ghost" type="button" onClick={() => fireSound(null)}><Square size={15} /> Sounds stoppen</button>
+            </div>
+          </div>
+          <p>Klick auf einen Sound spielt ihn im Stream. Mit dem Kopfhörer hörst du ihn nur hier bei dir.</p>
+          <div className="scGrid">
+            {found.map((s) => {
+              const left = Math.ceil(((running[`sound:${s.id}`] || 0) - now) / 1000);
+              return (
+                <div className={`scSound${left > 0 ? " live" : ""}`} key={s.id}>
+                  <button type="button" className="scSoundPlay" onClick={() => fireSound(s)}>
+                    <span className="scEmoji">{s.emoji}</span>
+                    <span><b>{s.label}</b><small>{left > 0 ? `läuft · ${left}s` : `${Math.max(1, Math.round(s.dur))} s`}</small></span>
+                  </button>
+                  <button type="button" className="scSoundListen" onClick={() => preListen(s.id)} aria-pressed={listening === s.id} aria-label={`${s.label} nur bei mir anhören`} title="Nur bei mir anhören">{listening === s.id ? <Square size={15} /> : <Headphones size={15} />}</button>
+                </div>
+              );
+            })}
+          </div>
+          {!found.length && <p>Kein Sound gefunden.</p>}
+        </div>
+      )}
 
       <div className="panel scAdPanel">
         <h3><Megaphone size={18} /> Werbung</h3>

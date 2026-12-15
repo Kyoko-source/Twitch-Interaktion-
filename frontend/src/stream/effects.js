@@ -69,4 +69,8 @@ export const VIDEOS = [
   { id: "after-play", label: "After Play Trailer", file: "/stream-media/after-play.mp4", thumb: 40 },
 ];
 
+// Soundboard files live on the server only (tools/publish-stream-sounds.mjs).
+export const SOUND_LIST = "/stream-media/sounds/sounds.json";
+export const soundFile = (id) => `/stream-media/sounds/${id}.mp3`;
+
 export const BY_ID = Object.fromEntries(EFFECTS.map((e) => [e.id, e]));

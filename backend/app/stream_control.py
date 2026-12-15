@@ -23,6 +23,9 @@ vhs glitch matrix old-film crt-off shockwave glass-crack spotlight dizzy hypno
 chicken-run egg-rain feathers popcorn pizza laugh horror sunglasses
 gg rip respect clutch fail wow countdown ad stop
 """.split())
+# Soundboard: "sound" plays stream-media/sounds/<id>.mp3 (the files only exist on the server, see
+# tools/publish-stream-sounds.mjs), "sound-stop" ends all sounds but leaves the effects running.
+SOUND_EVENTS = frozenset({"sound", "sound-stop"})
 VIDEOS = {"marelle-trailer": "Marelle Trailer", "after-play": "After Play Trailer"}
 
 
@@ -30,16 +33,19 @@ class Fire(BaseModel):
     effect: str = Field(max_length=32)
     duration: int = Field(default=10, ge=3, le=60)
     video: str | None = Field(default=None, max_length=32)
+    sound: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,48}$")
 
 
 def ensure_table(db) -> None:
     db.execute("""CREATE TABLE IF NOT EXISTS stream_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT, effect TEXT NOT NULL, duration INTEGER NOT NULL,
-        video TEXT, created REAL NOT NULL)""")
+        video TEXT, created REAL NOT NULL, sound TEXT)""")
+    if "sound" not in {c[1] for c in db.execute("PRAGMA table_info(stream_events)")}:
+        db.execute("ALTER TABLE stream_events ADD COLUMN sound TEXT")
 
 
 def row(r) -> dict[str, Any]:
-    return {"id": r["id"], "effect": r["effect"], "duration": r["duration"], "video": r["video"], "created": r["created"]}
+    return {"id": r["id"], "effect": r["effect"], "duration": r["duration"], "video": r["video"], "sound": r["sound"], "created": r["created"]}
 
 
 @router.get("/api/stream-control")
@@ -56,14 +62,17 @@ def feed(response: Response) -> dict[str, Any]:
 @router.post("/api/admin/stream-control", dependencies=[Depends(require_admin)])
 def fire(body: Fire, request: Request) -> dict[str, Any]:
     ratelimit.hit(request, "stream-control", 90, 60)
-    if body.effect not in EFFECTS:
+    if body.effect not in EFFECTS | SOUND_EVENTS:
         raise HTTPException(400, "Diesen Effekt gibt es nicht.")
+    if body.effect == "sound" and not body.sound:
+        raise HTTPException(400, "Bitte einen Sound auswählen.")
     if body.effect == "ad" and body.video not in VIDEOS:
         raise HTTPException(400, "Bitte ein Werbevideo auswählen.")
     with economy().connection(write=True) as db:
         ensure_table(db)
-        cur = db.execute("INSERT INTO stream_events(effect, duration, video, created) VALUES (?, ?, ?, ?)",
-                         (body.effect, body.duration, body.video if body.effect == "ad" else None, time.time()))
+        cur = db.execute("INSERT INTO stream_events(effect, duration, video, sound, created) VALUES (?, ?, ?, ?, ?)",
+                         (body.effect, body.duration, body.video if body.effect == "ad" else None, body.sound if body.effect == "sound" else None, time.time()))
         event = row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
     label = VIDEOS.get(body.video or "", "") if body.effect == "ad" else ""
-    return {"event": event, "message": "Alle Effekte gestoppt." if body.effect == "stop" else f"Läuft im Stream{': ' + label if label else ''}."}
+    stopped = {"stop": "Alle Effekte gestoppt.", "sound-stop": "Alle Sounds gestoppt."}
+    return {"event": event, "message": stopped.get(body.effect) or f"Läuft im Stream{': ' + label if label else ''}."}
