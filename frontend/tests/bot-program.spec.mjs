@@ -9,6 +9,9 @@ async function server(page) {
     commands: [{ name: "discord", text: "Komm vorbei: https://example.org" }],
     effects: [{ name: "konfetti", label: "konfetti", emoji: "🎉" }, { name: "huehner", label: "hühner", emoji: "🐔" }, { name: "pizza", label: "pizza", emoji: "🍕" }],
     sounds: [{ name: "tuturu", label: "Tuturu", emoji: "🎀", dur: 1 }, { name: "kgf", label: "KGF", emoji: "😈", dur: 21 }],
+    counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
+    welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
+    rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
   let polls = 0;
@@ -18,6 +21,14 @@ async function server(page) {
     if (path === "login/k") { polls += 1; return route.fulfill({ json: polls < 2 ? { waiting: true } : { token: "geheim", name: "einsmarello" } }); }
     if (request.headers().authorization !== "Bearer geheim") return route.fulfill({ status: 401, json: { detail: "Bitte neu anmelden." } });
     if (path !== "state") calls.push([request.method(), path, body]);
+    if (path.startsWith("connect/")) return route.fulfill({ json: { key: "c", url: "https://www.twitch.tv/activate?device-code=WXYZ", code: "WXYZ", interval: 1 } });
+    if (path === "login/c") { state.points.connected = true; return route.fulfill({ json: { connected: "x" } }); }
+    if (path === "counters/tode") state.counters[0].value += body.add || 0;
+    if (path === "timers") state.timers = [{ ...body, id: "a" }];
+    if (path === "quotes") return route.fulfill({ status: 400, json: { detail: "Zu lang." } });
+    if (path === "welcome" || path === "guard") state[path] = body;
+    if (path === "entrances") state.entrances = [body];
+    if (path === "rewards") state.rewards = [{ id: "r", ...body }];
     if (path === "settings") Object.assign(state, body);
     if (path === "switch") state.off = body.on ? state.off.filter((n) => n !== body.name) : [...state.off, body.name];
     if (path === "commands") {
@@ -100,4 +111,104 @@ test("bot program: sign in, own commands, effects and settings", async ({ page, 
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page.getByRole("button", { name: "Mit Twitch anmelden" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("bot program: every extra has its own simple page", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept());
+  const { calls } = await server(page);
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await button("Extras").click();
+  await shot("7-extras");
+  await page.locator("#extra-counters").click();
+  await button("Tode plus 1").click();
+  await expect(page.locator(".number")).toHaveText("4");
+  await page.locator("#label").pressSequentially("Siege");
+  await button("Tode plus 1").click();   // a redraw keeps the typed text
+  await expect(page.locator(".number")).toHaveText("5");
+  await expect(page.locator("#label")).toHaveValue("Siege");
+  await shot("8-zaehler");
+  await button("Speichern").click();
+  await expect(page.locator("#label")).toHaveValue("");
+  await button("← Alle Extras").click();
+  await page.locator("#extra-quotes").click();
+  await expect(page.getByText("Das war <i>Absicht</i>")).toBeVisible();
+  await page.locator("#text").fill("Neu");
+  await button("Speichern").click();
+  await expect(page.locator("#toast")).toHaveText("Zu lang.");
+  await expect(page.locator("#text")).toHaveValue("Neu");
+  await button("← Alle Extras").click();
+  await page.locator("#extra-timers").click();
+  await page.locator("#text").fill("Discord!");
+  await page.locator("#minutes").selectOption("30");
+  await button("Speichern").click();
+  await expect(page.locator(".list li")).toContainText("alle 30 Minuten");
+  await shot("9-nachrichten");
+  await page.getByRole("switch").click();
+  await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await button("← Alle Extras").click();
+  await page.locator("#extra-welcome").click();
+  await page.locator("#action").selectOption("konfetti");
+  await page.getByRole("switch", { name: "Neue begrüßen" }).click();
+  await expect(page.getByRole("switch", { name: "Neue begrüßen" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#action")).toHaveValue("konfetti");
+  await page.locator("#login").fill("mia");
+  await page.locator("#entrance").selectOption("tuturu");
+  await button("Hinzufügen").click();
+  await expect(page.locator(".list li")).toContainText("Tuturu");
+  await shot("10-begruessung");
+  await button("← Alle Extras").click();
+  await page.locator("#extra-guard").click();
+  await page.locator("#domain").fill("youtube.com");
+  await button("Erlauben").click();
+  await expect(page.locator(".chip")).toHaveCount(2);
+  await page.getByRole("switch", { name: "Fremde Links löschen" }).click();
+  await expect(page.getByRole("switch", { name: "Fremde Links löschen" })).toHaveAttribute("aria-checked", "true");
+  await shot("11-schutz");
+  await button("← Alle Extras").click();
+  await page.locator("#extra-points").click();
+  await button("Kanalpunkte verbinden").click();
+  await expect(page.locator(".code")).toHaveText("WXYZ");
+  await shot("12-verbinden");
+  await page.locator("#title").fill("Pizza!");
+  await page.locator("#reward").selectOption("pizza");
+  await button("Anlegen").click();
+  await expect(page.locator(".list li")).toContainText("500 Punkte · pizza");
+  await shot("13-kanalpunkte");
+  const plus = ["PATCH", "counters/tode", { add: 1 }];
+  expect(calls).toEqual([
+    plus, plus, ["POST", "counters", { label: "Siege", emoji: "", old: "" }], ["POST", "quotes", { text: "Neu" }],
+    ["POST", "timers", { id: "", text: "Discord!", minutes: 30, on: true }], ["POST", "timers", { id: "a", text: "Discord!", minutes: 30, on: false }],
+    ["PUT", "welcome", { on: true, text: "Willkommen, {name}!", action: "konfetti" }], ["PUT", "entrances", { login: "mia", action: "tuturu" }],
+    ["PUT", "guard", { links: false, spam: false, allowed: ["twitch.tv", "youtube.com"] }], ["PUT", "guard", { links: true, spam: false, allowed: ["twitch.tv", "youtube.com"] }],
+    ["POST", "connect/channel", null], ["POST", "login/c", null], ["POST", "rewards", { title: "Pizza!", cost: 500, action: "pizza" }],
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("bot program: loads a new version by itself, but not while typing", async ({ page }) => {
+  await server(page);
+  await page.clock.install();
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  let css = "/* 1 */";
+  const first = page.waitForResponse("**/bot/extras.js");
+  await page.route("**/bot/bot.css", (route) => route.fulfill({ contentType: "text/css", body: css }));
+  await page.goto("/bot/index.html");
+  await first;
+  await page.locator("#nav-extras").click();
+  await page.locator("#extra-quotes").click();
+  await page.waitForTimeout(500);
+  await page.locator("#text").fill("Halb fertig");
+  css = "/* 2 */";
+  await page.evaluate(() => { window.old = true; });
+  await page.clock.runFor(125000);
+  await page.waitForTimeout(500);
+  await expect(page.locator("#text")).toHaveValue("Halb fertig");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.clock.runFor(125000);
+  await page.waitForFunction(() => !window.old, null, { polling: 100 });
 });

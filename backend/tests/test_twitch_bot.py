@@ -18,16 +18,21 @@ SOUNDS = [{"id": "tuturu", "label": "Tuturu"}, {"id": "halt-s-maul", "label": "H
 
 class CommandTests(unittest.TestCase):
     def setUp(self):
-        self.now, self.fired, self.said = 1000.0, [], []
+        self.now, self.fired, self.said, self.deleted = 1000.0, [], [], []
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.store = Store(Path(folder.name))
         self.bot = twitch_bot.Commands(
-            self.store, lambda effect, seconds, **extra: self.fired.append((effect, *filter(None, extra.values()))), self.said.append, lambda: SOUNDS, lambda: self.now)
+            self.store, lambda effect, seconds, **extra: self.fired.append((effect, *filter(None, extra.values()))), self.said.append, lambda: SOUNDS, lambda: self.now,
+            delete=lambda i: self.deleted.append(i) or True, shoutout=lambda login: f"Schaut bei {login} vorbei")
 
     def chat(self, text, user="u1", level=0, wait=100):
         self.now += wait
         self.bot.handle(user, text, level)
+
+    def write(self, text, user="u1", level=0, wait=1):
+        self.now += wait
+        self.bot.message({"id": f"m{self.now}", "user": user, "login": user, "name": user.title(), "level": level, "text": text})
 
     def test_every_effect_of_the_website_has_a_word_with_the_same_length(self):
         js = (Path(__file__).parents[2] / "frontend/src/stream/effects.js").read_text("utf-8")
@@ -117,6 +122,74 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.fired[-1], ("confetti-cannon",), "still usable inside own commands")
         self.assertEqual([r["text"] for r in self.store.recent()], ["!party", "!pizza"])
 
+    def test_counters_quotes_and_shoutouts(self):
+        for text in ("!tode", "!tode", "!tode -", "!tode 7", "!zitat neu Das  war Absicht", "!so @Mia", "!so", "!zitat weg 9"):
+            self.chat(text, level=3)
+        self.assertEqual(self.said[:5], ["💀 Tode: 1", "💀 Tode: 2", "💀 Tode: 1", "💀 Tode: 7", "Zitat 1 gespeichert."])
+        self.assertEqual(self.said[5:7], ["Schaut bei mia vorbei", "So geht's: !so NAME"])
+        for text in ("!tode", "!tode 99", "!zitat", "!zitat absicht", "!zitat 5", "!zitat neu Frech", "!so mia"):
+            self.chat(text)
+        self.assertEqual(self.said[8:10], ["💀 Tode: 7"] * 2)
+        self.assertTrue(all("„Das war Absicht“ (Nr. 1," in line for line in self.said[10:12]))
+        self.assertEqual(self.said[12:], ["Zitat 5 gibt es nicht.", "Dazu habe ich kein Zitat."])
+
+    def test_greetings_and_entrances(self):
+        self.store.change(lambda s: s.update(welcome={"on": True, "text": "Hi {name}!", "action": "herzen"}, entrances={"stamm": "tuturu"}))
+        self.write("hallo", "neu"); self.write("nochmal", "neu", wait=60)
+        self.write("hallo", "raid1", wait=60); self.write("hallo", "raid2", wait=1); self.write("ich bin Abo", "abo", 1, wait=60)
+        self.assertEqual(self.said, ["Hi Neu!", "Hi Raid1!"])
+        self.write("da", "stamm"); self.write("wieder", "stamm", wait=60)
+        self.assertEqual(self.fired, [("hearts",), ("hearts",), ("sound", "tuturu")])
+        self.assertEqual(self.said[2:], [])
+
+    def test_regular_messages_wait_for_time_and_activity(self):
+        self.store.change(lambda s: s.update(timers=[{"id": "a", "text": "Discord!", "minutes": 20, "on": True}, {"id": "b", "text": "aus", "minutes": 5, "on": False}]))
+        tick = lambda: self.bot.extras.tick(self.store.settings())
+        tick(); self.now += 1300; tick()
+        self.assertEqual(self.said, [], "nobody wrote anything")
+        for n in range(5):
+            self.write(f"Text {n}")
+        tick(); tick()
+        self.assertEqual(self.said, ["Discord!"])
+
+    def test_protection(self):
+        links = lambda **more: self.store.change(lambda s: s.update(guard={"links": True, "spam": True, "allowed": ["twitch.tv"], **more}))
+        self.write("https://boese.example")
+        self.assertEqual(self.deleted, [], "off by default")
+        links()
+        for text in ("schau https://boese.example/x", "billig.com", "Geh auf www.spam.ru!", "bit.ly/abc", "https://twitch.tv@boese.com", "https://boese.com/twitch.tv"):
+            self.write(text)
+            self.assertEqual(len(self.deleted), 1, text)
+            self.deleted.clear()
+        for text in ("https://clips.twitch.tv/abc", "twitch.tv/mia", "Ja.Genau so.to", "3.5 und z.B. ok...", "mail", "!konfetti"):
+            self.write(text)
+            self.assertEqual(self.deleted, [], text)
+        self.assertEqual(len([line for line in self.said if "Links" in line]), 1, "the hint must not become spam")
+        self.write("billig.com", level=2)
+        self.write("!erlauben @U1", "mod", 3)
+        self.write("billig.com")
+        self.assertEqual(self.deleted, [])
+        self.write("billig.com", wait=61)
+        self.assertEqual(len(self.deleted), 1)
+        self.deleted.clear()
+        for _ in range(5):
+            self.write("kauft bei mir", "spammer")
+        self.write("A" * 40, "x"); self.write("WARUM SCHREIBST DU DENN IMMER ALLES SO GROSS HIER", "y"); self.write("WAS IST DENN DAS", "z")
+        for _ in range(6):
+            self.write("gg", "fan")
+        self.assertEqual(len(self.deleted), 4)
+
+    def test_channel_points_play_or_give_the_points_back(self):
+        self.store.change(lambda s: s["rewards"].update(r1={"title": "Pizza", "cost": 5, "action": "pizza"}))
+        settled = []
+        twitch = type("T", (), {"settle": lambda _, *args: settled.append(args)})()
+        redeem = lambda reward, n: twitch_bot.on_redemption({"id": n, "user_name": "Mia", "reward": {"id": reward}}, twitch, self.bot)
+        redeem("r1", "a"); redeem("fremd", "b")
+        self.store.change(lambda s: s.update(on=False))
+        redeem("r1", "c")
+        self.assertEqual(self.fired, [("pizza",)])
+        self.assertEqual(settled, [("r1", "a", True), ("r1", "c", False)])
+
     def test_badges(self):
         badge = lambda *names: twitch_bot.rank([{"set_id": n} for n in names])
         self.assertEqual([badge(), badge("subscriber"), badge("founder"), badge("subscriber", "vip"), badge("moderator"), badge("broadcaster")], [0, 1, 1, 2, 3, 3])
@@ -151,7 +224,7 @@ class ConnectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, serve(server, "127.0.0.1", 0) as ws_server:
             threading.Thread(target=ws_server.serve_forever, daemon=True).start()
             store = EconomyStore(Path(folder) / "economy.sqlite3")
-            twitch = twitch_bot.Twitch()
+            twitch = twitch_bot.Twitch(Store(Path(folder)))
             subscribed = []
 
             def login():

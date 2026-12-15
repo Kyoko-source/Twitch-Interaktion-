@@ -32,17 +32,17 @@ class BotApiTests(unittest.TestCase):
         self.client = TestClient(app)
         self.auth = {"Authorization": f"Bearer {self.store.open_session('streamerin')}"}
 
-    def sign_in(self, name, confirmed=True):
+    def sign_in(self, name, confirmed=True, path="login"):
         def answer(ok, body):
             return SimpleNamespace(ok=ok, json=lambda: body, raise_for_status=lambda: None)
 
         def post(url, **_):
             if url.endswith("/device"):
                 return answer(True, {"device_code": "geheim", "expires_in": 1800, "interval": 5, "user_code": "ABCD", "verification_uri": "https://www.twitch.tv/activate"})
-            return answer(confirmed, {"access_token": "t"})
+            return answer(confirmed, {"access_token": f"t-{name}", "refresh_token": "r"})
 
         with patch.object(twitch_bot_api.requests, "post", post), patch.object(twitch_bot_api.requests, "get", lambda *a, **k: answer(True, {"login": name})):
-            start = self.client.post("/api/bot/login").json()
+            start = self.client.post(f"/api/bot/{path}", headers=self.auth).json()
             self.assertNotIn("geheim", json.dumps(start))
             return self.client.post(f"/api/bot/login/{start['key']}")
 
@@ -78,6 +78,64 @@ class BotApiTests(unittest.TestCase):
             self.assertEqual(save(name=name, text="x").status_code, 400, name)
         self.assertEqual(save(name="leer", text="  ").status_code, 400)
         self.assertEqual(self.client.delete("/api/bot/commands/suess", headers=self.auth).json()["commands"], [])
+
+    def test_connecting_accounts_accepts_only_the_right_one(self):
+        self.assertEqual(self.client.post("/api/bot/connect/bot").status_code, 401)
+        wrong = self.sign_in("streamerin", path="connect/bot")
+        self.assertEqual(wrong.status_code, 403)
+        self.assertIn("botkonto", wrong.json()["detail"])
+        self.assertEqual(self.sign_in("botkonto", path="connect/channel").status_code, 403)
+        self.assertEqual(list(self.store.folder.glob("twitch_bot_*.json")), [])
+        self.assertEqual(self.sign_in("botkonto", path="connect/bot").json(), {"connected": "botkonto"})
+        self.assertEqual(self.sign_in("streamerin", path="connect/channel").json(), {"connected": "streamerin"})
+        self.assertIn("t-botkonto", (self.store.folder / "twitch_bot_login.json").read_text())
+        self.assertIn("t-streamerin", (self.store.folder / "twitch_bot_channel.json").read_text())
+
+    def test_extras(self):
+        def call(method, path, body=None):
+            r = self.client.request(method, f"/api/bot/{path}", headers=self.auth, json=body)
+            return r.json() if r.status_code == 200 else r.status_code
+        s = call("POST", "counters", {"label": "Würfe", "emoji": "🎯"})
+        self.assertEqual([c["name"] for c in s["counters"]], ["tode", "wuerfe"])
+        for label in ("Tode", "pizza", "alt", "zitat", "!"):
+            self.assertEqual(call("POST", "counters", {"label": label}), 400, label)
+        self.assertEqual(call("POST", "commands", {"name": "tode", "text": "x"}), 400)
+        call("PATCH", "counters/tode", {"add": 2})
+        self.assertEqual(self.client.get("/api/stream-control").json()["counters"], [], "the feed reads the bot's own folder")
+        with patch.object(stream_control, "Store", lambda: self.store):
+            self.assertEqual(self.client.get("/api/stream-control").json()["counters"], [{"name": "tode", "label": "Tode", "emoji": "💀", "value": 2}])
+            call("PATCH", "counters/tode", {"show": False})
+            self.assertEqual(self.client.get("/api/stream-control").json()["counters"], [])
+        s = call("POST", "counters", {"label": "Abstürze", "emoji": "💥", "old": "tode"})
+        self.assertEqual([(c["name"], c["value"]) for c in s["counters"]], [("wuerfe", 0), ("abstuerze", 2)])
+        self.assertEqual(call("PATCH", "counters/tode", {"add": 1}), 400)
+        call("POST", "quotes", {"text": "Eins"}); call("POST", "quotes", {"text": "Zwei"})
+        self.assertEqual([(q["n"], q["text"]) for q in call("DELETE", "quotes/1")["quotes"]], [(2, "Zwei")])
+        timer = call("POST", "timers", {"text": "Discord", "minutes": 20})["timers"][0]
+        self.assertEqual(call("POST", "timers", {**timer, "minutes": 30})["timers"], [{**timer, "minutes": 30}])
+        self.assertEqual(call("POST", "timers", {"text": "x", "minutes": 1}), 422)
+        self.assertEqual(call("PUT", "welcome", {"on": True, "text": "Hi {name}", "action": "nix"}), 400)
+        self.assertEqual(call("PUT", "welcome", {"on": True, "text": "Hi {name}", "action": "Tuturu"})["welcome"]["action"], "tuturu")
+        self.assertEqual(call("PUT", "entrances", {"login": "https://twitch.tv/Mia_1", "action": "pizza"})["entrances"], [{"login": "mia_1", "action": "pizza"}])
+        self.assertEqual(call("PUT", "entrances", {"login": "a b", "action": "pizza"}), 400)
+        self.assertEqual(call("PUT", "guard", {"links": True, "spam": False, "allowed": ["https://www.YouTube.com/x", ""]})["guard"]["allowed"], ["youtube.com"])
+        self.assertEqual(call("PUT", "guard", {"links": True, "spam": False, "allowed": ["quatsch"]}), 400)
+
+    def test_rewards(self):
+        post = lambda: self.client.post("/api/bot/rewards", headers=self.auth, json={"title": "Pizza!", "cost": 500, "action": "pizza"})
+        self.assertIn("noch nicht verbunden", post().json()["detail"])
+        calls = []
+
+        def call(client, method, path, **kwargs):
+            calls.append((client.who, method, path))
+            return {"data": [{"id": "r1"}]} if method != "DELETE" else {}
+        with patch.object(twitch_bot_api.Twitch, "call", call):
+            self.assertEqual(post().json()["rewards"], [{"id": "r1", "title": "Pizza!", "cost": 500, "action": "pizza"}])
+            self.assertEqual(self.client.delete("/api/bot/rewards/r1", headers=self.auth).json()["rewards"], [])
+        self.assertEqual(calls[1], ("channel", "POST", "channel_points/custom_rewards"))
+        refuse = lambda *a, **k: (_ for _ in ()).throw(twitch_bot_api.NotReady("x", 403))
+        with patch.object(twitch_bot_api.Twitch, "call", refuse):
+            self.assertIn("Affiliates", post().json()["detail"])
 
     def test_fire_and_stop(self):
         for name in ("konfetti", "tuturu", "stopp"):

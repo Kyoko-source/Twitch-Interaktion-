@@ -7,33 +7,28 @@ Keep it simple on purpose: one rule for viewers ("!" plus a name) and one !hilfe
     python -m app.twitch_bot login           one-time sign-in of the bot account (prints a code)
     python -m app.twitch_bot channel NAME    the channel whose chat it serves
     python -m app.twitch_bot                 run
-
-The Twitch app is a public client: there is no client secret, only the bot account's tokens.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import sqlite3
 import sys
+import threading
 import time
 from collections import deque
-from pathlib import Path
 from typing import Any, Callable
 
 import requests
-from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from . import stream_control
+from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
+from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_store import Store, plain, put_command
 
-CLIENT_ID = os.getenv("TWITCH_BOT_CLIENT_ID", "qr1j6vm7to0dlnildlaw0hz0y3sa5h")   # public, not a secret
-DATA = Path(os.getenv("TWITCH_BOT_DATA", "/data"))
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
-SCOPES = "user:read:chat user:write:chat"
-AUTH = "https://id.twitch.tv/oauth2"
-HELIX = "https://api.twitch.tv/helix"
 EVENTSUB = "wss://eventsub.wss.twitch.tv/ws"
 
 # chat word -> (effect, seconds, emoji). Seconds and emoji as in frontend/src/stream/effects.js.
@@ -60,7 +55,7 @@ ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
 WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 GAP = 10   # seconds between two effects, whoever fires them
-RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung"}
+RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -97,38 +92,37 @@ def rank(badges: list[dict]) -> int:
     return 1 if have & {"subscriber", "founder"} else 0
 
 
-# ---- Files ----
-
-def read_json(path: Path) -> dict[str, Any]:
-    try:
-        return json.loads(path.read_text("utf-8"))
-    except FileNotFoundError:
-        return {}
-
-
-def write_json(path: Path, value: dict[str, Any]) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.touch(mode=0o600)
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), "utf-8")
-    tmp.replace(path)
-
-
-def login_file() -> Path:
-    return DATA / "twitch_bot_login.json"
-
-
 # ---- Commands ----
 
 class Commands:
     """Turns chat messages into effects and answers. Knows nothing about the network."""
 
     def __init__(self, store: Store, fire: Callable[..., Any], say: Callable[[str], None],
-                 sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic):
+                 sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic,
+                 delete: Callable[[str], bool] = lambda _: False, shoutout: Callable[[str], str] = lambda _: ""):
         self.store, self.fire_event, self.say, self.sounds, self.clock = store, fire, say, sounds, clock
         self.settings, self.who = store.settings(), ""
+        self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock)
         self.last_effect = float("-inf")
         self.last_by_user: dict[str, float] = {}
         self.last_info: dict[str, float] = {}
+
+    def message(self, message: dict[str, Any]) -> None:
+        """Every chat message, command or not."""
+        settings = self.store.settings()
+        if settings["on"] and self.extras.protect(settings, message):
+            return
+        self.extras.arrive(settings, message)
+        if message["text"].startswith("!"):
+            self.handle(message["user"], message["text"], message["level"], message["name"])
+
+    def play(self, word: str, who: str, sign: str = "") -> bool:
+        """An effect or sound that did not come from a command: greeting, entrance, channel points."""
+        action = find(word, self.sounds())
+        if action:
+            self.fire_event(action[0], action[1], sound=action[2])
+            self.store.add_log(who, f"{sign}{word}")
+        return bool(action)
 
     def handle(self, user_id: str, text: str, level: int, name: str = "") -> None:
         match = re.match(r"!(\S+)\s*(.*)", text.replace("\U000e0000", "").strip(), re.S)
@@ -148,6 +142,10 @@ class Commands:
             self.info("hilfe", level, self.help_lines)
         elif word == "sound":
             self.sound(user_id, rest, level)
+        elif word == "zitat":
+            self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word in self.settings["counters"]:
+            self.info(word, level, lambda: [self.counter_text(self.settings["counters"][word])])
         elif word in self.settings["off"]:
             return   # switched off in the program
         elif word in WORDS:
@@ -179,9 +177,14 @@ class Commands:
                 self.say(text)
 
     def help_lines(self) -> list[str]:
-        own = [f"!{name}" for name in sorted(self.settings["commands"])]
+        s = self.settings
+        own = [f"!{name}" for name in [*sorted(s["commands"]), *s["counters"], *(["zitat"] if s["quotes"] else [])]]
         return split_lines("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds"
                            + (" · Außerdem:" if own else ""), own)
+
+    @staticmethod
+    def counter_text(counter: dict[str, Any]) -> str:
+        return f"{counter['emoji']} {counter['label']}: {counter['value']}"
 
     def info(self, key: str, level: int, lines: Callable[[], list[str]]) -> None:
         """Text answers at most every 10 seconds each, so nobody can make the bot flood the chat."""
@@ -236,9 +239,54 @@ class Commands:
             self.edit_command(rest)
         elif word == "bot":
             self.configure(rest.lower().split())
+        elif word in self.settings["counters"]:
+            self.count(word, rest)
+        elif word == "zitat" and rest.split(" ")[0].lower() in ("neu", "weg"):
+            self.edit_quote(rest)
+        elif word in ("so", "erlauben"):
+            self.for_user(word, rest)
         else:
             return False
         return True
+
+    def count(self, name: str, rest: str) -> None:
+        """!tode counts up, !tode - down, !tode 5 sets it."""
+        if rest.isascii() and rest.isdigit():
+            change: dict[str, int] = {"value": int(rest[:7])}
+        else:
+            change = {"add": -1 if rest == "-" else 1}
+        s = self.store.change(lambda s: count(s, name, **change) if name in s["counters"] else None)
+        if name in s["counters"]:
+            self.say(self.counter_text(s["counters"][name]))
+
+    def edit_quote(self, rest: str) -> None:
+        action, _, text = rest.partition(" ")
+        answer: list[str] = []
+
+        def edit(s: dict[str, Any]) -> None:
+            if action.lower() == "neu":
+                answer.append(f"Zitat {add_quote(s, text)} gespeichert.")
+            elif text.strip().isdigit() and drop_quote(s, int(text)):
+                answer.append(f"Zitat {text.strip()} gelöscht.")
+            else:
+                answer.append("So geht's: !zitat neu TEXT oder !zitat weg NUMMER")
+        try:
+            self.store.change(edit)
+        except ValueError as error:
+            answer = [str(error)]
+        self.say(answer[0])
+
+    def for_user(self, word: str, rest: str) -> None:
+        try:
+            login = clean_login(rest)
+        except ValueError:
+            self.say(f"So geht's: !{word} NAME")
+            return
+        if word == "so":
+            self.say(self.shoutout(login))
+        else:
+            self.extras.permits[login] = self.clock() + 60
+            self.say(f"@{login} darf jetzt eine Minute lang Links schicken.")
 
     def edit_command(self, rest: str) -> None:
         commands = self.settings["commands"]
@@ -273,84 +321,7 @@ class Commands:
         self.say(f"Bot ist {'an' if s['on'] else 'aus'}. Effekte dürfen: {WHO_TEXT[s['who']]}, jede Person alle {s['pause']} Sekunden.")
 
 
-# ---- Twitch ----
-
-class NotReady(Exception):
-    """Not signed in, no channel, or Twitch said no."""
-
-
-class Twitch:
-    def __init__(self) -> None:
-        self.http = requests.Session()
-        self.user_id = ""
-        self.name = ""
-        self.channel_id = ""
-        self.validated = 0.0
-
-    def login(self) -> None:
-        """Twitch wants tokens checked at the start and every hour."""
-        token = read_json(login_file()).get("access_token")
-        if not token:
-            raise NotReady("Das Bot-Konto ist noch nicht angemeldet.")
-        r = self.http.get(f"{AUTH}/validate", headers={"Authorization": f"OAuth {token}"}, timeout=15)
-        if r.status_code == 401:
-            self.refresh()
-            token = read_json(login_file())["access_token"]
-            r = self.http.get(f"{AUTH}/validate", headers={"Authorization": f"OAuth {token}"}, timeout=15)
-        r.raise_for_status()
-        self.user_id, self.name = r.json()["user_id"], r.json().get("login", "")
-        self.validated = time.monotonic()
-
-    def refresh(self) -> None:
-        old = read_json(login_file())
-        r = self.http.post(f"{AUTH}/token", timeout=15, data={
-            "client_id": CLIENT_ID, "grant_type": "refresh_token", "refresh_token": old.get("refresh_token", "")})
-        if r.status_code in (400, 401):
-            raise NotReady("Die Anmeldung ist abgelaufen, das Bot-Konto muss sich neu anmelden.")
-        r.raise_for_status()
-        new = r.json()
-        write_json(login_file(), {"access_token": new["access_token"], "refresh_token": new["refresh_token"]})
-
-    def call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
-        for attempt in range(2):
-            token = read_json(login_file()).get("access_token", "")
-            r = self.http.request(method, f"{HELIX}/{path}", timeout=15, **kwargs,
-                                  headers={"Authorization": f"Bearer {token}", "Client-Id": CLIENT_ID})
-            if r.status_code != 401 or attempt:
-                break
-            self.refresh()
-        if not r.ok:
-            raise NotReady(f"Twitch {path.split('?')[0]}: {r.status_code} {r.text[:200]}")
-        return r.json() if r.content else {}
-
-    def find_channel(self, name: str) -> None:
-        if not name:
-            raise NotReady("Es ist noch kein Kanal eingestellt.")
-        found = self.call("GET", "users", params={"login": name}).get("data") or []
-        if not found:
-            raise NotReady(f"Den Kanal {name} gibt es nicht.")
-        self.channel_id = found[0]["id"]
-
-    def subscribe(self, session: str) -> None:
-        self.call("POST", "eventsub/subscriptions", json={
-            "type": "channel.chat.message", "version": "1",
-            "condition": {"broadcaster_user_id": self.channel_id, "user_id": self.user_id},
-            "transport": {"method": "websocket", "session_id": session}})
-
-    def say(self, text: str) -> None:
-        try:
-            answer = self.call("POST", "chat/messages", json={
-                "broadcaster_id": self.channel_id, "sender_id": self.user_id, "message": text[:500]})
-            for item in answer.get("data", []):
-                if not item.get("is_sent"):
-                    log(f"Nachricht nicht gesendet: {item.get('drop_reason')}")
-        except (requests.RequestException, NotReady) as error:
-            log(f"Nachricht nicht gesendet: {error}")
-
-
-def log(text: str) -> None:
-    print(text, flush=True)
-
+# ---- Connections ----
 
 _sounds: tuple[float, list[dict]] = (float("-inf"), [])
 
@@ -379,17 +350,34 @@ def on_chat(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
     source = event.get("source_broadcaster_user_id")
     if source and source != twitch.channel_id:
         return   # shared chat: written in the other streamer's channel
-    commands.handle(event["chatter_user_id"], event["message"]["text"], rank(event.get("badges") or []),
-                    event.get("chatter_user_name") or "")
+    body = event["message"]
+    commands.message({
+        "id": event.get("message_id", ""), "user": event["chatter_user_id"], "login": event.get("chatter_user_login") or "",
+        "name": event.get("chatter_user_name") or "", "level": rank(event.get("badges") or []), "text": body["text"],
+        # without emotes, whose names are often all capitals
+        "words": "".join(f.get("text", "") for f in body["fragments"] if f.get("type") != "emote") if "fragments" in body else body["text"]})
+
+
+def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
+    """Channel points: plays the reward, or gives the points back if that is not possible."""
+    settings, reward = commands.store.settings(), event["reward"]["id"]
+    mine = settings["rewards"].get(reward)
+    if mine:
+        done = settings["on"] and commands.play(mine["action"], event.get("user_name") or "", "🎁 ")
+        twitch.settle(reward, event["id"], done)
 
 
 def serve(twitch: Twitch) -> None:
-    """One connection, until it breaks (raises) and main() starts over."""
-    store = Store()
-    settings = store.settings()
+    """One connection, until it breaks (raises) and keep() starts over. The bot account listens to
+    the chat, the channel's own sign-in to its channel points."""
+    store, chat = twitch.store, twitch.who == "bot"
+    channel = store.settings()["channel"]
     twitch.login()
-    twitch.find_channel(settings["channel"])
-    commands = Commands(store, stream_control.add_event, twitch.say, sound_list)
+    twitch.find_channel(channel)
+    if not chat and twitch.user_id != twitch.channel_id:
+        raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
+    commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout)
+    handle = on_chat if chat else on_redemption
     url, first = EVENTSUB, True
     seen: deque[str] = deque(maxlen=200)
     while url:
@@ -397,20 +385,24 @@ def serve(twitch: Twitch) -> None:
             session = receive(socket, 15)["payload"]["session"]
             if first:   # after a requested reconnect the subscription moves along by itself
                 twitch.subscribe(session["id"])
-                log(f"Verbunden mit dem Chat von {settings['channel']}.")
+                log(f"Verbunden mit {'dem Chat' if chat else 'den Kanalpunkten'} von {channel}.")
             first = False
-            url = listen(socket, (session.get("keepalive_timeout_seconds") or 10) + 10, seen, twitch, commands)
+            url = listen(socket, (session.get("keepalive_timeout_seconds") or 10) + 10, seen, twitch, commands, handle)
 
 
-def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, commands: Commands) -> str:
+def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, commands: Commands, handle: Callable[..., None]) -> str:
     """Handles messages until Twitch asks to move to another address; returns that address."""
     alive = float("-inf")
     while True:
         message = receive(socket, silence)   # TimeoutError: the connection is dead
         kind, payload = message["metadata"]["message_type"], message["payload"]
-        if time.monotonic() - alive > 10:
+        if time.monotonic() - alive > 9:   # Twitch sends at least a sign of life every 10 seconds
             alive = time.monotonic()
-            commands.store.set_status(True, twitch.name)
+            if twitch.replaced():
+                raise NotReady("Neue Anmeldung, verbinde neu.")
+            report(twitch, True)
+            if twitch.who == "bot":
+                commands.extras.tick(commands.store.settings())
         if kind == "session_reconnect":
             return payload["session"]["reconnect_url"]
         if kind == "revocation":
@@ -418,27 +410,38 @@ def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, comman
         if kind == "notification" and message["metadata"]["message_id"] not in seen:
             seen.append(message["metadata"]["message_id"])
             try:
-                on_chat(payload["event"], twitch, commands)
+                handle(payload["event"], twitch, commands)
             except Exception as error:   # one odd message must not end the bot
                 log(f"Fehler bei einer Nachricht: {type(error).__name__}: {error}")
         if time.monotonic() - twitch.validated > 3600:
             twitch.login()
 
 
-def run() -> None:
-    twitch, last, wait = Twitch(), "", 5
+def report(twitch: Twitch, connected: bool, reason: str = "") -> None:
+    if twitch.who == "bot":
+        twitch.store.set_status(connected, twitch.name, reason, twitch.scopes if connected else None)
+    else:
+        twitch.store.set("points", {"connected": connected, "reason": reason, "at": time.time()})
+
+
+def keep(who: str) -> None:
+    """Keeps one connection alive forever."""
+    twitch, last, wait = Twitch(Store(), who), "", 5
     while True:
         started = time.monotonic()
         try:
             serve(twitch)
         except NotReady as error:
             reason, limit = str(error), 15
-        except (WebSocketException, requests.RequestException, OSError, KeyError, ValueError) as error:
+        except Exception as error:   # network, Twitch or a bug: say so and try again
             reason, limit = f"Verbindung weg: {type(error).__name__}", 120
         if reason != last:
             log(reason)
         last = reason
-        Store().set_status(False, reason=reason)
+        try:
+            report(twitch, False, reason)
+        except sqlite3.Error as error:
+            log(f"Status nicht gespeichert: {error}")
         wait = 5 if time.monotonic() - started > 60 else min(wait * 2, limit)
         if wait == 5:
             last = ""
@@ -446,7 +449,8 @@ def run() -> None:
 
 
 def sign_in() -> None:
-    r = requests.post(f"{AUTH}/device", data={"client_id": CLIENT_ID, "scopes": SCOPES}, timeout=15)
+    scopes = SCOPES["bot"]
+    r = requests.post(f"{AUTH}/device", data={"client_id": CLIENT_ID, "scopes": scopes}, timeout=15)
     r.raise_for_status()
     device = r.json()
     log(f"Als Bot-Konto öffnen: {device['verification_uri']}\nCode: {device['user_code']}")
@@ -454,13 +458,10 @@ def sign_in() -> None:
     while time.monotonic() < end:
         time.sleep(device["interval"])
         r = requests.post(f"{AUTH}/token", timeout=15, data={
-            "client_id": CLIENT_ID, "scopes": SCOPES, "device_code": device["device_code"],
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code"})
+            "client_id": CLIENT_ID, "scopes": scopes, "device_code": device["device_code"], "grant_type": DEVICE_GRANT})
         if r.ok:
-            token = r.json()
-            write_json(login_file(), {"access_token": token["access_token"], "refresh_token": token["refresh_token"]})
-            who = requests.get(f"{AUTH}/validate", headers={"Authorization": f"OAuth {token['access_token']}"}, timeout=15).json()
-            log(f"Angemeldet als {who.get('login')}.")
+            save_login(Store(), "bot", r.json())
+            log("Angemeldet.")
             return
     sys.exit("Der Code ist abgelaufen.")
 
@@ -472,4 +473,5 @@ if __name__ == "__main__":
         Store().change(lambda s: s.update(channel=sys.argv[2].lower().lstrip("@").strip()))
         log("Kanal gespeichert.")
     else:
-        run()
+        threading.Thread(target=keep, args=("channel",), daemon=True).start()
+        keep("bot")

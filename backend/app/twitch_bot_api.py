@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from . import ratelimit, stream_control, twitch_bot
+from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, save_login
+from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
@@ -44,9 +46,14 @@ def token(authorization: str | None = Header(default=None)) -> str:
 
 @router.post("/login")
 def start_login(request: Request) -> dict[str, Any]:
+    return start_device(request, "program")
+
+
+def start_device(request: Request, purpose: str) -> dict[str, Any]:
     ratelimit.hit(request, "bot-login", 10, 600)
+    scopes = SCOPES.get(purpose, "")
     try:
-        r = requests.post(f"{twitch_bot.AUTH}/device", data={"client_id": twitch_bot.CLIENT_ID, "scopes": ""}, timeout=15)
+        r = requests.post(f"{AUTH}/device", data={"client_id": CLIENT_ID, "scopes": scopes}, timeout=15)
         r.raise_for_status()
         device = r.json()
     except (requests.RequestException, ValueError):
@@ -57,7 +64,7 @@ def start_login(request: Request) -> dict[str, Any]:
             del _logins[old]
         if len(_logins) >= 200:
             raise HTTPException(429, "Zu viele Anmeldungen gleichzeitig.")
-        _logins[key] = {"device": device["device_code"], "end": now + device["expires_in"], "next": 0.0}
+        _logins[key] = {"device": device["device_code"], "end": now + device["expires_in"], "next": 0.0, "purpose": purpose, "scopes": scopes}
     return {"key": key, "url": device["verification_uri"], "code": device["user_code"], "interval": device.get("interval", 5)}
 
 
@@ -73,22 +80,36 @@ def finish_login(key: str) -> dict[str, Any]:
             return {"waiting": True}
         login["next"] = now + 4
     try:
-        r = requests.post(f"{twitch_bot.AUTH}/token", timeout=15, data={
-            "client_id": twitch_bot.CLIENT_ID, "scopes": "", "device_code": login["device"],
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code"})
+        r = requests.post(f"{AUTH}/token", timeout=15, data={
+            "client_id": CLIENT_ID, "scopes": login["scopes"], "device_code": login["device"],
+            "grant_type": DEVICE_GRANT})
         if not r.ok:
             return {"waiting": True}
-        # The Twitch token is only used to ask who this is, then forgotten.
-        who = requests.get(f"{twitch_bot.AUTH}/validate", headers={"Authorization": f"OAuth {r.json()['access_token']}"}, timeout=15)
+        twitch_token = r.json()
+        who = requests.get(f"{AUTH}/validate", headers={"Authorization": f"OAuth {twitch_token['access_token']}"}, timeout=15)
         who.raise_for_status()
         name = who.json()["login"]
     except (requests.RequestException, ValueError, KeyError):
         raise HTTPException(502, "Twitch antwortet gerade nicht. Bitte gleich nochmal versuchen.")
     with _lock:
         _logins.pop(key, None)
+    if login["purpose"] != "program":
+        s = store()
+        wanted = s.settings()["channel"] if login["purpose"] == "channel" else s.status().get("login") or name
+        if name.lower() != wanted.lower():
+            raise HTTPException(403, f"Im Browser war {name} angemeldet, gebraucht wird aber {wanted}. Melde dich dort um und versuche es nochmal.")
+        save_login(s, login["purpose"], twitch_token)   # the bot notices this and reconnects by itself
+        return {"connected": name}
+    # Signing in to the program only asks Twitch who this is; that token is forgotten here.
     if not may_enter(name):
         raise HTTPException(403, f"Du bist bei Twitch als {name} angemeldet. Dieses Konto darf den Bot nicht steuern.")
     return {"token": store().open_session(name), "name": name}
+
+
+@router.post("/connect/{purpose}", dependencies=[Depends(token)])
+def connect(purpose: Literal["bot", "channel"], request: Request) -> dict[str, Any]:
+    """Gives the bot new permissions, or access to the channel points."""
+    return start_device(request, purpose)
 
 
 @router.post("/logout")
@@ -103,6 +124,7 @@ class Settings(BaseModel):
     on: bool | None = None
     who: Literal["alle", "subs", "vips", "mods"] | None = None
     pause: int | None = Field(default=None, ge=0, le=3600)
+    corner: Literal["oben-links", "oben-rechts", "unten-links", "unten-rechts"] | None = None
 
 
 class Switch(BaseModel):
@@ -120,10 +142,58 @@ class Fire(BaseModel):
     name: str = Field(max_length=60)
 
 
+class Counter(BaseModel):
+    label: str = Field(max_length=60)
+    emoji: str = Field(default="", max_length=8)
+    old: str = Field(default="", max_length=60)
+
+
+class CounterChange(BaseModel):
+    add: int = Field(default=0, ge=-1000, le=1000)
+    value: int | None = Field(default=None, ge=0, le=999_999)
+    show: bool | None = None
+
+
+class Quote(BaseModel):
+    text: str = Field(max_length=2000)
+
+
+class Timer(BaseModel):
+    id: str = Field(default="", max_length=20)
+    text: str = Field(max_length=2000)
+    minutes: int = Field(ge=5, le=240)
+    on: bool = True
+
+
+class Welcome(BaseModel):
+    on: bool
+    text: str = Field(min_length=1, max_length=400)
+    action: str = Field(default="", max_length=60)
+
+
+class Entrance(BaseModel):
+    login: str = Field(max_length=100)
+    action: str = Field(max_length=60)
+
+
+class Guard(BaseModel):
+    links: bool
+    spam: bool
+    allowed: list[str] = Field(max_length=50)
+
+
+class Reward(BaseModel):
+    title: str = Field(min_length=1, max_length=45)
+    cost: int = Field(ge=1, le=1_000_000)
+    action: str = Field(max_length=60)
+
+
 def state(session: str) -> dict[str, Any]:
     s = store()
     settings, status = s.settings(), s.status()
-    alive = bool(status.get("connected")) and time.time() - status.get("at", 0) < ALIVE
+    fresh = lambda x: bool(x.get("connected")) and time.time() - x.get("at", 0) < ALIVE
+    alive, points = fresh(status), s.get("points")
+    missing = set(SCOPES["bot"].split()) - set(status.get("scopes", []))
     return {
         "me": s.session(session), "channel": settings["channel"], "bot": status.get("login", ""),
         "connected": alive, "reason": "" if alive else status.get("reason") or "Der Bot ist gerade nicht erreichbar.",
@@ -131,6 +201,12 @@ def state(session: str) -> dict[str, Any]:
         "commands": [{"name": k, "text": v} for k, v in sorted(settings["commands"].items())],
         "effects": [{"name": plain(word), "label": word, "emoji": e[2]} for word, e in twitch_bot.EFFECTS.items()],
         "sounds": [{"name": plain(x["label"]), "label": x["label"], "emoji": x["emoji"], "dur": x["dur"]} for x in twitch_bot.sound_list()],
+        "counters": [{"name": k, **v} for k, v in settings["counters"].items()], "corner": settings["corner"],
+        "quotes": settings["quotes"][::-1], "timers": settings["timers"], "welcome": settings["welcome"],
+        "entrances": [{"login": k, "action": v} for k, v in sorted(settings["entrances"].items())],
+        "guard": settings["guard"], "guardProblem": s.get("guard_problem").get("text", ""), "needsRights": bool(missing),
+        "rewards": [{"id": k, **v} for k, v in settings["rewards"].items()],
+        "points": {"connected": fresh(points), "reason": points.get("reason", "")},
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -180,3 +256,131 @@ def fire(body: Fire, request: Request) -> dict[str, bool]:
         raise HTTPException(404, "Das gibt es nicht.")
     stream_control.add_event(found[0], found[1], sound=found[2])
     return {"ok": True}
+
+
+# ---- Extras ----
+
+def edit(session: str, change: Any) -> dict[str, Any]:
+    try:
+        store().change(change)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    return state(session)
+
+
+def known_action(name: str) -> str:
+    name = plain(name)
+    if not twitch_bot.find(name, twitch_bot.sound_list()):
+        raise HTTPException(400, "Bitte einen Effekt oder Sound auswählen.")
+    return name
+
+
+@router.post("/counters")
+def save_counter(body: Counter, session: str = Depends(token)) -> dict[str, Any]:
+    names = twitch_bot.taken(twitch_bot.sound_list())
+    return edit(session, lambda s: put_counter(s, body.label, body.emoji, names, body.old))
+
+
+@router.patch("/counters/{name}")
+def change_counter(name: str, body: CounterChange, session: str = Depends(token)) -> dict[str, Any]:
+    def change(s: dict[str, Any]) -> None:
+        if name not in s["counters"]:
+            raise ValueError("Diesen Zähler gibt es nicht mehr.")
+        if body.show is not None:
+            s["counters"][name]["show"] = body.show
+        count(s, name, body.add, body.value)
+    return edit(session, change)
+
+
+@router.delete("/counters/{name}")
+def delete_counter(name: str, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["counters"].pop(name, None))
+
+
+@router.post("/quotes")
+def save_quote(body: Quote, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: add_quote(s, body.text))
+
+
+@router.delete("/quotes/{number}")
+def delete_quote(number: int, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: drop_quote(s, number))
+
+
+@router.post("/timers")
+def save_timer(body: Timer, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: put_timer(s, body.text, body.minutes, body.on, body.id))
+
+
+@router.delete("/timers/{timer}")
+def delete_timer(timer: str, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s.update(timers=[t for t in s["timers"] if t["id"] != timer]))
+
+
+@router.put("/welcome")
+def save_welcome(body: Welcome, session: str = Depends(token)) -> dict[str, Any]:
+    action = known_action(body.action) if body.action else ""
+    return edit(session, lambda s: s.update(welcome={"on": body.on, "text": " ".join(body.text.split()) or "Willkommen, {name}!", "action": action}))
+
+
+@router.put("/entrances")
+def save_entrance(body: Entrance, session: str = Depends(token)) -> dict[str, Any]:
+    action = known_action(body.action)
+
+    def change(s: dict[str, Any]) -> None:
+        if len(s["entrances"]) >= 200:
+            raise ValueError("Mehr als 200 Auftritte gehen nicht.")
+        s["entrances"][clean_login(body.login)] = action
+    return edit(session, change)
+
+
+@router.delete("/entrances/{login}")
+def delete_entrance(login: str, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["entrances"].pop(login, None))
+
+
+@router.put("/guard")
+def save_guard(body: Guard, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s.update(guard={
+        "links": body.links, "spam": body.spam, "allowed": sorted({clean_domain(d) for d in body.allowed if d.strip()})}))
+
+
+def channel_client() -> Twitch:
+    client = Twitch(store(), "channel")
+    client.find_channel(store().settings()["channel"])
+    return client
+
+
+def points_problem(error: Exception) -> HTTPException:
+    text = str(error)
+    if "DUPLICATE" in text:
+        return HTTPException(400, "Eine Belohnung mit diesem Namen gibt es schon.")
+    if "TOO_MANY" in text:
+        return HTTPException(400, "Twitch erlaubt höchstens 50 Belohnungen.")
+    if isinstance(error, NotReady) and error.status == 403:
+        return HTTPException(400, "Twitch erlaubt das nicht. Kanalpunkte gibt es nur für Affiliates und Partner.")
+    if isinstance(error, NotReady) and not error.status:
+        return HTTPException(400, text)
+    return HTTPException(502, "Twitch antwortet gerade nicht richtig. Bitte gleich nochmal versuchen.")
+
+
+@router.post("/rewards")
+def save_reward(body: Reward, session: str = Depends(token)) -> dict[str, Any]:
+    action, title = known_action(body.action), " ".join(body.title.split())
+    if not title:
+        raise HTTPException(400, "Die Belohnung braucht einen Namen.")
+    try:
+        reward = channel_client().add_reward(title, body.cost)
+    except (NotReady, requests.RequestException) as error:
+        raise points_problem(error)
+    return edit(session, lambda s: s["rewards"].update({reward: {"title": title, "cost": body.cost, "action": action}}))
+
+
+@router.delete("/rewards/{reward}")
+def delete_reward(reward: str, session: str = Depends(token)) -> dict[str, Any]:
+    if reward in store().settings()["rewards"]:
+        try:
+            channel_client().remove_reward(reward)
+        except (NotReady, requests.RequestException) as error:
+            raise points_problem(error)
+    return edit(session, lambda s: s["rewards"].pop(reward, None))

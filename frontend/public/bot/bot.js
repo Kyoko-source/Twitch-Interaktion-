@@ -39,7 +39,7 @@ async function call(method, path, body) {
 }
 
 function forget() {
-  session = ""; state = null; draft = null;
+  session = ""; state = null; draft = null; link = null; sub = "";
   localStorage.removeItem("bot.session");
   showLogin();
 }
@@ -99,7 +99,7 @@ async function startLogin(event) {
 
 // ---- Pages ----
 
-const PAGES = { start: ["🏠", "Start"], commands: ["💬", "Eigene Befehle"], effects: ["✨", "Effekte & Sounds"], settings: ["⚙️", "Einstellungen"] };
+const PAGES = { start: ["🏠", "Start"], commands: ["💬", "Eigene Befehle"], effects: ["✨", "Effekte & Sounds"], extras: ["🧩", "Extras"], settings: ["⚙️", "Einstellungen"] };
 const all = () => [...state.effects, ...state.sounds];
 const ago = (at) => { const s = state.now - at; return s < 60 ? "gerade eben" : s < 3600 ? `vor ${Math.floor(s / 60)} Min.` : s < 86400 ? `vor ${Math.floor(s / 3600)} Std.` : `vor ${Math.floor(s / 86400)} T.`; };
 const toggle = (on, label, onclick) => el("button", { className: "switch", role: "switch", "aria-checked": String(on), "aria-label": label, onclick });
@@ -110,7 +110,7 @@ function render() {
   const active = document.activeElement, focus = active?.id, scroll = app.querySelector("main")?.scrollTop || 0;
   const caret = active?.selectionStart;
   const status = offline ? "Keine Verbindung" : state.connected ? (state.on ? "Bot läuft" : "Bot ist aus") : "Bot nicht verbunden";
-  const main = el("main", {}, { start: pageStart, commands: pageCommands, effects: pageEffects, settings: pageSettings }[page]());
+  const main = el("main", {}, (link ? pageConnect : { start: pageStart, commands: pageCommands, effects: pageEffects, extras: pageExtras, settings: pageSettings }[page])());
   app.replaceChildren(el("div", { className: "shell" },
     el("nav", { "aria-label": "Bereiche" },
       el("div", { className: "brand" }, el("span", {}, "🤖"), "Fyokos Handlanger"),
@@ -125,9 +125,16 @@ function render() {
   }
 }
 
+/** Asks before something unsaved is lost. */
+function leave() {
+  if (draft && draft.dirty && !confirm("Das ist noch nicht gespeichert. Trotzdem weggehen?")) return false;
+  draft = null;
+  return true;
+}
+
 function go(id) {
-  if (draft && draft.dirty && !confirm("Der Befehl ist noch nicht gespeichert. Trotzdem weggehen?")) return;
-  page = id; draft = null; search = "";
+  if (!leave()) return;
+  page = id; search = ""; sub = ""; link = null;
   render();
   app.querySelector("main").scrollTop = 0;
 }
@@ -250,6 +257,8 @@ function pageSettings() {
     el("div", { className: "card" }, el("h2", {}, "Wie lange muss jeder danach warten?"), el("div", { className: "choices" },
       times.map(([seconds, label, hint]) => choice(state.pause === seconds, label, hint, { pause: seconds }))),
     el("p", {}, el("br")), el("p", { className: "soft" }, "Zwischen zwei Effekten liegen immer mindestens 10 Sekunden. Für Mods gilt keine Wartezeit.")),
+    el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Bot-Konto"), el("p", { className: "soft" }, `${state.bot || "Noch keins"} schreibt im Chat`)),
+      el("button", { className: "btn", onclick: () => connect("bot") }, "Neu verbinden")),
     el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Anmeldung"), el("p", { className: "soft" }, `Angemeldet als ${state.me}`)),
       el("button", { className: "btn", onclick: async () => { try { await call("POST", "logout"); } catch { /* signed out here anyway */ } if (session) forget(); } }, "Abmelden")),
   ];
@@ -277,3 +286,20 @@ async function refresh() {
 if (session) refresh(); else showLogin();
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+// The program may stay open for days: load a new version by itself, but never while someone is busy.
+const FILES = ["bot.js", "extras.js", "bot.css"];
+let loaded = "";
+async function checkVersion() {
+  try {
+    const now = (await Promise.all(FILES.map(async (file) => {
+      const response = await fetch(file, { cache: "no-store" });
+      if (!response.ok) throw new Error("offline");
+      return response.text();
+    }))).join();
+    if (!loaded) loaded = now;
+    else if (now !== loaded && session && !draft && !link && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) location.reload();
+  } catch { /* server restarting */ }
+}
+checkVersion();
+setInterval(checkVersion, 120000);

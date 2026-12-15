@@ -34,6 +34,16 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 
 .scHud { position: absolute; z-index: 3; left: 4vw; right: 4vw; top: 4vw; display: flex; justify-content: space-between; font: 700 1.8vw / 1 "Courier New", monospace; color: #b9ffc8; text-shadow: 0 0 1vw #3f6; }
 
+/* Counters of the chat bot */
+.scBoard { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; }
+.scBoard.at-oben-links { top: 2vw; left: 2vw; }
+.scBoard.at-oben-rechts { top: 2vw; right: 2vw; align-items: flex-end; }
+.scBoard.at-unten-links { bottom: 2vw; left: 2vw; }
+.scBoard.at-unten-rechts { bottom: 2vw; right: 2vw; align-items: flex-end; }
+.scBoard div { margin: 0.25vw 0; padding: 0.5vw 1vw; border-radius: 0.9vw; background: rgba(20, 17, 31, 0.78); color: #fff; font-weight: 700; font-size: 1.5vw; line-height: 1.2; white-space: nowrap; }
+.scBoard b { display: inline-block; margin-left: 0.4vw; color: #ffd84a; font-size: 1.9vw; animation: scPop 0.5s ease-out both; }
+@keyframes scPop { 0% { transform: scale(1); } 35% { transform: scale(1.9); } 100% { transform: scale(1); } }
+
 /* Big reaction words */
 .scText { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .scText b { font: italic 900 17vw / 0.9 Inter, system-ui, sans-serif; letter-spacing: -0.02em; animation: scSlam 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both, scBreath 0.5s ease-in-out 0.7s infinite alternate; }

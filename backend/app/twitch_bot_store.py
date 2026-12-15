@@ -13,7 +13,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 60, "off": [], "commands": {}}
+DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 60, "off": [], "commands": {},
+                            "counters": {"tode": {"label": "Tode", "emoji": "💀", "value": 0, "show": True}}, "corner": "oben-links",
+                            "quotes": [], "timers": [], "welcome": {"on": False, "text": "Willkommen im Stream, {name}! 💜", "action": ""},
+                            "entrances": {}, "guard": {"links": False, "spam": False, "allowed": ["twitch.tv", "my-aviary.de"]},
+                            "rewards": {}}
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 
@@ -39,6 +43,7 @@ class Store:
             db.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, login TEXT NOT NULL, created REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS seen (user TEXT PRIMARY KEY, first REAL NOT NULL, entered REAL NOT NULL DEFAULT 0)")
             yield db
             db.execute("COMMIT")
         except BaseException:
@@ -78,14 +83,32 @@ class Store:
             self._set(db, "settings", settings)
             return settings
 
+    def get(self, key: str) -> dict[str, Any]:
+        with self.db() as db:
+            return self._get(db, key)
+
+    def set(self, key: str, value: dict[str, Any]) -> None:
+        with self.db() as db:
+            self._set(db, key, value)
+
+    def meet(self, user: str) -> bool:
+        """Remembers a chatter; True the very first time."""
+        with self.db() as db:
+            return db.execute("INSERT OR IGNORE INTO seen(user, first) VALUES (?, ?)", (user, time.time())).rowcount == 1
+
+    def enter(self, user: str, pause: float) -> bool:
+        with self.db() as db:
+            return db.execute("UPDATE seen SET entered=? WHERE user=? AND entered < ?", (time.time(), user, time.time() - pause)).rowcount == 1
+
     def status(self) -> dict[str, Any]:
         with self.db() as db:
             return self._get(db, "status")
 
-    def set_status(self, connected: bool, login: str = "", reason: str = "") -> None:
+    def set_status(self, connected: bool, login: str = "", reason: str = "", scopes: set[str] | None = None) -> None:
         with self.db() as db:
             old = self._get(db, "status")
-            self._set(db, "status", {"connected": connected, "login": login or old.get("login", ""), "reason": reason, "at": time.time()})
+            self._set(db, "status", {"connected": connected, "login": login or old.get("login", ""), "reason": reason, "at": time.time(),
+                                   "scopes": sorted(scopes) if scopes is not None else old.get("scopes", [])})
 
     def add_log(self, name: str, text: str) -> None:
         with self.db() as db:
@@ -122,7 +145,7 @@ def put_command(settings: dict[str, Any], name: str, text: str, taken: set[str],
         raise ValueError("Der Befehl braucht einen Namen aus Buchstaben oder Zahlen.")
     if len(name) > 30:
         raise ValueError("Der Name darf höchstens 30 Zeichen haben.")
-    if name in taken:
+    if name in taken or name in settings["counters"]:
         raise ValueError(f"!{name} ist schon vergeben.")
     if not text:
         raise ValueError("Der Befehl macht noch nichts.")

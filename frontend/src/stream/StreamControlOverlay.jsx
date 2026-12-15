@@ -50,6 +50,7 @@ export function StreamControlOverlay() {
   const muted = params.get("muted") === "1";
   const [layers, setLayers] = useState([]);
   const [ad, setAd] = useState(null);
+  const [board, setBoard] = useState({ counters: [], corner: "" });   // counters of the chat bot
   const canvas = useRef(null);
   const engine = useRef(null);
   const stops = useRef(new Map());
@@ -131,6 +132,8 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links" };
+          setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
           for (const event of data.events || []) {
             if (event.id <= lastId.current) continue;
@@ -168,6 +171,11 @@ export function StreamControlOverlay() {
     <div className="scRoot">
       {layers.map((fx) => <Layer key={fx.key} fx={fx} />)}
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
+      {board.counters.length > 0 && (
+        <div className={`scBoard at-${board.corner}`}>
+          {board.counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
+        </div>
+      )}
       {ad && (
         <div className={`scAd${ad.leaving ? " leaving" : ""}`} key={ad.key}>
           <video src={ad.src} autoPlay playsInline muted={muted} onEnded={() => { setAd((a) => (a ? { ...a, leaving: true } : a)); later(900, () => setAd(null)); }} onError={() => setAd(null)} />

@@ -8,10 +8,12 @@ function feed(page) {
   const state = { events: [], id: 0 };
   page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/api/stream-control")) return route.fulfill({ json: { server_time: Date.now() / 1000, last_id: state.id, events: state.events } });
+    if (path.endsWith("/api/stream-control")) return route.fulfill({ json: { server_time: Date.now() / 1000, last_id: state.id, events: state.events, ...state.board } });
     return route.fulfill({ json: [] });
   });
-  return (effect, extra = {}) => { state.id += 1; state.events = [...state.events.slice(-10), { id: state.id, effect, duration: 4, video: null, created: Date.now() / 1000, ...extra }]; };
+  const fire = (effect, extra = {}) => { state.id += 1; state.events = [...state.events.slice(-10), { id: state.id, effect, duration: 4, video: null, created: Date.now() / 1000, ...extra }]; };
+  fire.board = (board) => { state.board = board; };
+  return fire;
 }
 
 test.describe("overlay", () => {
@@ -37,6 +39,21 @@ test.describe("overlay", () => {
       await expect(page.locator(".scEffect")).toHaveCount(0, { timeout: 4000 });
     }
     expect(errors).toEqual([]);
+  });
+
+  test("shows the counters of the bot in the chosen corner", async ({ page }) => {
+    const fire = feed(page), tode = (value) => ({ name: "tode", label: "Tode", emoji: "💀", value });
+    fire.board({ counters: [tode(3), { name: "siege", label: "Siege", emoji: "🏆", value: 12 }], corner: "unten-rechts" });
+    await page.goto("/stream/control");
+    await expect(page.locator(".scBoard div")).toHaveText(["💀 Tode 3", "🏆 Siege 12"]);
+    const box = await page.locator(".scBoard").boundingBox();
+    expect(box.x + box.width).toBeGreaterThan(1850);
+    expect(box.y).toBeGreaterThan(850);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/zaehler.png` });
+    fire.board({ counters: [tode(4)], corner: "oben-links" });
+    await expect(page.locator(".scBoard div")).toHaveText(["💀 Tode 4"]);
+    fire.board({ counters: [] });
+    await expect(page.locator(".scBoard")).toHaveCount(0);
   });
 
   test("Werbung plays the chosen video full screen and hides when it ends", async ({ page }) => {
