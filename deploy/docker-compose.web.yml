@@ -33,6 +33,8 @@ services:
       - ../game-releases/kinderparadies/web:/usr/share/nginx/html/standalone/kinderparadies:ro
       - ../game-releases/cookie-crisis/web:/usr/share/nginx/html/standalone/cookie-crisis:ro
       - ../game-releases/kinderparadies/downloads:/usr/share/nginx/html/downloads:ro
+      # StudyBloom (private tablet app): version.json + signed APKs for in-app updates.
+      - ../game-releases/studybloom:/usr/share/nginx/html/studybloom:ro
 
   caddy:
     image: caddy:2-alpine
