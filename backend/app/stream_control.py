@@ -48,6 +48,15 @@ def row(r) -> dict[str, Any]:
     return {"id": r["id"], "effect": r["effect"], "duration": r["duration"], "video": r["video"], "sound": r["sound"], "created": r["created"]}
 
 
+def add_event(effect: str, duration: int, video: str | None = None, sound: str | None = None) -> dict[str, Any]:
+    """Puts an effect on stream; used by the admin area and the Twitch chat bot."""
+    with economy().connection(write=True) as db:
+        ensure_table(db)
+        cur = db.execute("INSERT INTO stream_events(effect, duration, video, sound, created) VALUES (?, ?, ?, ?, ?)",
+                         (effect, duration, video, sound, time.time()))
+        return row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
 @router.get("/api/stream-control")
 def feed(response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
@@ -68,11 +77,8 @@ def fire(body: Fire, request: Request) -> dict[str, Any]:
         raise HTTPException(400, "Bitte einen Sound auswählen.")
     if body.effect == "ad" and body.video not in VIDEOS:
         raise HTTPException(400, "Bitte ein Werbevideo auswählen.")
-    with economy().connection(write=True) as db:
-        ensure_table(db)
-        cur = db.execute("INSERT INTO stream_events(effect, duration, video, sound, created) VALUES (?, ?, ?, ?, ?)",
-                         (body.effect, body.duration, body.video if body.effect == "ad" else None, body.sound if body.effect == "sound" else None, time.time()))
-        event = row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
+    event = add_event(body.effect, body.duration, body.video if body.effect == "ad" else None,
+                      body.sound if body.effect == "sound" else None)
     label = VIDEOS.get(body.video or "", "") if body.effect == "ad" else ""
     stopped = {"stop": "Alle Effekte gestoppt.", "sound-stop": "Alle Sounds gestoppt."}
     return {"event": event, "message": stopped.get(body.effect) or f"Läuft im Stream{': ' + label if label else ''}."}

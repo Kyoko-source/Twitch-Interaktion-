@@ -17,6 +17,22 @@ services:
       retries: 5
       start_period: 30s
 
+  # Twitch chat bot (backend/app/twitch_bot.py). The client ID is public; the sign-in is in /data.
+  bot:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.twitch_bot"]
+    restart: unless-stopped
+    environment:
+      TWITCH_BOT_CLIENT_ID: qr1j6vm7to0dlnildlaw0hz0y3sa5h
+    volumes:
+      - backend_data:/data
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+
   frontend:
     build:
       context: ../frontend
