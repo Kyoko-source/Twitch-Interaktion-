@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Bell, Check, Hash, Lock, MessageCircle, Palette, Search, Send, UserRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bell, Check, Hash, Lock, Mail, MessageCircle, Palette, Search, Send, UserRound } from "lucide-react";
 import { refreshChatUnread, setActiveChat } from "../ui/ChatNotifier";
 import { api } from "../api";
 import { EmptyLogin, LevelChip, ProfileLink, RoleBadge, profileHref, userRole } from "./shared";
+import { PiaLetters } from "./PiaLetters";
 import { chatStyleClass } from "../ui/chatStyles.js";
 import "./chat.css";
 
@@ -150,7 +151,7 @@ export function ChatPage({ user, setPage, unread = { total: 0, conversations: []
     if (!user) return undefined;
     let alive = true;
     async function loadMessages() {
-      const path = mode === "global" ? "/api/chat/global" : selectedUser ? `/api/chat/private/${encodeURIComponent(selectedUser)}` : "";
+      const path = mode === "global" ? "/api/chat/global" : mode === "private" && selectedUser ? `/api/chat/private/${encodeURIComponent(selectedUser)}` : "";
       if (!path) {
         setMessages([]);
         setLoading(false);
@@ -271,6 +272,12 @@ export function ChatPage({ user, setPage, unread = { total: 0, conversations: []
           <span className="cConvIcon"><Hash size={18} /></span>
           <span className="cConvText"><b>Globalchat</b><small>{onlineUsers.length} online</small></span>
         </button>
+        {userRole(user) === "publisher" && (
+          <button type="button" className={`cConv cGlobal${mode === "pia" ? " active" : ""}`} onClick={() => setMode("pia")}>
+            <span className="cConvIcon"><Mail size={18} /></span>
+            <span className="cConvText"><b>Schreibe Pia eine Nachricht</b><small>Briefkasten in StudyBloom</small></span>
+          </button>
+        )}
         {onlineUsers.length > 0 && (
           <div className="cOnlineStrip" aria-label="Gerade online">
             {onlineUsers.slice(0, 12).map((member) => (
@@ -296,7 +303,7 @@ export function ChatPage({ user, setPage, unread = { total: 0, conversations: []
         </div>
       </aside>
 
-      <div className="cMain">
+      {mode === "pia" ? <PiaLetters onBack={() => { setSelectedUser(""); setMode("private"); }} /> : <div className="cMain">
         <header className="cHead">
           <button type="button" className="cBack" onClick={() => (mode === "private" ? setSelectedUser("") : setMode("private"))} aria-label="Zur Übersicht"><ArrowLeft size={18} /></button>
           {mode === "global" ? (
@@ -377,7 +384,7 @@ export function ChatPage({ user, setPage, unread = { total: 0, conversations: []
           {body.length > 1000 && <small className="cCount">{1200 - body.length}</small>}
           <button type="submit" className="cSend" disabled={!body.trim() || (mode === "private" && !selectedUser)} aria-label="Senden"><Send size={18} /></button>
         </form>
-      </div>
+      </div>}
     </section>
   );
 }

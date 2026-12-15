@@ -116,3 +116,13 @@
 @media (prefers-reduced-motion: reduce) {
   .cGroup, .cStyleMenu { animation: none; }
 }
+
+/* Letters to Pia (publisher only) */
+.cLetter { flex: none; width: min(100%, 620px); margin: 0 auto; padding: 14px 16px 10px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid var(--c-line); }
+.cLetter p { margin: 0 0 10px; color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.cLetter footer { display: flex; align-items: center; gap: 12px; color: #a79db6; font-size: 12px; }
+.cLetter footer span { display: inline-flex; align-items: center; gap: 5px; color: #f0abfc; font-weight: 600; }
+.cLetter footer span.read { color: #86efac; }
+.cLetter footer small { flex: 1; font-size: 12px; text-align: right; }
+.cLetter footer button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: #a79db6; box-shadow: none; }
+.cLetter footer button:hover { background: rgba(251, 113, 133, .15); color: #fecdd3; }
