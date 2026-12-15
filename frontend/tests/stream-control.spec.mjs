@@ -45,7 +45,7 @@ test.describe("overlay", () => {
     await page.waitForTimeout(1500);
     fire("ad", { video: "after-play" });
     const video = page.locator(".scAd video");
-    await expect(video).toHaveAttribute("src", "/stream-media/after-play.mp4", { timeout: 4000 });
+    await expect(video).toHaveAttribute("src", "/stream-media/after-play-nachtschicht.mp4", { timeout: 4000 });
     await expect(page.locator(".scAdTag")).toContainText("WERBUNG");
     await page.waitForFunction(() => { const v = document.querySelector(".scAd video"); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/ad.png` });

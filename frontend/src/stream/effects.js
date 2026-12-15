@@ -66,7 +66,7 @@ export const EFFECTS = [
 
 export const VIDEOS = [
   { id: "marelle-trailer", label: "Marelle Trailer", file: "/stream-media/marelle-trailer.mp4", thumb: 4 },
-  { id: "after-play", label: "After Play Trailer", file: "/stream-media/after-play.mp4", thumb: 40 },
+  { id: "after-play", label: "After Play Trailer", file: "/stream-media/after-play-nachtschicht.mp4", thumb: 36 },
 ];
 
 // Soundboard files live on the server only (tools/publish-stream-sounds.mjs).
