@@ -257,8 +257,9 @@ function pageSettings() {
     el("div", { className: "card" }, el("h2", {}, "Wie lange muss jeder danach warten?"), el("div", { className: "choices" },
       times.map(([seconds, label, hint]) => choice(state.pause === seconds, label, hint, { pause: seconds }))),
     el("p", {}, el("br")), el("p", { className: "soft" }, "Zwischen zwei Effekten liegen immer mindestens 10 Sekunden. Für Mods gilt keine Wartezeit.")),
-    el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Bot-Konto"), el("p", { className: "soft" }, `${state.bot || "Noch keins"} schreibt im Chat`)),
-      el("button", { className: "btn", onclick: () => connect("bot") }, "Neu verbinden")),
+    el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Bot-Konto"), el("p", { className: "soft" }, `${state.bot || "Noch keins"} schreibt im Chat. Der Name im Chat ist immer der Name dieses Twitch-Kontos.`)),
+      el("button", { className: "btn", onclick: () => connect("bot") }, "Neu verbinden"),
+      el("button", { className: "btn", onclick: () => connect("new-bot") }, "Anderes Konto nehmen")),
     el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Anmeldung"), el("p", { className: "soft" }, `Angemeldet als ${state.me}`)),
       el("button", { className: "btn", onclick: async () => { try { await call("POST", "logout"); } catch { /* signed out here anyway */ } if (session) forget(); } }, "Abmelden")),
   ];

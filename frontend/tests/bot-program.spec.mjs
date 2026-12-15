@@ -97,6 +97,10 @@ test("bot program: sign in, own commands, effects and settings", async ({ page, 
   await page.getByRole("button", { name: /^5 Minuten/ }).click();
   await expect(page.getByRole("button", { name: /^5 Minuten/ })).toHaveAttribute("aria-pressed", "true");
   await shot("6-einstellungen");
+  await page.getByRole("button", { name: "Anderes Konto nehmen" }).click();
+  await expect(page.getByRole("heading", { name: "Das neue Bot-Konto verbinden" })).toBeVisible();
+  await page.getByRole("button", { name: "Zurück" }).click();
+  expect(calls.pop()[1]).toBe("connect/new-bot");
   expect(calls).toEqual([
     ["PATCH", "settings", { on: false }], ["POST", "fire", { name: "stopp" }],
     ["POST", "commands", { name: "pizza", text: "!konfetti !tuturu GG {name}", old: "" }],
@@ -144,9 +148,12 @@ test("bot program: every extra has its own simple page", async ({ page }) => {
   await button("← Alle Extras").click();
   await page.locator("#extra-timers").click();
   await page.locator("#text").fill("Discord!");
-  await page.locator("#minutes").selectOption("30");
+  await page.locator("#minutes").fill("0");
   await button("Speichern").click();
-  await expect(page.locator(".list li")).toContainText("alle 30 Minuten");
+  await expect(page.locator("#toast")).toHaveText("Bitte 1 bis 240 Minuten eintragen.");
+  await page.locator("#minutes").fill("7");
+  await button("Speichern").click();
+  await expect(page.locator(".list li")).toContainText("alle 7 Minuten");
   await shot("9-nachrichten");
   await page.getByRole("switch").click();
   await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
@@ -182,7 +189,7 @@ test("bot program: every extra has its own simple page", async ({ page }) => {
   const plus = ["PATCH", "counters/tode", { add: 1 }];
   expect(calls).toEqual([
     plus, plus, ["POST", "counters", { label: "Siege", emoji: "", old: "" }], ["POST", "quotes", { text: "Neu" }],
-    ["POST", "timers", { id: "", text: "Discord!", minutes: 30, on: true }], ["POST", "timers", { id: "a", text: "Discord!", minutes: 30, on: false }],
+    ["POST", "timers", { id: "", text: "Discord!", minutes: 7, on: true }], ["POST", "timers", { id: "a", text: "Discord!", minutes: 7, on: false }],
     ["PUT", "welcome", { on: true, text: "Willkommen, {name}!", action: "konfetti" }], ["PUT", "entrances", { login: "mia", action: "tuturu" }],
     ["PUT", "guard", { links: false, spam: false, allowed: ["twitch.tv", "youtube.com"] }], ["PUT", "guard", { links: true, spam: false, allowed: ["twitch.tv", "youtube.com"] }],
     ["POST", "connect/channel", null], ["POST", "login/c", null], ["POST", "rewards", { title: "Pizza!", cost: 500, action: "pizza" }],

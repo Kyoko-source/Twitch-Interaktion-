@@ -6,7 +6,7 @@ let sub = "", link = null;
 const EXTRAS = {
   counters: ["💀", "Zähler", "Zählt Tode und mehr, live im Stream", () => state.counters.map((c) => `${c.label}: ${c.value}`).join(" · ") || "Noch keine"],
   quotes: ["💬", "Zitate", "Lustige Sprüche sammeln", () => `${state.quotes.length} gespeichert`],
-  timers: ["⏰", "Regelmäßige Nachrichten", "Zum Beispiel dein Discord", () => { const n = state.timers.filter((t) => t.on).length; return n ? `${n} aktiv` : "Aus"; }],
+  timers: ["⏰", "Auto-Nachrichten", "Schreibt alle paar Minuten, z. B. deinen Discord", () => { const n = state.timers.filter((t) => t.on).length; return n ? `${n} aktiv` : "Aus"; }],
   welcome: ["👋", "Begrüßung", "Neue begrüßen, Stammgäste mit Sound", () => `${state.welcome.on ? "An" : "Aus"}${state.entrances.length ? ` · Auftritte: ${state.entrances.length}` : ""}`],
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
@@ -76,16 +76,18 @@ const SUBPAGES = {
     el("ul", { className: "list" }, state.quotes.map((q) => el("li", {}, el("b", { className: "soft" }, String(q.n)), el("span", { className: "grow" }, q.text), remove(`quotes/${q.n}`, `Zitat ${q.n}`)))),
   ],
   timers: () => [
-    el("p", { className: "soft" }, "Der Bot schreibt das von allein, aber nur wenn im Chat gerade etwas los ist."),
+    el("p", { className: "soft" }, "Der Bot schreibt das von allein in den Chat. Er wartet aber, bis seit dem letzten Mal mindestens 5 Nachrichten von Zuschauern kamen, damit er nicht allein redet."),
     el("div", { className: "card form" }, el("h2", {}, value("id") ? "Nachricht ändern" : "Neue Nachricht"),
       field("text", "Was soll der Bot schreiben?", { area: true, max: 450, hint: "Komm auf unseren Discord: discord.gg/…" }),
-      el("label", { htmlFor: "minutes" }, "Wie oft?"),
-      el("select", { id: "minutes", onchange: (e) => { put("minutes", Number(e.target.value)); e.target.blur(); } },
-        [...new Set([10, 15, 20, 30, 45, 60, 120, value("minutes", 20)])].sort((a, b) => a - b).map((m) => el("option", { value: m, selected: m === value("minutes", 20) }, `alle ${m} Minuten`))),
-      saveRow("Speichern", () => submit("POST", "timers", { id: value("id"), text: value("text"), minutes: value("minutes", 20), on: value("on", true) }))),
+      field("minutes", "Alle wie viele Minuten? (1 bis 240)", { type: "number", small: true }, "20"),
+      saveRow("Speichern", () => {
+        const minutes = Number(value("minutes", "20"));
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) return toast("Bitte 1 bis 240 Minuten eintragen.");
+        return submit("POST", "timers", { id: value("id"), text: value("text"), minutes, on: value("on", true) });
+      })),
     el("ul", { className: "list" }, state.timers.map((t) => el("li", {},
       toggle(t.on, `„${t.text}“ schreiben`, () => act("POST", "timers", { ...t, on: !t.on })),
-      el("div", { className: "grow" }, t.text, el("div", { className: "soft" }, `alle ${t.minutes} Minuten`)), edit("Nachricht", { ...t }), remove(`timers/${t.id}`, "Nachricht")))),
+      el("div", { className: "grow" }, t.text, el("div", { className: "soft" }, t.minutes === 1 ? "jede Minute" : `alle ${t.minutes} Minuten`)), edit("Nachricht", { ...t }), remove(`timers/${t.id}`, "Nachricht")))),
   ],
   welcome: () => {
     const save = (on) => submit("PUT", "welcome", { on, text: value("text", state.welcome.text) || state.welcome.text, action: value("action", state.welcome.action) });
@@ -143,7 +145,7 @@ const SUBPAGES = {
 
 async function connect(purpose) {
   if (!leave()) return;
-  const mine = link = { who: purpose === "bot" ? state.bot || "das Bot-Konto" : state.channel };
+  const mine = link = { who: { bot: state.bot || "das Bot-Konto", "new-bot": "das neue Bot-Konto", channel: state.channel }[purpose] };
   render();
   try {
     Object.assign(mine, await call("POST", `connect/${purpose}`));
@@ -162,7 +164,7 @@ function pageConnect() {
   if (link.error) return [el("h1", {}, "Das hat nicht geklappt"), el("div", { className: "card" }, el("p", { className: "error", role: "alert" }, link.error)), close];
   if (!link.code) return [el("h1", {}, "Einen Moment …"), close];
   return [
-    el("h1", {}, `${link.who} verbinden`),
+    el("h1", {}, `${link.who[0].toUpperCase()}${link.who.slice(1)} verbinden`),
     el("div", { className: "card warn" }, "Wichtig: Im Browser muss ", el("b", {}, link.who), " bei Twitch angemeldet sein. Bist du dort mit einem anderen Konto angemeldet, kopiere den Link und öffne ihn in einem privaten Fenster."),
     el("div", { className: "card" }, el("p", {}, "Prüfe, ob bei Twitch dieser Code steht, und stimme zu:"), el("div", { className: "code" }, link.code),
       el("div", { className: "row" }, el("button", { className: "btn main", onclick: () => window.open(link.url, "_blank", "noopener") }, "Twitch öffnen"),

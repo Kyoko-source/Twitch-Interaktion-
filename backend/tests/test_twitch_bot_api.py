@@ -91,6 +91,14 @@ class BotApiTests(unittest.TestCase):
         self.assertIn("t-botkonto", (self.store.folder / "twitch_bot_login.json").read_text())
         self.assertIn("t-streamerin", (self.store.folder / "twitch_bot_channel.json").read_text())
 
+    def test_another_bot_account_keeps_the_old_ones_access(self):
+        self.assertEqual(self.sign_in("streamerin", path="connect/new-bot").status_code, 403)
+        self.assertEqual(self.sign_in("neuerbot", path="connect/new-bot").json(), {"connected": "neuerbot"})
+        self.assertIn("t-neuerbot", (self.store.folder / "twitch_bot_login.json").read_text())
+        self.store.set_status(True, "neuerbot")   # the bot has reconnected
+        for name, status in (("botkonto", 200), ("neuerbot", 200), ("streamerin", 200), ("fremd", 403)):
+            self.assertEqual(self.sign_in(name).status_code, status, name)
+
     def test_extras(self):
         def call(method, path, body=None):
             r = self.client.request(method, f"/api/bot/{path}", headers=self.auth, json=body)
@@ -113,7 +121,7 @@ class BotApiTests(unittest.TestCase):
         self.assertEqual([(q["n"], q["text"]) for q in call("DELETE", "quotes/1")["quotes"]], [(2, "Zwei")])
         timer = call("POST", "timers", {"text": "Discord", "minutes": 20})["timers"][0]
         self.assertEqual(call("POST", "timers", {**timer, "minutes": 30})["timers"], [{**timer, "minutes": 30}])
-        self.assertEqual(call("POST", "timers", {"text": "x", "minutes": 1}), 422)
+        self.assertEqual(call("POST", "timers", {"text": "x", "minutes": 0}), 422)
         self.assertEqual(call("PUT", "welcome", {"on": True, "text": "Hi {name}", "action": "nix"}), 400)
         self.assertEqual(call("PUT", "welcome", {"on": True, "text": "Hi {name}", "action": "Tuturu"})["welcome"]["action"], "tuturu")
         self.assertEqual(call("PUT", "entrances", {"login": "https://twitch.tv/Mia_1", "action": "pizza"})["entrances"], [{"login": "mia_1", "action": "pizza"}])

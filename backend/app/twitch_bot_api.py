@@ -31,7 +31,8 @@ def store() -> Store:
 
 def may_enter(login: str) -> bool:
     s = store()
-    return bool(login) and login.lower() in {s.settings()["channel"].lower(), s.status().get("login", "").lower()}
+    settings = s.settings()
+    return bool(login) and login.lower() in {settings["channel"].lower(), s.status().get("login", "").lower(), *settings["people"]}
 
 
 def token(authorization: str | None = Header(default=None)) -> str:
@@ -51,7 +52,7 @@ def start_login(request: Request) -> dict[str, Any]:
 
 def start_device(request: Request, purpose: str) -> dict[str, Any]:
     ratelimit.hit(request, "bot-login", 10, 600)
-    scopes = SCOPES.get(purpose, "")
+    scopes = SCOPES.get("bot" if purpose == "new-bot" else purpose, "")
     try:
         r = requests.post(f"{AUTH}/device", data={"client_id": CLIENT_ID, "scopes": scopes}, timeout=15)
         r.raise_for_status()
@@ -93,6 +94,15 @@ def finish_login(key: str) -> dict[str, Any]:
         raise HTTPException(502, "Twitch antwortet gerade nicht. Bitte gleich nochmal versuchen.")
     with _lock:
         _logins.pop(key, None)
+    if login["purpose"] == "new-bot":
+        s = store()
+        channel, old = s.settings()["channel"].lower(), s.status().get("login", "").lower()
+        if name.lower() == channel:
+            raise HTTPException(403, f"{name} ist der Kanal selbst. Melde dich im Browser mit dem neuen Bot-Konto an und versuche es nochmal.")
+        if old and old != name.lower():   # whoever set up the bot so far keeps access to the program
+            s.change(lambda x: x.update(people=sorted({*x["people"], old})))
+        save_login(s, "bot", twitch_token)
+        return {"connected": name}
     if login["purpose"] != "program":
         s = store()
         wanted = s.settings()["channel"] if login["purpose"] == "channel" else s.status().get("login") or name
@@ -107,8 +117,8 @@ def finish_login(key: str) -> dict[str, Any]:
 
 
 @router.post("/connect/{purpose}", dependencies=[Depends(token)])
-def connect(purpose: Literal["bot", "channel"], request: Request) -> dict[str, Any]:
-    """Gives the bot new permissions, or access to the channel points."""
+def connect(purpose: Literal["bot", "new-bot", "channel"], request: Request) -> dict[str, Any]:
+    """Gives the bot new permissions, another account, or access to the channel points."""
     return start_device(request, purpose)
 
 
@@ -161,7 +171,7 @@ class Quote(BaseModel):
 class Timer(BaseModel):
     id: str = Field(default="", max_length=20)
     text: str = Field(max_length=2000)
-    minutes: int = Field(ge=5, le=240)
+    minutes: int = Field(ge=1, le=240)
     on: bool = True
 
 
