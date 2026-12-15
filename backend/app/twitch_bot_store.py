@@ -1,0 +1,138 @@
+"""What the chat bot and its control program share: settings, own commands, the last chat commands,
+the bot's status and the program's sign-ins. One small SQLite file, because two containers write it."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Callable, Iterator
+
+DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 60, "off": [], "commands": {}}
+MAX_COMMANDS = 50
+SESSION_DAYS = 180
+
+
+def plain(text: str) -> str:
+    """Hühner, HUEHNER and huehner are the same word."""
+    text = text.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        text = text.replace(a, b)
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+class Store:
+    def __init__(self, folder: Path | None = None):
+        self.folder = folder or Path(os.getenv("TWITCH_BOT_DATA", "/data"))
+        self.path = self.folder / "twitch_bot.sqlite3"
+
+    @contextmanager
+    def db(self) -> Iterator[sqlite3.Connection]:
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, login TEXT NOT NULL, created REAL NOT NULL)")
+            yield db
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    @staticmethod
+    def _get(db: sqlite3.Connection, key: str) -> dict[str, Any]:
+        found = db.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return json.loads(found[0]) if found else {}
+
+    @staticmethod
+    def _set(db: sqlite3.Connection, key: str, value: dict[str, Any]) -> None:
+        db.execute("INSERT OR REPLACE INTO kv(key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
+    def _settings(self, db: sqlite3.Connection) -> dict[str, Any]:
+        saved = self._get(db, "settings")
+        if not saved:
+            try:   # the bot's first version kept a JSON file
+                saved = json.loads((self.folder / "twitch_bot.json").read_text("utf-8"))
+            except (FileNotFoundError, ValueError):
+                saved = {}
+        return {**json.loads(json.dumps(DEFAULTS)), **{k: v for k, v in saved.items() if k in DEFAULTS}}
+
+    def settings(self) -> dict[str, Any]:
+        with self.db() as db:
+            return self._settings(db)
+
+    def change(self, edit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        """Edits the settings in one step, so chat and program never overwrite each other."""
+        with self.db() as db:
+            settings = self._settings(db)
+            edit(settings)
+            self._set(db, "settings", settings)
+            return settings
+
+    def status(self) -> dict[str, Any]:
+        with self.db() as db:
+            return self._get(db, "status")
+
+    def set_status(self, connected: bool, login: str = "", reason: str = "") -> None:
+        with self.db() as db:
+            old = self._get(db, "status")
+            self._set(db, "status", {"connected": connected, "login": login or old.get("login", ""), "reason": reason, "at": time.time()})
+
+    def add_log(self, name: str, text: str) -> None:
+        with self.db() as db:
+            cur = db.execute("INSERT INTO log(at, name, text) VALUES (?, ?, ?)", (time.time(), name[:40], text[:80]))
+            db.execute("DELETE FROM log WHERE id <= ?", (cur.lastrowid - 30,))
+
+    def recent(self) -> list[dict[str, Any]]:
+        with self.db() as db:
+            return [{"at": r[0], "name": r[1], "text": r[2]} for r in db.execute("SELECT at, name, text FROM log ORDER BY id DESC")]
+
+    def open_session(self, login: str) -> str:
+        token = secrets.token_urlsafe(32)
+        with self.db() as db:
+            db.execute("DELETE FROM sessions WHERE created < ?", (time.time() - SESSION_DAYS * 86400,))
+            db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), login, time.time()))
+        return token
+
+    def session(self, token: str) -> str | None:
+        with self.db() as db:
+            found = db.execute("SELECT login FROM sessions WHERE hash=? AND created >= ?",
+                               (hashlib.sha256(token.encode()).hexdigest(), time.time() - SESSION_DAYS * 86400)).fetchone()
+        return found[0] if found else None
+
+    def close_session(self, token: str) -> None:
+        with self.db() as db:
+            db.execute("DELETE FROM sessions WHERE hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
+
+
+def put_command(settings: dict[str, Any], name: str, text: str, taken: set[str], old: str = "") -> str:
+    """Adds, changes or renames an own command; ValueError carries a message for the user."""
+    name, text, old = plain(name), " ".join(text.split()), plain(old)
+    commands = settings["commands"]
+    if not name:
+        raise ValueError("Der Befehl braucht einen Namen aus Buchstaben oder Zahlen.")
+    if len(name) > 30:
+        raise ValueError("Der Name darf höchstens 30 Zeichen haben.")
+    if name in taken:
+        raise ValueError(f"!{name} ist schon vergeben.")
+    if not text:
+        raise ValueError("Der Befehl macht noch nichts.")
+    if len(text) > 450:
+        raise ValueError("Der Text ist zu lang, höchstens 450 Zeichen.")
+    if old and old != name and name in commands:
+        raise ValueError(f"!{name} gibt es schon.")
+    if name not in commands and old not in commands and len(commands) >= MAX_COMMANDS:
+        raise ValueError(f"Mehr als {MAX_COMMANDS} eigene Befehle gehen nicht.")
+    if old and old != name:
+        commands.pop(old, None)
+    commands[name] = text
+    return name

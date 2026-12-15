@@ -26,8 +26,9 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from . import stream_control
+from .twitch_bot_store import Store, plain, put_command
 
-CLIENT_ID = os.getenv("TWITCH_BOT_CLIENT_ID", "")
+CLIENT_ID = os.getenv("TWITCH_BOT_CLIENT_ID", "qr1j6vm7to0dlnildlaw0hz0y3sa5h")   # public, not a secret
 DATA = Path(os.getenv("TWITCH_BOT_DATA", "/data"))
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
 SCOPES = "user:read:chat user:write:chat"
@@ -35,41 +36,46 @@ AUTH = "https://id.twitch.tv/oauth2"
 HELIX = "https://api.twitch.tv/helix"
 EVENTSUB = "wss://eventsub.wss.twitch.tv/ws"
 
-# chat word -> (effect, seconds). Seconds as in frontend/src/stream/effects.js.
-EFFECTS: dict[str, tuple[str, int]] = {
-    "konfetti": ("confetti-cannon", 8), "konfettiregen": ("confetti-rain", 12), "feuerwerk": ("fireworks", 12),
-    "ballons": ("balloons", 12), "goldregen": ("gold-rain", 10), "geldregen": ("money-rain", 10),
-    "sterne": ("stars", 10), "herzen": ("hearts", 10), "applaus": ("applause", 7), "disco": ("disco", 15),
-    "regenbogen": ("rainbow", 10), "hype": ("hype", 7),
-    "noir": ("noir-rain", 25), "gewitter": ("thunderstorm", 20), "schnee": ("snow", 25), "nebel": ("fog", 20),
-    "sandsturm": ("sandstorm", 15), "herbst": ("autumn", 20), "kirschblüten": ("sakura", 20),
-    "unterwasser": ("underwater", 15), "feuer": ("fire", 12), "eiszeit": ("frost", 15),
-    "sonnenuntergang": ("sunset", 15), "nachtsicht": ("night-vision", 15),
-    "vhs": ("vhs", 15), "glitch": ("glitch", 5), "matrix": ("matrix", 12), "altfilm": ("old-film", 15),
-    "tvaus": ("crt-off", 4), "bass": ("shockwave", 6), "riss": ("glass-crack", 6), "spotlight": ("spotlight", 10),
-    "schwindel": ("dizzy", 6), "hypnose": ("hypno", 8),
-    "hühner": ("chicken-run", 10), "eier": ("egg-rain", 10), "federn": ("feathers", 10), "popcorn": ("popcorn", 8),
-    "pizza": ("pizza", 10), "lachen": ("laugh", 6), "horror": ("horror", 12), "brille": ("sunglasses", 6),
-    "gg": ("gg", 5), "rip": ("rip", 6), "f": ("respect", 5), "clutch": ("clutch", 5), "fail": ("fail", 5),
-    "wow": ("wow", 5), "countdown": ("countdown", 5),
+# chat word -> (effect, seconds, emoji). Seconds and emoji as in frontend/src/stream/effects.js.
+EFFECTS: dict[str, tuple[str, int, str]] = {
+    "konfetti": ("confetti-cannon", 8, "🎉"), "konfettiregen": ("confetti-rain", 12, "🎊"), "feuerwerk": ("fireworks", 12, "🎆"),
+    "ballons": ("balloons", 12, "🎈"), "goldregen": ("gold-rain", 10, "🪙"), "geldregen": ("money-rain", 10, "💸"),
+    "sterne": ("stars", 10, "✨"), "herzen": ("hearts", 10, "💖"), "applaus": ("applause", 7, "👏"),
+    "disco": ("disco", 15, "🪩"), "regenbogen": ("rainbow", 10, "🌈"), "hype": ("hype", 7, "🔥"),
+    "noir": ("noir-rain", 25, "🌧️"), "gewitter": ("thunderstorm", 20, "⛈️"), "schnee": ("snow", 25, "❄️"),
+    "nebel": ("fog", 20, "🌫️"), "sandsturm": ("sandstorm", 15, "🏜️"), "herbst": ("autumn", 20, "🍂"),
+    "kirschblüten": ("sakura", 20, "🌸"), "unterwasser": ("underwater", 15, "🐠"), "feuer": ("fire", 12, "🔥"),
+    "eiszeit": ("frost", 15, "🧊"), "sonnenuntergang": ("sunset", 15, "🌅"), "nachtsicht": ("night-vision", 15, "🟢"),
+    "vhs": ("vhs", 15, "📼"), "glitch": ("glitch", 5, "📺"), "matrix": ("matrix", 12, "💾"),
+    "altfilm": ("old-film", 15, "🎞️"), "tvaus": ("crt-off", 4, "📴"), "bass": ("shockwave", 6, "💥"),
+    "riss": ("glass-crack", 6, "🪟"), "spotlight": ("spotlight", 10, "🔦"), "schwindel": ("dizzy", 6, "💫"),
+    "hypnose": ("hypno", 8, "🌀"), "hühner": ("chicken-run", 10, "🐔"), "eier": ("egg-rain", 10, "🥚"),
+    "federn": ("feathers", 10, "🪶"), "popcorn": ("popcorn", 8, "🍿"), "pizza": ("pizza", 10, "🍕"),
+    "lachen": ("laugh", 6, "😂"), "horror": ("horror", 12, "👻"), "brille": ("sunglasses", 6, "😎"),
+    "gg": ("gg", 5, "🏆"), "rip": ("rip", 6, "🪦"), "f": ("respect", 5, "🫡"),
+    "clutch": ("clutch", 5, "⚡"), "fail": ("fail", 5, "🎺"), "wow": ("wow", 5, "😮"),
+    "countdown": ("countdown", 5, "⏱️"),
 }
 ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
 WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung"}
-DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 60, "commands": {}}
-
-
-def plain(text: str) -> str:
-    """Hühner, HUEHNER and huehner are the same word."""
-    text = text.lower()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        text = text.replace(a, b)
-    return re.sub(r"[^a-z0-9]", "", text)
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
+
+
+def find(word: str, sounds: list[dict]) -> tuple[str, int, str | None] | None:
+    """The effect or sound with exactly this name, as arguments for the stream."""
+    if word in WORDS:
+        return (*WORDS[word][:2], None)
+    return next((("sound", 10, s["id"]) for s in sounds if plain(s["label"]) == word), None)
+
+
+def taken(sounds: list[dict]) -> set[str]:
+    """Names an own command cannot have."""
+    return {*WORDS, *RESERVED, *(plain(s["label"]) for s in sounds)}
 
 
 def split_lines(intro: str, words: list[str], limit: int = 450) -> list[str]:
@@ -107,16 +113,8 @@ def write_json(path: Path, value: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def settings_file() -> Path:
-    return DATA / "twitch_bot.json"
-
-
 def login_file() -> Path:
     return DATA / "twitch_bot_login.json"
-
-
-def load_settings() -> dict[str, Any]:
-    return {**DEFAULTS, "commands": {}, **read_json(settings_file())}
 
 
 # ---- Commands ----
@@ -124,9 +122,10 @@ def load_settings() -> dict[str, Any]:
 class Commands:
     """Turns chat messages into effects and answers. Knows nothing about the network."""
 
-    def __init__(self, settings: dict[str, Any], save: Callable[[dict], None], fire: Callable[..., Any],
-                 say: Callable[[str], None], sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic):
-        self.settings, self.save, self.fire, self.say, self.sounds, self.clock = settings, save, fire, say, sounds, clock
+    def __init__(self, store: Store, fire: Callable[..., Any], say: Callable[[str], None],
+                 sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic):
+        self.store, self.fire_event, self.say, self.sounds, self.clock = store, fire, say, sounds, clock
+        self.settings, self.who = store.settings(), ""
         self.last_effect = float("-inf")
         self.last_by_user: dict[str, float] = {}
         self.last_info: dict[str, float] = {}
@@ -136,45 +135,46 @@ class Commands:
         if not match:
             return
         word, rest = plain(match[1]), match[2].strip()
+        self.settings, self.who = self.store.settings(), name   # may have changed in the program
         if level >= 3 and self.moderate(word, rest):
             return
         if not self.settings["on"]:
             return
         if word == "effekte":
-            self.info(word, level, lambda: split_lines("Effekte:", [f"!{w}" for w in EFFECTS]))
+            self.info(word, level, lambda: split_lines("Effekte:", [f"!{w}" for w in EFFECTS if plain(w) not in self.settings["off"]]))
         elif word == "sounds" or (word == "sound" and not rest):
             self.info("sounds", level, self.sound_lines)
         elif word == "hilfe":
             self.info("hilfe", level, self.help_lines)
         elif word == "sound":
             self.sound(user_id, rest, level)
+        elif word in self.settings["off"]:
+            return   # switched off in the program
         elif word in WORDS:
-            effect, seconds = WORDS[word]
             if self.allowed(user_id, level):
-                self.fire(effect, seconds)
+                self.fire(*WORDS[word][:2], label=word)
         elif word in self.settings["commands"]:
             self.own(word, user_id, level, name)
         elif any(plain(s["label"]) == word for s in self.sounds()):
             self.sound(user_id, word, level)
 
-    def find(self, word: str) -> tuple[str, int, str | None] | None:
-        """The effect or sound with exactly this name."""
-        if word in WORDS:
-            return (*WORDS[word], None)
-        return next((("sound", 10, s["id"]) for s in self.sounds() if plain(s["label"]) == word), None)
+    def fire(self, effect: str, seconds: int, label: str = "", **extra: Any) -> None:
+        self.fire_event(effect, seconds, **extra)
+        if label:
+            self.store.add_log(self.who, f"!{label}")
 
     def own(self, word: str, user_id: str, level: int, name: str) -> None:
         """A command made by the mods: leading !names are fired, the rest is written."""
         words, actions = self.settings["commands"][word].split(), []
-        while words and words[0].startswith("!") and len(actions) < 3 and (action := self.find(plain(words[0]))):
+        while words and words[0].startswith("!") and len(actions) < 3 and (action := find(plain(words[0]), self.sounds())):
             actions.append(action)
             words.pop(0)
         text = " ".join(words).replace("{name}", name)
         if not actions:
             self.info(word, level, lambda: [text])
         elif self.allowed(user_id, level):
-            for effect, seconds, sound in actions:
-                self.fire(effect, seconds, sound=sound)
+            for n, (effect, seconds, sound) in enumerate(actions):
+                self.fire(effect, seconds, label="" if n else word, sound=sound)
             if text:
                 self.say(text)
 
@@ -208,19 +208,19 @@ class Commands:
         return True
 
     def sound_lines(self) -> list[str]:
-        names = [f"!{plain(s['label'])}" for s in self.sounds()]
+        names = [f"!{plain(s['label'])}" for s in self.sounds() if plain(s["label"]) not in self.settings["off"]]
         return split_lines("Sounds:", names) if names else ["Gerade sind keine Sounds da."]
 
     def sound(self, user_id: str, wanted: str, level: int) -> None:
         key = plain(wanted)
         if not key:
             return
-        named = [(plain(s["label"]), s) for s in self.sounds()]
+        named = [(n, s) for s in self.sounds() if (n := plain(s["label"])) not in self.settings["off"]]
         hits = [s for n, s in named if n == key] or [s for n, s in named if n.startswith(key)] or [s for n, s in named if key in n]
         if not hits:
             self.info("unknown", level, lambda: ["Den Sound kenne ich nicht. Alle Sounds: !sounds"])
         elif self.allowed(user_id, level):
-            self.fire("sound", 10, sound=hits[0]["id"])
+            self.fire("sound", 10, label=plain(hits[0]["label"]), sound=hits[0]["id"])
 
     def moderate(self, word: str, rest: str) -> bool:
         """Moderator commands; True if the message was one."""
@@ -246,36 +246,30 @@ class Commands:
         name, _, text = tail.strip().partition(" ")
         name, text = plain(name), text.strip()
         if action == "neu" and name and text:
-            if name in WORDS or name in RESERVED:
-                self.say(f"!{name} ist schon vergeben.")
-                return
-            if name not in commands and len(commands) >= 50:
-                self.say("Mehr als 50 eigene Befehle gehen nicht.")
-                return
-            commands[name] = text[:450]
-            self.save(self.settings)
-            self.say(f"Gespeichert: !{name}")
+            try:
+                self.store.change(lambda s: put_command(s, name, text, taken(self.sounds())))
+                self.say(f"Gespeichert: !{name}")
+            except ValueError as error:
+                self.say(str(error))
         elif action == "weg" and name in commands:
-            del commands[name]
-            self.save(self.settings)
+            self.store.change(lambda s: s["commands"].pop(name, None))
             self.say(f"Gelöscht: !{name}")
         else:
             self.say("So geht's: !befehl neu discord Komm vorbei: LINK · mit Effekt und Sound: "
                      "!befehl neu sieg !konfetti !tuturu GG {name}! · löschen: !befehl weg sieg")
 
     def configure(self, words: list[str]) -> None:
-        s = self.settings
+        new: dict[str, Any] = {}
         if words in (["an"], ["aus"]):
-            s["on"] = words == ["an"]
+            new["on"] = words == ["an"]
         elif len(words) == 1 and words[0] in WHO:
-            s["who"] = words[0]
+            new["who"] = words[0]
         elif len(words) == 2 and words[0] == "pause" and words[1].isascii() and words[1].isdigit():
-            s["pause"] = min(int(words[1]), 3600)
+            new["pause"] = min(int(words[1]), 3600)
         elif words:
             self.say("So geht's: !bot an · !bot aus · !bot alle / subs / vips / mods (wer darf) · !bot pause 60 (Sekunden pro Person)")
             return
-        if words:
-            self.save(s)
+        s = self.store.change(lambda old: old.update(new)) if new else self.settings
         self.say(f"Bot ist {'an' if s['on'] else 'aus'}. Effekte dürfen: {WHO_TEXT[s['who']]}, jede Person alle {s['pause']} Sekunden.")
 
 
@@ -289,6 +283,7 @@ class Twitch:
     def __init__(self) -> None:
         self.http = requests.Session()
         self.user_id = ""
+        self.name = ""
         self.channel_id = ""
         self.validated = 0.0
 
@@ -303,7 +298,7 @@ class Twitch:
             token = read_json(login_file())["access_token"]
             r = self.http.get(f"{AUTH}/validate", headers={"Authorization": f"OAuth {token}"}, timeout=15)
         r.raise_for_status()
-        self.user_id = r.json()["user_id"]
+        self.user_id, self.name = r.json()["user_id"], r.json().get("login", "")
         self.validated = time.monotonic()
 
     def refresh(self) -> None:
@@ -390,10 +385,11 @@ def on_chat(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
 
 def serve(twitch: Twitch) -> None:
     """One connection, until it breaks (raises) and main() starts over."""
-    settings = load_settings()
+    store = Store()
+    settings = store.settings()
     twitch.login()
     twitch.find_channel(settings["channel"])
-    commands = Commands(settings, lambda s: write_json(settings_file(), s), stream_control.add_event, twitch.say, sound_list)
+    commands = Commands(store, stream_control.add_event, twitch.say, sound_list)
     url, first = EVENTSUB, True
     seen: deque[str] = deque(maxlen=200)
     while url:
@@ -408,9 +404,13 @@ def serve(twitch: Twitch) -> None:
 
 def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, commands: Commands) -> str:
     """Handles messages until Twitch asks to move to another address; returns that address."""
+    alive = float("-inf")
     while True:
         message = receive(socket, silence)   # TimeoutError: the connection is dead
         kind, payload = message["metadata"]["message_type"], message["payload"]
+        if time.monotonic() - alive > 10:
+            alive = time.monotonic()
+            commands.store.set_status(True, twitch.name)
         if kind == "session_reconnect":
             return payload["session"]["reconnect_url"]
         if kind == "revocation":
@@ -438,6 +438,7 @@ def run() -> None:
         if reason != last:
             log(reason)
         last = reason
+        Store().set_status(False, reason=reason)
         wait = 5 if time.monotonic() - started > 60 else min(wait * 2, limit)
         if wait == 5:
             last = ""
@@ -465,12 +466,10 @@ def sign_in() -> None:
 
 
 if __name__ == "__main__":
-    if not CLIENT_ID:
-        sys.exit("TWITCH_BOT_CLIENT_ID fehlt.")
     if sys.argv[1:2] == ["login"]:
         sign_in()
     elif sys.argv[1:2] == ["channel"] and len(sys.argv) == 3:
-        write_json(settings_file(), {**load_settings(), "channel": sys.argv[2].lower().lstrip("@").strip()})
+        Store().change(lambda s: s.update(channel=sys.argv[2].lower().lstrip("@").strip()))
         log("Kanal gespeichert.")
     else:
         run()

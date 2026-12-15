@@ -11,16 +11,19 @@ from websockets.sync.server import serve
 
 from app import stream_control, twitch_bot
 from app.economy import EconomyStore
+from app.twitch_bot_store import Store
 
 SOUNDS = [{"id": "tuturu", "label": "Tuturu"}, {"id": "halt-s-maul", "label": "Halt's Maul"}, {"id": "kgf", "label": "KGF"}]
 
 
 class CommandTests(unittest.TestCase):
     def setUp(self):
-        self.now, self.fired, self.said, self.saved = 1000.0, [], [], []
+        self.now, self.fired, self.said = 1000.0, [], []
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = Store(Path(folder.name))
         self.bot = twitch_bot.Commands(
-            {**twitch_bot.DEFAULTS, "commands": {}}, lambda s: self.saved.append(json.loads(json.dumps(s))),
-            lambda effect, seconds, **extra: self.fired.append((effect, *filter(None, extra.values()))), self.said.append, lambda: SOUNDS, lambda: self.now)
+            self.store, lambda effect, seconds, **extra: self.fired.append((effect, *filter(None, extra.values()))), self.said.append, lambda: SOUNDS, lambda: self.now)
 
     def chat(self, text, user="u1", level=0, wait=100):
         self.now += wait
@@ -28,9 +31,8 @@ class CommandTests(unittest.TestCase):
 
     def test_every_effect_of_the_website_has_a_word_with_the_same_length(self):
         js = (Path(__file__).parents[2] / "frontend/src/stream/effects.js").read_text("utf-8")
-        site = {m[1]: int(m[2]) for m in re.finditer(r'\{ id: "([a-z-]+)", cat: .*?dur: (\d+)', js)}
-        site.pop("ad")
-        self.assertEqual(dict(twitch_bot.EFFECTS.values()), site)
+        site = {(m[1], int(m[3]), m[2]) for m in re.finditer(r'\{ id: "([a-z-]+)", cat: "\w+", emoji: "([^"]+)".*?dur: (\d+)', js)}
+        self.assertEqual(set(twitch_bot.EFFECTS.values()), {e for e in site if e[0] != "ad"})
         self.assertEqual(len(twitch_bot.WORDS), len(twitch_bot.EFFECTS))
 
     def test_viewers_fire_effects_and_sounds(self):
@@ -58,7 +60,7 @@ class CommandTests(unittest.TestCase):
     def test_only_mods_control_the_bot(self):
         for text in ("!bot aus", "!stopp", "!werbung marelle", "!befehl neu x y"):
             self.chat(text, level=2)
-        self.assertEqual((self.fired, self.said, self.saved), ([], [], []))
+        self.assertEqual((self.fired, self.said, self.store.settings()["on"]), ([], [], True))
         self.chat("!werbung After Play", level=3)
         self.chat("!stopp", level=3)
         self.assertEqual(self.fired, [("ad", "after-play"), ("stop",)])
@@ -71,7 +73,8 @@ class CommandTests(unittest.TestCase):
         self.chat("!bot aus", level=3)
         self.chat("!konfetti", level=1)
         self.assertEqual(len(self.fired), 3)
-        self.assertEqual((self.saved[-1]["on"], self.saved[-1]["who"], self.saved[-1]["pause"]), (False, "subs", 0))
+        s = self.store.settings()
+        self.assertEqual((s["on"], s["who"], s["pause"]), (False, "subs", 0))
         self.chat("!bot pause viel", level=3)
         self.assertIn("So geht's", self.said[-1])
 
@@ -84,7 +87,7 @@ class CommandTests(unittest.TestCase):
         self.chat("!befehl neu konfetti nein", level=3)
         self.assertIn("vergeben", self.said[-1])
         self.chat("!befehl weg discord", level=3)
-        self.assertEqual(self.saved[-1]["commands"], {})
+        self.assertEqual(self.store.settings()["commands"], {})
 
     def test_own_commands_combine_effects_sounds_and_text(self):
         self.chat("!befehl neu sieg !konfetti !Tuturu GG {name}, siehe !hilfe", level=3)
@@ -101,6 +104,18 @@ class CommandTests(unittest.TestCase):
         self.said.clear()
         self.chat("!sounds")
         self.assertEqual(self.said, ["Sounds: !tuturu !haltsmaul !kgf"])
+
+    def test_program_changes_count_at_once_and_switched_off_names_are_silent(self):
+        self.store.change(lambda s: s.update(off=["konfetti", "kgf"]))
+        for text in ("!konfetti", "!kgf", "!sound kgf", "!pizza"):
+            self.chat(text)
+        self.assertEqual(self.fired, [("pizza",)])
+        self.chat("!effekte")
+        self.assertNotIn("!konfetti ", " ".join(self.said) + " ")
+        self.chat("!befehl neu party !konfetti", level=3)
+        self.chat("!party")
+        self.assertEqual(self.fired[-1], ("confetti-cannon",), "still usable inside own commands")
+        self.assertEqual([r["text"] for r in self.store.recent()], ["!party", "!pizza"])
 
     def test_badges(self):
         badge = lambda *names: twitch_bot.rank([{"set_id": n} for n in names])
@@ -146,7 +161,7 @@ class ConnectionTests(unittest.TestCase):
             twitch.find_channel = lambda name: setattr(twitch, "channel_id", "chan")
             twitch.subscribe = subscribed.append
             with patch.object(twitch_bot, "EVENTSUB", f"ws://127.0.0.1:{ws_server.socket.getsockname()[1]}"), \
-                    patch.object(twitch_bot, "DATA", Path(folder)), patch.object(twitch_bot, "sound_list", lambda: SOUNDS), \
+                    patch.dict("os.environ", {"TWITCH_BOT_DATA": folder}), patch.object(twitch_bot, "sound_list", lambda: SOUNDS), \
                     patch.object(stream_control, "economy", lambda: store):
                 with self.assertRaises(Exception):
                     twitch_bot.serve(twitch)
