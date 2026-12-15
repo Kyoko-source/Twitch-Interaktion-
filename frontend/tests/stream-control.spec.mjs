@@ -93,6 +93,27 @@ for (const muted of [false, true]) {
   });
 }
 
+test("the overlay reloads itself after a website update", async ({ page }) => {
+  feed(page);
+  let loads = 0, checks = 0, updated = false;
+  await page.route("**/stream/control", async (route) => {
+    if (route.request().isNavigationRequest()) { loads += 1; return route.continue(); }
+    checks += 1;
+    const response = await route.fetch();
+    const body = await response.text();
+    return route.fulfill({ response, body: updated ? body.replace(/index-[\w-]+\.js/, "index-newbuild.js") : body });
+  });
+  await page.clock.install();
+  await page.goto("/stream/control");
+  await expect(page.locator(".scRoot")).toBeAttached();
+  await page.clock.runFor(31000);
+  await expect.poll(() => checks).toBe(1);
+  expect(loads).toBe(1);
+  updated = true;
+  await page.clock.runFor(31000);
+  await expect.poll(() => loads).toBe(2);
+});
+
 test("admin tab fires effects, custom durations, ads and the stop button", async ({ page }) => {
   const posts = [];
   await fakeSounds(page);

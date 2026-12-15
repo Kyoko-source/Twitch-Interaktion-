@@ -146,6 +146,24 @@ export function StreamControlOverlay() {
     return () => { alive = false; clearTimeout(timer); };
   }, [play]);
 
+  // OBS keeps a browser source open for weeks: load the new version after a website update, but
+  // never while something is playing.
+  const busy = useRef(false);
+  busy.current = layers.length > 0 || Boolean(ad);
+  useEffect(() => {
+    const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
+    const mine = bundle(document.documentElement.outerHTML);
+    if (!mine) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(window.location.href, { cache: "no-store" });
+        const latest = response.ok && bundle(await response.text());
+        if (latest && latest !== mine && !busy.current && !sounds.current.size) window.location.reload();
+      } catch { /* server restarting */ }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <div className="scRoot">
       {layers.map((fx) => <Layer key={fx.key} fx={fx} />)}
