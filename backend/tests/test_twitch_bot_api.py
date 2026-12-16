@@ -63,6 +63,23 @@ class BotApiTests(unittest.TestCase):
         foreign = {"Authorization": f"Bearer {self.store.open_session('ehemalig')}"}
         self.assertEqual(self.client.get("/api/bot/state", headers=foreign).status_code, 401)
 
+    def test_goal_song_and_raffle(self):
+        ask = lambda method, path, body=None: self.client.request(method, f"/api/bot/{path}", headers=self.auth, json=body)
+        goal = {"on": True, "target": 50, "label": "  Marelle   tanzt ", "action": "pizza", "place": "unten"}
+        self.assertEqual(ask("PUT", "goal", goal).json()["goal"], {**goal, "label": "Marelle tanzt", "n": 0})
+        self.assertEqual(ask("PUT", "goal", {**goal, "action": "quatsch"}).status_code, 400)
+        old = {"on": True, "who": "alle", "pause": 0}
+        self.assertEqual(ask("PUT", "songs", {**old, "show": True, "corner": "oben-rechts"}).json()["songs"]["corner"], "oben-rechts")
+        self.assertTrue(ask("PUT", "songs", old).json()["songs"]["show"], "an older program page does not switch it off")
+        self.assertEqual(ask("POST", "raffle", {"do": "draw"}).status_code, 400)
+        self.assertTrue(ask("POST", "raffle", {"do": "start", "prize": "Key"}).json()["raffle"]["open"])
+        self.assertIn("schon", ask("POST", "raffle", {"do": "start"}).json()["detail"])
+        self.store.edit("raffle", lambda r: r["entries"].update(u="Mia"))
+        found = ask("POST", "raffle", {"do": "draw"}).json()["raffle"]
+        self.assertEqual((found["open"], found["names"], found["winner"]), (False, ["Mia"], "Mia"))
+        self.assertEqual(ask("POST", "raffle", {"do": "stop"}).json()["raffle"]["id"], "")
+        self.assertEqual(self.client.post("/api/bot/raffle", json={"do": "stop"}).status_code, 401)
+
     def test_statistics(self):
         self.assertEqual(self.client.get("/api/bot/stats").status_code, 401)
         self.client.post("/api/bot/fire", headers=self.auth, json={"name": "tuturu"})

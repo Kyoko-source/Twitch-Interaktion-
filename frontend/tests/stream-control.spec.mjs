@@ -56,6 +56,42 @@ test.describe("overlay", () => {
     await expect(page.locator(".scBoard")).toHaveCount(0);
   });
 
+  test("shows the current song, the common goal and a raffle with its drawing", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page);
+    await page.route("https://i.scdn.co/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#e0603a"/></svg>' }));
+    const song = { title: "Ein Lied mit einem wirklich sehr langen Namen (Remastered 2011)", artist: "Toto", cover: "https://i.scdn.co/image/x", by: "Mia<b>", corner: "unten-links" };
+    const goal = { n: 60, target: 300, label: "Marelle tanzt", place: "oben", rounds: 0 };
+    const base = { counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3 }], corner: "unten-links", song, goal };
+    fire.board({ ...base, raffle: { id: "r", prize: "Steam-Key", count: 12 } });
+    await page.goto("/stream/control");
+    await expect(page.locator(".scSong")).toContainText("gewünscht von Mia<b>");
+    await expect(page.locator(".scGoal")).toHaveText("🎯 Marelle tanzt60 / 300");
+    await expect(page.locator(".scRaffle")).toContainText("12 dabei");
+    const [board, card] = [await page.locator(".scBoard").boundingBox(), await page.locator(".scSong").boundingBox()];
+    expect(board.y + board.height, "same corner, but not on top of each other").toBeLessThanOrEqual(card.y);
+    await page.waitForTimeout(900);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/bot-1.png` });
+    const names = ["Mia", "Ben", "Kyoko", "Lena", "Tom"];
+    fire.board({ ...base, goal: { ...goal, n: 0, rounds: 1 }, raffle: { id: "r-1", prize: "Steam-Key", count: 5, winner: "Kyoko", names, age: 1 } });
+    await expect(page.locator(".scGoal")).toHaveText("🎆 GESCHAFFT! 🎆");
+    await expect(page.locator(".scDraw")).toBeVisible();
+    await page.waitForTimeout(1500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/bot-2.png` });
+    await expect(page.locator(".scDraw.won")).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('.scEffect[data-effect="confetti-cannon"]')).toHaveCount(1);
+    const [reel, last] = [await page.locator(".scReel").boundingBox(), await page.locator(".scReel li").last().boundingBox()];
+    expect(Math.abs(reel.y - last.y), "the winner stands in the window").toBeLessThan(20);
+    await expect(page.locator(".scReel li").last()).toHaveText("Kyoko");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/bot-3.png` });
+    await expect(page.locator(".scDraw")).toHaveCount(0, { timeout: 16000 });
+    await expect(page.locator(".scGoal")).toContainText("0 / 300");
+    fire.board({ counters: [], song: null, goal: null, raffle: null });
+    await expect(page.locator(".scSong, .scGoal, .scRaffle, .scCorner")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("reads texts aloud one after the other and stops on command", async ({ page }) => {
     const fire = feed(page), asked = [], id = (c) => c.repeat(32);
     const wav = Buffer.alloc(44 + 8000 * 4);   // 2 s of silence, 8 kHz, 16 bit

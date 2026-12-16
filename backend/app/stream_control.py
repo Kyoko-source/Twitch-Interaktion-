@@ -1,6 +1,6 @@
 """Admin Stream Control: admins fire live effects (confetti cannon, noir rain, ads, ...) from the
 admin area; a full-screen OBS browser source (/stream/control) polls the public feed and plays
-each new event once. The feed only carries effect names and timings, nothing personal."""
+each new event once. The feed only carries what is visible on stream anyway."""
 from __future__ import annotations
 
 import sqlite3
@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from . import ratelimit
 from .auth import require_admin
 from .economy import economy
+from .twitch_bot_show import overlay
 from .twitch_bot_store import Store
 
 router = APIRouter()
@@ -54,10 +55,10 @@ def row(r) -> dict[str, Any]:
 def board() -> dict[str, Any]:
     """The Twitch bot's counters (deaths, ...) that stay visible on stream."""
     try:
-        s = Store().settings()
+        s, more = Store().settings(), overlay(Store())
     except (sqlite3.Error, ValueError):
         return {"counters": [], "corner": "", "voice": 0.8, "clip": {"volume": 50, "small": False}}
-    return {"corner": s["corner"], "voice": s["tts"]["volume"] / 100,
+    return {**more, "corner": s["corner"], "voice": s["tts"]["volume"] / 100,
             "clip": {"volume": s["video"]["volume"], "small": s["video"]["small"]}, "counters": [
         {"name": name, "label": c["label"], "emoji": c["emoji"], "value": c["value"]} for name, c in s["counters"].items() if c["show"] and c["value"]]}
 

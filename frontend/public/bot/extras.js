@@ -10,6 +10,8 @@ const EXTRAS = {
   welcome: ["👋", "Begrüßung", "Neue begrüßen, Stammgäste mit Sound", () => `${state.welcome.on ? "An" : "Aus"}${state.entrances.length ? ` · Auftritte: ${state.entrances.length}` : ""}`],
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
+  goal: ["🎯", "Gemeinsames Ziel", "Der Chat füllt zusammen einen Balken", () => (state.goal.on ? `${state.goal.n} von ${state.goal.target}` : "Aus")],
+  raffle: ["🎟️", "Verlosung", "Mitmachen mit !los, der Bot zieht live", () => (state.raffle.open ? `Läuft: ${state.raffle.names.length} dabei` : state.raffle.winner ? `Gewonnen: ${state.raffle.winner}` : "Keine")],
   tts: ["🗣️", "Vorlesen", "Eine Stimme liest Texte aus dem Chat vor", () => (state.tts.on ? "An" : "Aus")],
   video: ["🎬", "Videos", "Zuschauer schicken YouTube-Links", () => (state.video.on ? "An" : "Aus")],
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
@@ -59,6 +61,9 @@ function pageExtras() {
 const pick = (title, chosen, options, save) => el("div", { className: "card" }, el("h2", {}, title), el("div", { className: "choices" },
   options.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(chosen === id), onclick: () => save(id) }, label))));
 
+const CORNERS = [["oben-links", "↖ Oben links"], ["oben-rechts", "↗ Oben rechts"], ["unten-links", "↙ Unten links"], ["unten-rechts", "↘ Unten rechts"]];
+const PEOPLE = [["alle", "Alle"], ["follower", "Follower"], ["subs", "Subs, VIPs, Mods"], ["vips", "VIPs und Mods"], ["mods", "Nur Mods"]];
+
 const SUBPAGES = {
   counters: () => [
     el("p", { className: "soft" }, "Mods schreiben zum Beispiel !tode in den Chat, dann zählt es eins hoch. Mit !tode - geht es zurück, mit !tode 5 auf eine feste Zahl."),
@@ -74,7 +79,7 @@ const SUBPAGES = {
       el("div", { className: "row" }, field("label", "Name", { max: 30, hint: "Siege" }), field("emoji", "Emoji", { max: 8, hint: "🏆", small: true })),
       saveRow("Speichern", () => submit("POST", "counters", { label: value("label"), emoji: value("emoji"), old: value("old") }))),
     el("div", { className: "card" }, el("h2", {}, "Wo im Stream?"), el("div", { className: "choices" },
-      [["oben-links", "↖ Oben links"], ["oben-rechts", "↗ Oben rechts"], ["unten-links", "↙ Unten links"], ["unten-rechts", "↘ Unten rechts"]].map(([id, label]) =>
+      CORNERS.map(([id, label]) =>
         el("button", { className: "choice", "aria-pressed": String(state.corner === id), onclick: () => act("PATCH", "settings", { corner: id }, "Gespeichert") }, label))),
     el("p", { className: "soft below" }, "Ein Zähler erscheint im Stream, sobald er über 0 steht.")),
   ],
@@ -146,11 +151,44 @@ const SUBPAGES = {
       el("p", { className: "soft" }, "Zuschauer schreiben !song und den Titel, das Lied kommt in die Warteschlange. !song allein zeigt, was gerade läuft. Mods überspringen mit !skip."),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(s.on, "Songwünsche", () => save({ on: !s.on })), el("h2", { className: "flat" }, "Songwünsche erlauben")),
         el("p", { className: "soft below" }, "Spotify muss dafür gerade laufen. Lieder über 10 Minuten nimmt der Bot nicht an, und dasselbe Lied nur alle 30 Minuten.")),
-      el("div", { className: "card" }, el("h2", {}, "Wer darf wünschen?"), el("div", { className: "choices" }, [["alle", "Alle"], ["follower", "Follower"], ["subs", "Subs, VIPs, Mods"], ["vips", "VIPs und Mods"], ["mods", "Nur Mods"]].map(([id, label]) => choice(s.who === id, label, { who: id })))),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(s.show, "Lied im Stream zeigen", () => save({ show: !s.show })), el("h2", { className: "flat" }, "Aktuelles Lied im Stream zeigen")),
+        el("p", { className: "soft below" }, "Mit Cover und Titel. Bei Wunschliedern steht dabei, wer es sich gewünscht hat."),
+        s.show && el("div", { className: "choices below" }, CORNERS.map(([id, label]) => choice(s.corner === id, label, { corner: id })))),
+      el("div", { className: "card" }, el("h2", {}, "Wer darf wünschen?"), el("div", { className: "choices" }, PEOPLE.map(([id, label]) => choice(s.who === id, label, { who: id })))),
       el("div", { className: "card" }, el("h2", {}, "Wie oft pro Person?"), el("div", { className: "choices" }, [[0, "Ohne Pause"], [120, "Alle 2 Minuten"], [300, "Alle 5 Minuten"], [900, "Alle 15 Minuten"]].map(([n, label]) => choice(s.pause === n, label, { pause: n })))),
       el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Spotify-Konto"), el("p", { className: "soft" }, `Verbunden mit ${s.account}. Spotify verlangt alle 6 Monate eine neue Anmeldung.`)),
         el("button", { className: "btn", onclick: () => connectSpotify(s.clientId) }, "Neu verbinden"),
         el("button", { className: "btn danger", onclick: () => { if (confirm("Spotify wirklich trennen?")) act("DELETE", "spotify", undefined, "Getrennt"); } }, "Trennen")),
+    ];
+  },
+  goal: () => {
+    const g = state.goal, save = (change, done) => submit("PUT", "goal", { on: g.on, target: g.target, label: g.label, action: g.action, place: g.place, ...change }, done);
+    return [
+      el("p", { className: "soft" }, "Jede Nachricht füllt den Balken im Stream. Ist er voll, feiert der Stream, und es geht von vorn los. Zu Beginn eines Streams steht er auf 0."),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(g.on, "Gemeinsames Ziel", () => save({ on: !g.on })), el("h2", { className: "grow flat" }, g.on ? `Läuft: ${g.n} von ${g.target} Nachrichten` : "Balken im Stream zeigen"),
+        el("button", { className: "btn small", onclick: () => act("POST", "goal/reset", undefined, "Steht wieder auf 0") }, "Auf 0 setzen")),
+        el("p", { className: "soft below" }, "Wer ganz schnell schreibt, zählt höchstens alle 3 Sekunden. Im Chat zeigt !ziel den Stand.")),
+      el("div", { className: "card form" }, el("h2", {}, "Das Ziel"),
+        field("label", "Was steht auf dem Balken?", { max: 40, hint: "Marelle tanzt" }, g.label),
+        el("div", { className: "row end" }, field("target", "Wie viele Nachrichten?", { type: "number", small: true }, String(g.target)), actionField("action", "Was passiert, wenn er voll ist?", g.action)),
+        saveRow("Speichern", () => save({ label: value("label", g.label), target: Math.min(100000, Math.max(10, Math.round(Number(value("target", g.target))) || 300)), action: value("action", g.action) }))),
+      pick("Wo im Stream?", g.place, [["oben", "↑ Oben in der Mitte"], ["unten", "↓ Unten in der Mitte"]], (id) => save({ place: id })),
+    ];
+  },
+  raffle: () => {
+    const r = state.raffle, step = (body, done) => submit("POST", "raffle", body, done);
+    const names = r.names.length > 0 && el("div", { className: "chips below" }, r.names.slice(0, 60).map((n) => el("span", { className: "chip plain" }, n)), r.names.length > 60 && el("span", { className: "soft" }, `und ${r.names.length - 60} mehr`));
+    const end = el("button", { className: "btn danger", onclick: () => { if (r.winner || confirm("Verlosung wirklich abbrechen?")) step({ do: "stop" }, "Beendet"); } }, r.open ? "Abbrechen" : "Fertig");
+    return [
+      el("p", { className: "soft" }, "Zuschauer schreiben !los und sind dabei. Der Bot sagt im Chat Bescheid, und die Ziehung läuft groß im Stream."),
+      !r.id && el("div", { className: "card form" }, el("h2", {}, "Neue Verlosung"), field("prize", "Was gibt es zu gewinnen? (darf leer bleiben)", { max: 80, hint: "Ein Steam-Key" }),
+        saveRow("Verlosung starten", () => step({ do: "start", prize: value("prize") }, "Läuft! Der Bot sagt es gleich im Chat."))),
+      r.open && el("div", { className: "card" }, el("h2", {}, `Läuft${r.prize ? `: ${r.prize}` : ""}`), el("p", {}, r.names.length ? `${r.names.length} ${r.names.length === 1 ? "Person ist" : "Leute sind"} dabei.` : "Noch macht niemand mit."), names,
+        el("div", { className: "row below" }, el("button", { className: "btn main", disabled: !r.names.length, onclick: () => step({ do: "draw" }, "Die Ziehung läuft im Stream") }, "🎉 Gewinner ziehen"), end)),
+      !r.open && r.winner && el("div", { className: "card" }, el("h2", {}, `🎉 Gewonnen hat ${r.winner}`), r.prize && el("p", {}, r.prize), el("p", { className: "soft" }, "Meldet sich niemand? Beim nochmal Ziehen ist diese Person nicht mehr im Topf."),
+        el("div", { className: "row below" }, el("button", { className: "btn", onclick: () => step({ do: "draw" }, "Die Ziehung läuft im Stream") }, "Nochmal ziehen"), end)),
+      pick("Wer darf mitmachen?", r.who, PEOPLE, (who) => submit("PUT", "raffle", { who })),
+      el("p", { className: "soft" }, "Mods können das auch im Chat: !verlosung start PREIS, !verlosung ziehen, !verlosung stopp."),
     ];
   },
   tts: () => {

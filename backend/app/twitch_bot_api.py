@@ -22,10 +22,13 @@ from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
+from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
+Corner = Literal["oben-links", "oben-rechts", "unten-links", "unten-rechts"]
+Who = Literal["alle", "follower", "subs", "vips", "mods"]
 ALIVE = 45   # seconds without a sign of life until the bot counts as offline
 _logins: dict[str, dict[str, Any]] = {}
 _spotify: dict[str, dict[str, Any]] = {}   # the same for Spotify
@@ -183,9 +186,9 @@ def logout(session: str = Depends(token)) -> dict[str, bool]:
 
 class Settings(BaseModel):
     on: bool | None = None
-    who: Literal["alle", "follower", "subs", "vips", "mods"] | None = None
+    who: Who | None = None
     pause: int | None = Field(default=None, ge=0, le=3600)
-    corner: Literal["oben-links", "oben-rechts", "unten-links", "unten-rechts"] | None = None
+    corner: Corner | None = None
 
 
 class Switch(BaseModel):
@@ -245,13 +248,32 @@ class Guard(BaseModel):
 
 class Songs(BaseModel):
     on: bool
-    who: Literal["alle", "follower", "subs", "vips", "mods"]
+    who: Who
     pause: int = Field(ge=0, le=3600)
+    show: bool | None = None
+    corner: Corner | None = None
+
+
+class Goal(BaseModel):
+    on: bool
+    target: int = Field(ge=10, le=100_000)
+    label: str = Field(max_length=200)
+    action: str = Field(max_length=60)
+    place: Literal["oben", "unten"]
+
+
+class RaffleStep(BaseModel):
+    do: Literal["start", "draw", "stop"]
+    prize: str = Field(default="", max_length=200)
+
+
+class RaffleRules(BaseModel):
+    who: Who
 
 
 class Tts(BaseModel):
     on: bool
-    who: Literal["alle", "follower", "subs", "vips", "mods"]
+    who: Who
     voice: Literal["kerstin", "thorsten"]
     volume: int = Field(ge=10, le=100)
     blocked: list[Annotated[str, Field(max_length=40)]] = Field(max_length=200)
@@ -299,6 +321,7 @@ def state(session: str) -> dict[str, Any]:
     fresh = lambda x: bool(x.get("connected")) and time.time() - x.get("at", 0) < ALIVE
     alive, points = fresh(status), s.get("points")
     spotify = Spotify(s).saved()
+    raffle = s.get("raffle")
     missing = set(SCOPES["bot"].split()) - set(status.get("scopes", []))
     return {
         "me": s.session(session), "channel": settings["channel"], "bot": status.get("login", ""),
@@ -316,6 +339,9 @@ def state(session: str) -> dict[str, Any]:
         "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT,
                   "seesQueue": "user-read-playback-state" in spotify.get("scope", "")},
+        "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
+        "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
+                   "names": list(raffle.get("entries", {}).values()), "winner": raffle.get("winner", "")},
         "stats": settings["stats"], "tts": settings["tts"], "video": settings["video"],
         "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
                "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
@@ -493,7 +519,39 @@ def save_guard(body: Guard, session: str = Depends(token)) -> dict[str, Any]:
 
 @router.put("/songs")
 def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
-    return edit(session, lambda s: s.update(songs=body.model_dump()))
+    return edit(session, lambda s: s["songs"].update(body.model_dump(exclude_none=True)))
+
+
+@router.put("/goal")
+def save_goal(body: Goal, session: str = Depends(token)) -> dict[str, Any]:
+    new = {**body.model_dump(), "label": " ".join(body.label.split())[:40] or "Gemeinsames Ziel", "action": known_action(body.action)}
+    return edit(session, lambda s: s["goal"].update(new))
+
+
+@router.post("/goal/reset")
+def reset_goal(session: str = Depends(token)) -> dict[str, Any]:
+    goal_reset(store())
+    return state(session)
+
+
+@router.put("/raffle")
+def save_raffle(body: RaffleRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["raffle"].update(body.model_dump()))
+
+
+@router.post("/raffle")
+def lead_raffle(body: RaffleStep, session: str = Depends(token)) -> dict[str, Any]:
+    """The bot notices this within seconds and tells the chat."""
+    try:
+        if body.do == "start":
+            raffle_start(store(), body.prize)
+        elif body.do == "draw":
+            raffle_draw(store())
+        else:
+            raffle_stop(store())
+    except ValueError as problem:
+        raise HTTPException(400, str(problem))
+    return state(session)
 
 
 @router.put("/tts")

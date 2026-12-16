@@ -6,6 +6,7 @@ import { StreamAudio } from "./audio.js";
 import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
+import { Goal, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
@@ -162,7 +163,7 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle };
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
@@ -190,7 +191,8 @@ export function StreamControlOverlay() {
   // OBS keeps a browser source open for weeks: load the new version after a website update, but
   // never while something is playing.
   const busy = useRef(false);
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0;
+  const [drawing, endDrawing] = useDrawing(board.raffle);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -205,15 +207,30 @@ export function StreamControlOverlay() {
     return () => clearInterval(timer);
   }, []);
 
+  const songAt = board.song?.corner, counterAt = board.counters.length > 0 && board.corner;
+  const calling = board.raffle && !board.raffle.winner, place = board.goal?.place || "oben";
   return (
     <div className="scRoot">
       {layers.map((fx) => <Layer key={fx.key} fx={fx} />)}
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
-      {board.counters.length > 0 && (
-        <div className={`scBoard at-${board.corner}`}>
-          {board.counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
+      {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt).map((corner) => (
+        <div className={`scCorner at-${corner}`} key={corner}>
+          {corner === counterAt && (
+            <div className="scBoard">
+              {board.counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
+            </div>
+          )}
+          {corner === songAt && <Song song={board.song} />}
+        </div>
+      ))}
+      {(board.goal || calling) && (
+        <div className={`scMiddle at-${place}`}>
+          {board.goal && <Goal goal={board.goal} />}
+          {calling && <RaffleCall raffle={board.raffle} />}
         </div>
       )}
+      {drawing && <RaffleDraw key={drawing.id} raffle={drawing} onDone={endDrawing}
+        onWinner={() => { play({ id: `${drawing.id}-a`, effect: "confetti-cannon" }); play({ id: `${drawing.id}-b`, effect: "applause" }); }} />}
       {clips[0] && (
         <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small}
           onDone={() => setClips((all) => all.filter((c) => c.key !== clips[0].key))} />

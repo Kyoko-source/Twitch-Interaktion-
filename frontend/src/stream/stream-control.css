@@ -35,11 +35,7 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scHud { position: absolute; z-index: 3; left: 4vw; right: 4vw; top: 4vw; display: flex; justify-content: space-between; font: 700 1.8vw / 1 "Courier New", monospace; color: #b9ffc8; text-shadow: 0 0 1vw #3f6; }
 
 /* Counters of the chat bot */
-.scBoard { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; }
-.scBoard.at-oben-links { top: 2vw; left: 2vw; }
-.scBoard.at-oben-rechts { top: 2vw; right: 2vw; align-items: flex-end; }
-.scBoard.at-unten-links { bottom: 2vw; left: 2vw; }
-.scBoard.at-unten-rechts { bottom: 2vw; right: 2vw; align-items: flex-end; }
+.scBoard { display: flex; flex-direction: column; align-items: flex-start; }
 .scBoard div { margin: 0.25vw 0; padding: 0.5vw 1vw; border-radius: 0.9vw; background: rgba(20, 17, 31, 0.78); color: #fff; font-weight: 700; font-size: 1.5vw; line-height: 1.2; white-space: nowrap; }
 .scBoard b { display: inline-block; margin-left: 0.4vw; color: #ffd84a; font-size: 1.9vw; animation: scPop 0.5s ease-out both; }
 @keyframes scPop { 0% { transform: scale(1); } 35% { transform: scale(1.9); } 100% { transform: scale(1); } }
@@ -87,3 +83,44 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scAd video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .scAdTag { position: absolute; left: 2vw; top: 2vw; padding: 0.5vw 1vw; border-radius: 0.5vw; background: rgba(0, 0, 0, 0.6); color: #fff; font: 800 1vw / 1 Inter, sans-serif; letter-spacing: 0.14em; }
 @keyframes scAdIn { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* Chat bot: current song, common goal, raffle */
+.scCorner { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vw; }
+.scCorner.at-oben-links { top: 2vw; left: 2vw; }
+.scCorner.at-oben-rechts { top: 2vw; right: 2vw; align-items: flex-end; }
+.scCorner.at-unten-links { bottom: 2vw; left: 2vw; }
+.scCorner.at-unten-rechts { bottom: 2vw; right: 2vw; align-items: flex-end; }
+.scCorner[class*="rechts"] .scBoard { align-items: flex-end; }
+.scSong { display: flex; align-items: center; gap: 0.9vw; width: 24vw; padding: 0.6vw; border-radius: 1vw; background: rgba(20, 17, 31, 0.84); color: #fff; animation: scSongIn 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+@keyframes scSongIn { from { opacity: 0; transform: translateY(2vw); } }
+.scSong img, .scSong i { flex: none; width: 5vw; height: 5vw; border-radius: 0.6vw; object-fit: cover; }
+.scSong i { display: grid; place-items: center; background: #3a3159; font: 2.6vw / 1 sans-serif; }
+.scSong div { min-width: 0; flex: 1; }
+.scSong b, .scSong span, .scSong em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.scSong b { font-size: 1.35vw; }
+.scSong span { font-size: 1.05vw; color: #cfc7e6; }
+.scSong em { font-size: 0.95vw; font-style: normal; font-weight: 700; color: #d9c2ff; }
+.scMiddle { position: absolute; left: 0; right: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 0.8vw; }
+.scMiddle.at-oben { top: 1.6vw; }
+.scMiddle.at-unten { bottom: 1.6vw; flex-direction: column-reverse; }
+.scGoal { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 2vw; width: 38vw; padding: 0.55vw 1.3vw; overflow: hidden; border: 0.15vw solid rgba(255, 255, 255, 0.35); border-radius: 3vw; background: rgba(20, 17, 31, 0.84); color: #fff; font-size: 1.35vw; font-weight: 800; line-height: 1.3; text-shadow: 0 0.1vw 0.3vw #000; }
+.scGoal i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #7a3ff0, #c04bd8); transition: width 0.6s ease-out; }
+.scGoal b, .scGoal span { position: relative; white-space: nowrap; }
+.scGoal b { overflow: hidden; text-overflow: ellipsis; }
+.scGoal.done { justify-content: center; animation: scDone 0.6s ease-in-out infinite alternate; }
+.scGoal.done i { background: linear-gradient(90deg, #b96a00, #e0a100); }
+@keyframes scDone { to { transform: scale(1.06); } }
+.scRaffle { padding: 0.7vw 1.8vw; border-radius: 1vw; background: rgba(20, 17, 31, 0.88); color: #fff; text-align: center; animation: scIn 0.5s ease both; }
+.scRaffle b { display: block; font-size: 1.6vw; line-height: 1.3; }
+.scRaffle span { font-size: 1.2vw; color: #e4dcf7; }
+.scRaffle strong { color: #ffd84a; }
+.scRaffle em { display: inline-block; font-style: normal; font-weight: 800; color: #fff; animation: scPop 0.4s ease-out both; }
+.scDraw { position: absolute; left: 50%; top: 50%; z-index: 3; width: 52vw; padding: 2vw 2vw 1.8vw; border: 0.35vw solid #a970ff; border-radius: 2vw; background: rgba(20, 17, 31, 0.95); color: #fff; text-align: center; transform: translate(-50%, -50%); animation: scIn 0.4s ease both; }
+.scDraw > b { display: block; font-size: 2.4vw; line-height: 1.2; }
+.scDraw > span { display: block; margin-top: 1vw; font-size: 1.9vw; font-weight: 700; color: #d9c2ff; overflow-wrap: anywhere; }
+.scReel { height: 6vw; margin-top: 1.2vw; overflow: hidden; border-radius: 1vw; background: #0f0c18; }
+.scReel ol { margin: 0; padding: 0; list-style: none; animation: scRoll 6.6s cubic-bezier(0.1, 0.75, 0.15, 1) both; }
+.scReel li { height: 6vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.6vw; font-weight: 800; line-height: 6vw; }
+@keyframes scRoll { to { transform: translateY(calc(var(--steps) * -6vw)); } }
+.scDraw.won { border-color: #ffd84a; }
+.scDraw.won .scReel { color: #ffd84a; animation: scDone 0.5s ease-in-out infinite alternate; }

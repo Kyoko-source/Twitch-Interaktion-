@@ -27,8 +27,9 @@ from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_rewards import RewardSync
+from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
 from .twitch_bot_spotify import SongProblem, Spotify, title
-from .twitch_bot_stats import Stats, on_follow, on_moderation, on_notice
+from .twitch_bot_stats import BOTS, Stats, on_follow, on_moderation, on_notice
 from .twitch_bot_tts import TtsProblem, speak
 from .twitch_bot_video import VideoProblem, settle_clips, share
 from .twitch_bot_store import Store, plain, put_command
@@ -66,7 +67,7 @@ SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
-            "stats", "top", "vergissmich", "zaehlmich"}
+            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -116,7 +117,8 @@ class Commands:
         self.settings, self.who = store.settings(), ""
         self.login = self.user = ""
         self.ask_follows, self.followers = follows, {}   # user -> when Twitch last said yes
-        self.stats = Stats(store)
+        self.stats, self.raffle = Stats(store), Raffle(store, say, clock)
+        self.last_goal: dict[str, float] = {}     # user -> when a message last counted for the goal
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock, stats=self.stats)
         self.songs = songs
         self.last_song: dict[str, float] = {}     # user -> when the next wish is allowed
@@ -135,6 +137,8 @@ class Commands:
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
+        if settings["on"] and settings["goal"]["on"] and message["login"].lower() not in BOTS:
+            self.fill_goal(settings["goal"], message["user"])
         self.login = message["login"]
         if message["text"].startswith("!"):
             self.handle(message["user"], message["text"], message["level"], message["name"])
@@ -146,6 +150,18 @@ class Commands:
             self.show(action[0], action[1], sound=action[2])
             self.store.add_log(who, f"{sign}{word}")
         return bool(action)
+
+    def fill_goal(self, goal: dict[str, Any], user: str) -> None:
+        """Every message fills the bar, but nobody fills it alone by hammering the enter key."""
+        now = self.clock()
+        if now - self.last_goal.get(user, float("-inf")) < SAME_PERSON:
+            return
+        self.last_goal = {**{u: t for u, t in self.last_goal.items() if now - t < SAME_PERSON}, user: now}
+        if goal_add(self.store, goal["target"]):
+            action = find(goal["action"], self.sounds())
+            if action:
+                self.show(action[0], max(action[1], 20), sound=action[2])
+            self.say(f"🎯 Geschafft! {goal['target']} Nachrichten zusammen: {goal['label']}. Ihr seid super! 🎆")
 
     def show(self, effect: str, seconds: int, **extra: Any) -> None:
         self.fire_event(effect, seconds, **extra)
@@ -175,6 +191,10 @@ class Commands:
             self.sound(user_id, rest, level)
         elif word == "zitat":
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word == "los":
+            self.enter_raffle(user_id, level, name)
+        elif word == "ziel":
+            self.info(word, level, self.goal_lines)
         elif word == "stats":
             answer = lambda: [self.stats.about(user_id, name)]
             self.info(f"stats {user_id}", level, answer)
@@ -345,6 +365,7 @@ class Commands:
                 raise SongProblem(f"{title(track)} wurde gerade erst gewünscht.")
             self.songs.add(track)
             self.wished[track["uri"]] = now
+            wish(self.store, track, self.who)
             self.last_song = {**{u: t for u, t in self.last_song.items() if t > now}, user_id: now + rules["pause"]}
             self.store.add_log(self.who, f"🎵 {title(track)}")
             self.stats.add("song", title(track))
@@ -353,6 +374,34 @@ class Commands:
         except SongProblem as problem:
             text = f"@{self.who} {problem}"
             self.info(f"song {problem}", level, lambda: [text])
+
+    def enter_raffle(self, user_id: str, level: int, name: str) -> None:
+        if not self.store.get("raffle").get("open"):
+            self.info("los", level, lambda: ["Gerade läuft keine Verlosung."])
+        elif self.login.lower() == self.settings["channel"].lower():
+            self.say("Wer verlost, macht nicht mit. 😄")
+        elif self.may(user_id, level, self.settings["raffle"]["who"]):
+            self.raffle.join(user_id, name)
+
+    def goal_lines(self) -> list[str]:
+        goal = self.settings["goal"]
+        return [f"🎯 {goal['label']}: {self.store.get('goal').get('n', 0)} von {goal['target']} Nachrichten" if goal["on"] else "Gerade gibt es kein gemeinsames Ziel."]
+
+    def lead_raffle(self, rest: str) -> None:
+        action, _, prize = rest.partition(" ")
+        try:
+            if action.lower() == "start":
+                raffle_start(self.store, prize)
+            elif action.lower() == "ziehen":
+                raffle_draw(self.store)
+            elif action.lower() in ("stopp", "stop"):
+                raffle_stop(self.store)
+                self.say("Die Verlosung ist beendet.")
+            else:
+                self.say("So geht's: !verlosung start PREIS · !verlosung ziehen · !verlosung stopp")
+        except RaffleProblem as problem:
+            self.say(str(problem))
+        self.raffle.tick()
 
     def playing(self) -> list[str]:
         song = self.songs.now()
@@ -379,6 +428,8 @@ class Commands:
                 self.say(f"⏭️ Übersprungen.{f' Jetzt läuft: {now}' if now else ''}")
             except SongProblem as problem:
                 self.say(str(problem))
+        elif word == "verlosung":
+            self.lead_raffle(rest)
         elif word == "befehl":
             self.edit_command(rest)
         elif word == "bot":
@@ -556,6 +607,7 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
 
 def chat_tick(twitch: Twitch, commands: Commands) -> None:
     commands.extras.tick(twitch.store.settings())
+    commands.raffle.tick()
     try:
         summary = commands.stats.tick(twitch.live)
     except (requests.RequestException, NotReady) as error:
@@ -681,4 +733,5 @@ if __name__ == "__main__":
         log("Kanal gespeichert.")
     else:
         threading.Thread(target=keep, args=("channel",), daemon=True).start()
+        threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")

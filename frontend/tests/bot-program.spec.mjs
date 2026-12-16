@@ -30,7 +30,8 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
-    stats: { summary: true },
+    stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
+    raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
     video: { on: true, seconds: 30, volume: 50, small: false },
     fx: { chat: true, points: false, cooldowns: { pizza: 300 }, problem: "", shown: 0 },
@@ -53,6 +54,11 @@ async function server(page) {
     }
     if (path === "stats" && request.method() === "GET") return route.fulfill({ json: numbers(new URL(request.url()).searchParams) });
     if (path === "stats") state.stats = body;
+    if (path === "goal") Object.assign(state.goal, body);
+    if (path === "raffle" && body.do === "start") Object.assign(state.raffle, { id: "r", open: true, prize: body.prize, names: ["Mia<b>", "Ben"] });
+    if (path === "raffle" && body.do === "draw") Object.assign(state.raffle, { open: false, winner: "Ben" });
+    if (path === "raffle" && body.do === "stop") Object.assign(state.raffle, { id: "", open: false, names: [], winner: "" });
+    if (path === "raffle" && body.who) state.raffle.who = body.who;
     if (path === "tts" || path === "video") state[path] = body;
     if (path === "fx") Object.assign(state.fx, body);
     if (path === "cooldown") state.fx.cooldowns[body.name] = body.seconds;
@@ -380,5 +386,50 @@ test("statistics: numbers, curves and everything the mods did", async ({ page })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/stats-3.png` });
   await page.getByRole("switch", { name: "Zusammenfassung am Ende" }).click();
   await expect.poll(() => state.stats.summary).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("common goal, raffle and the current song on stream", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept());
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state } = await server(page);
+  Object.assign(state.songs, { connected: true, account: "Marelle", seesQueue: true, show: false, corner: "unten-links" });
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Extras" }).click();
+  await shot("show-0");
+  await page.locator("#extra-goal").click();
+  await page.getByRole("switch", { name: "Gemeinsames Ziel" }).click();
+  await expect(page.getByText("Läuft: 42 von 300 Nachrichten")).toBeVisible();
+  await page.locator("#label").fill("Marelle tanzt");
+  await page.locator("#target").fill("5");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => [state.goal.label, state.goal.target, state.goal.on]).toEqual(["Marelle tanzt", 10, true]);
+  await page.getByRole("button", { name: /Unten in der Mitte/ }).click();
+  await expect.poll(() => state.goal.place).toBe("unten");
+  await shot("show-1");
+
+  await page.getByRole("button", { name: "← Alle Extras" }).click();
+  await page.locator("#extra-raffle").click();
+  await page.locator("#prize").fill("Steam-Key");
+  await page.getByRole("button", { name: "Verlosung starten" }).click();
+  await expect(page.getByText("2 Leute sind dabei.")).toBeVisible();
+  await expect(page.getByText("Mia<b>")).toBeVisible();
+  await shot("show-2");
+  await page.getByRole("button", { name: "Gewinner ziehen" }).click();
+  await expect(page.getByRole("heading", { name: "Gewonnen hat Ben" })).toBeVisible();
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await expect(page.locator("#prize")).toBeVisible();
+  await page.getByRole("button", { name: "Follower" }).click();
+  await expect.poll(() => state.raffle.who).toBe("follower");
+
+  await page.getByRole("button", { name: "← Alle Extras" }).click();
+  await page.locator("#extra-songs").click();
+  await page.getByRole("switch", { name: "Lied im Stream zeigen" }).click();
+  await page.getByRole("button", { name: /Oben rechts/ }).click();
+  await expect.poll(() => [state.songs.show, state.songs.corner]).toEqual([true, "oben-rechts"]);
+  await shot("show-3");
   expect(errors).toEqual([]);
 });

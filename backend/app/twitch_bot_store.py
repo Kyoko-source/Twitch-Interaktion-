@@ -17,11 +17,13 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "counters": {"tode": {"label": "Tode", "emoji": "💀", "value": 0, "show": True}}, "corner": "oben-links",
                             "quotes": [], "timers": [], "welcome": {"on": False, "text": "Willkommen im Stream, {name}! 💜", "action": ""},
                             "entrances": {}, "guard": {"links": False, "spam": False, "allowed": ["twitch.tv", "my-aviary.de"]},
-                            "rewards": {}, "songs": {"on": True, "who": "alle", "pause": 120},
+                            "rewards": {}, "songs": {"on": True, "who": "alle", "pause": 120, "show": False, "corner": "unten-links"},
+                            "goal": {"on": False, "target": 300, "label": "Gemeinsames Ziel", "action": "feuerwerk", "place": "oben"}, "raffle": {"who": "alle"},
                             "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []},
                             "video": {"on": True, "seconds": 30, "volume": 50, "small": False},
                             # how viewers fire effects and sounds; cooldowns: seconds per reward (twitch_bot_rewards.py)
                             "fx": {"chat": True, "points": False, "cooldowns": {}}, "stats": {"summary": True}, "people": []}   # people: former bot accounts, may still use the program
+GROUPS = ("songs", "goal", "raffle", "tts", "video", "fx", "stats")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 
@@ -73,7 +75,8 @@ class Store:
                 saved = json.loads((self.folder / "twitch_bot.json").read_text("utf-8"))
             except (FileNotFoundError, ValueError):
                 saved = {}
-        return {**json.loads(json.dumps(DEFAULTS)), **{k: v for k, v in saved.items() if k in DEFAULTS}}
+        start = json.loads(json.dumps(DEFAULTS))
+        return {**start, **{k: {**start[k], **v} if k in GROUPS else v for k, v in saved.items() if k in DEFAULTS}}
 
     def settings(self) -> dict[str, Any]:
         with self.db() as db:
