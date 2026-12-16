@@ -187,12 +187,13 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, star: f.star, funeral: f.funeral, bits: f.bits, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!lurk", "Das Huhn schläft unter einer Decke, bis die Person wieder schreibt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."],
       ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist."],
+      ["!ei", "Ein Ehepaar legt ein Ei. Nach 20 Nachrichten im Chat schlüpft ein Küken und läuft den beiden hinterher. Höchstens drei Küken pro Paar."],
       ["!fremdgehen @NAME", "Nur für Verheiratete: Das Huhn springt jemand anderem auf den Rücken. Der Partner hat 5 Minuten für !rache, dann kommt ein Panzer und die Ehe ist vorbei."]];
     return [
       el("p", { className: "soft" }, "Jeder, der schreibt, bekommt ein eigenes Huhn mit Namen. Es läuft unten durchs Bild."),
@@ -202,14 +203,16 @@ const SUBPAGES = {
         commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
         el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
       el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
-        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("bits", "💎 Bits-Regen", "Gleich regnet es Futter"), test("funeral", "⚰️ Beerdigung", "Die Sargträger kommen gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
+        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("egg", "🥚 Ei und Küken", "Gleich liegt da ein Ei"), test("karaoke", "🎤 Karaoke", "Das Testhuhn singt gleich"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("bits", "💎 Bits-Regen", "Gleich regnet es Futter"), test("funeral", "⚰️ Beerdigung", "Die Sargträger kommen gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
         test("bus", "🚌 Raid-Bus", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz", "Gleich kommt der Ionenstrahl"),
         test("police", "🚓 Polizei", "Die Polizei holt gleich ein Testhuhn"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
         el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.star, "Sub-Feier", () => save({ star: !f.star })), el("h2", { className: "flat" }, "⭐ Sub-Feier")),
         el("p", { className: "soft below" }, "Bei einem neuen Sub tragen die Hühner die Person wie einen Star durchs Bild. Auch wenn jemand verlängert oder Subs verschenkt.")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.karaoke, "Karaoke", () => save({ karaoke: !f.karaoke })), el("h2", { className: "flat" }, "🎤 Karaoke")),
+        el("p", { className: "soft below" }, "Läuft ein gewünschtes Lied, singt das Huhn von der Person auf einer kleinen Bühne mit.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.bits, "Bits-Regen", () => save({ bits: !f.bits })), el("h2", { className: "flat" }, "💎 Bits-Regen")),
-        el("p", { className: "soft below" }, "Schickt jemand Bits, regnet es Futter, und alle Hühner stürzen sich drauf. Je mehr Bits, desto mehr Futter.")),
+        el("p", { className: "soft below" }, "Schickt jemand Bits, regnet es Futter, und alle Hühner stürzen sich drauf. Je mehr Bits, desto mehr Futter. Danach platzen sie und schweben am Fallschirm wieder herunter.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.funeral, "Beerdigung", () => save({ funeral: !f.funeral })), el("h2", { className: "flat" }, "⚰️ Beerdigung")),
         el("p", { className: "soft below" }, "Nach !snipe und !rache kommen Sargträger und tanzen mit dem Sarg durchs Bild. Am Ende klettert das Huhn wieder heraus.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.ufo, "Das UFO kommt", () => save({ ufo: !f.ufo })), el("h2", { className: "flat" }, "🛸 Das UFO kommt von allein")),

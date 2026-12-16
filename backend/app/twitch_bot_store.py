@@ -25,7 +25,7 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "combo": {"on": False, "start": 5},   # start: messages until it appears
                             # sleep, fox_minutes and ufo_minutes in minutes (twitch_bot_flock.py)
                             "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60,
-                                      "star": True, "funeral": True, "bits": True, "ufo": True, "ufo_minutes": 30},
+                                      "star": True, "funeral": True, "bits": True, "karaoke": True, "ufo": True, "ufo_minutes": 30},
                             # minutes 0: until stopped; hidden: clip id -> title (twitch_bot_cinema.py)
                             "cinema": {"minutes": 10, "mute": True, "hidden": {}},
                             "clock": {"mode": "down", "seconds": 600, "label": "", "place": "oben-rechts", "action": "konfetti"},

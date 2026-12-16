@@ -1,9 +1,10 @@
 // The chickens at the bottom of the stream: one for everybody who writes in the chat, with hats,
-// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js, affairs and the tank in flock-drama.js, funerals and the rain of grain in flock-events.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
+// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js, affairs and the tank in flock-drama.js, funerals and the rain of grain in flock-events.js, eggs, chicks and karaoke in flock-family.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
 // 1920 wide, and only while there is something to see, so Streamlabs has nothing to do otherwise.
 import { COLORS, Chicken, GROUND, H, W, clamp, hash, rand, stepTo } from "./flock-base.js";
 import { Affair, BACK, Revenge } from "./flock-drama.js";
 import { Feast, Funeral } from "./flock-events.js";
+import { Families, Karaoke } from "./flock-family.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -14,7 +15,7 @@ export class Flock {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
     this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
-    this.t = 0; this.last = 0; this.raf = 0; this.px = 1;
+    this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.families = new Families(this); this.karaoke = new Karaoke(this);
     this.loop = this.loop.bind(this);
   }
 
@@ -51,12 +52,13 @@ export class Flock {
     if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
     if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
     for (const bird of this.birds.values()) if (!names.has(bird.name) && !this.taken(bird)) bird.leaves = true;
-    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; }
+    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; this.families.clear(); this.karaoke.clear(); }
+    this.families.update(data?.families || [], this.first); this.karaoke.update(data?.singer, this.first);
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
   }
 
-  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.hunt || this.show || this.shows.length || this.blood.length || this.pools.length || this.feathers.length); }
+  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.hunt || this.show || this.shows.length || this.blood.length || this.pools.length || this.feathers.length || this.families.alive()); }
 
   // ---- What happens ----
 
@@ -72,6 +74,8 @@ export class Flock {
     bird.leaves = false;
     return bird;
   }
+
+  colorOf(name) { return COLORS[hash(name) % COLORS.length]; }
 
   /** One scene after the other, and not in the middle of something else. */
   nextShow() {
@@ -355,7 +359,7 @@ export class Flock {
   }
 
   bleed(x, y, n, way) {
-    for (let i = 0; i < n && this.blood.length < 420; i++) {
+    for (let i = 0; i < n && this.blood.length < 600; i++) {
       const a = rand(-Math.PI, 0), v = rand(80, 760);
       this.blood.push({ x, y, vx: Math.cos(a) * v * 0.8 + way * rand(0, 380), vy: Math.sin(a) * v, r: Math.random() < 0.12 ? rand(8, 15) : rand(2, 7), color: ["#b80f0a", "#d4140e", "#8f0805", "#e8261c"][i % 4] });
     }
@@ -429,7 +433,7 @@ export class Flock {
   }
 
   /** Party mode: everybody dances, each in an own way, and drinks in between. */
-  raves(bird) { return this.party && !bird.held && !bird.lurks && !bird.leaves && !bird.fallen && bird.x > 60 && bird.x < W - 60 && this.fox?.prey !== bird && this.duel?.a !== bird && this.duel?.b !== bird && !bird.hats.includes("polizei"); }
+  raves(bird) { return this.party && !bird.sings && !bird.held && !bird.lurks && !bird.leaves && !bird.fallen && bird.x > 60 && bird.x < W - 60 && this.fox?.prey !== bird && this.duel?.a !== bird && this.duel?.b !== bird && !bird.hats.includes("polizei"); }
 
   rave(bird) {
     const own = (bird.rhythm ??= hash(bird.name)), t = this.t + (own % 97) / 10, k = this.t * 8.4 + (own % 3) * 0.5, beat = Math.abs(Math.sin(k)), turn = t % 7.4;
@@ -457,6 +461,7 @@ export class Flock {
 
   walk(bird, dt) {
     bird.walking = false;
+    if (this.karaoke.walk(bird, dt)) return;
     if (this.raves(bird)) {   // room to dance
       for (const other of this.birds.values()) if (other !== bird && Math.abs(other.x - bird.x) < 95 * this.scale) bird.x = clamp(bird.x + (Math.sign(bird.x - other.x) || (bird.name < other.name ? 1 : -1)) * 45 * dt, 70, W - 70);
       return;
@@ -482,7 +487,7 @@ export class Flock {
   /** The other half of a couple, if both of them are out for a walk. */
   partner(bird) {
     const mate = bird.mate && this.birds.get(bird.mate);
-    return mate && mate.mate === bird.name && !bird.leaves && !mate.leaves && !this.taken(bird) && !this.taken(mate) ? mate : null;
+    return mate && mate.mate === bird.name && !bird.leaves && !mate.leaves && !this.taken(bird) && !this.taken(mate) && !bird.sings && !mate.sings ? mate : null;
   }
 
   /** A couple strolls side by side: one leads, the other stays next to it. True if this one is being led. */
@@ -533,6 +538,7 @@ export class Flock {
     ctx.setTransform(px, 0, 0, px, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const fighters = this.duel ? [this.duel.a, this.duel.b] : [];
+    this.karaoke.move(dt); this.families.move(dt);
     if (this.duel) this.moveDuel();
     if (this.bus) this.moveBus(dt);
     if (this.fox) this.moveFox(dt);
@@ -544,6 +550,7 @@ export class Flock {
     if (this.police) this.movePolice(dt);
     if (this.police) this.drawPolice(ctx, this.police);
     if (this.bus) this.drawBus(ctx, this.bus);
+    this.karaoke.back(ctx); this.families.back(ctx);
     if (this.show) this.show.back(ctx);
     for (const guest of this.guests) if (this.t > guest.until) guest.leaves = true;
     const cops = this.police ? this.police.cops.slice(0, this.police.out) : [];
@@ -552,12 +559,12 @@ export class Flock {
     if (above.length) all.sort((a, b) => above.includes(a) - above.includes(b));
     for (const bird of all) {
       if (!fighters.includes(bird) && this.fox?.prey !== bird && !bird.held && !cops.includes(bird)) { bird.hop = 0; this.walk(bird, dt); }
-      this.drawBird(ctx, bird, dt);
+      ctx.globalAlpha = bird.fade ?? 1; this.drawBird(ctx, bird, dt); ctx.globalAlpha = 1;
     }
     const left = (bird) => bird.leaves && (bird.x < -70 || bird.x > W + 70);
     for (const bird of all) if (left(bird)) this.birds.delete(bird.name);
     this.guests = this.guests.filter((g) => !left(g));
-    this.drawCouples(ctx);
+    this.drawCouples(ctx); this.families.front(ctx); this.karaoke.front(ctx);
     if (this.show) this.show.front(ctx);
     if (this.fox) this.drawFox(ctx, this.fox);
     if (this.duel) this.drawDuel(ctx, this.duel);
@@ -614,7 +621,7 @@ export class Flock {
     if (bird.walking) bird.step += dt * (bird.speed / 60) * 9;
     const swing = bird.walking ? Math.sin(bird.step) : 0;
     ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.beginPath(); ctx.ellipse(at, floor + 1, 26 * s, 5 * s, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(at, floor + 1 - (bird.sings ? bird.lift || 0 : 0) * s, 26 * s, 5 * s, 0, 0, 7); ctx.fill();
     ctx.save();
     ctx.translate(at, y);
     ctx.scale(s * (rave ? (rave.turn ? -bird.dir : bird.dir) : dance && Math.sin(t * 4.5) > 0 ? -bird.dir : bird.dir), s);
@@ -646,13 +653,14 @@ export class Flock {
     ctx.fillStyle = "#e23b3b";   // comb and wattle
     if (!hat) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.ellipse(30, -51 + down, 3, 5, 0, 0, 7); ctx.fill();
-    const open = this.speaker && !bird.guest && this.speaker.name === bird.name ? this.speaker.open() : null;
+    const open = this.speaker && !bird.guest && this.speaker.name === bird.name ? this.speaker.open() : bird.sings ? this.karaoke.open(bird) : null;
     if (open === null) { ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill(); }
     else this.drawBeak(ctx, open, down);
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
     else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
     if (!bird.burnt) this.drawHats(ctx, hats, down);
     if (bird.lurks && asleep) this.drawBlanket(ctx, bird);
+    if (bird.sings && bird.lift) this.karaoke.drawMic(ctx);
     if (rave?.drink) {
       ctx.save();
       if (rave.drinks) { ctx.translate(46, -66); ctx.rotate(-0.75 + Math.sin(t * 14) * 0.06); } else { ctx.translate(36, -30); ctx.rotate(Math.sin(t * 8) * 0.25); }

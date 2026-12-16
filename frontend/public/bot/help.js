@@ -23,6 +23,7 @@ function commandList() {
       ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
       ["!nein", "Lehnt einen Antrag ab.", "alle", chickens], ["!scheidung", "Beendet deine Ehe.", "alle", chickens],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],
+      ["!ei", "Ihr legt ein Ei. Schreibt der Chat genug, schlüpft ein Küken. Nur für Verheiratete.", "alle", chickens],
       ["!fremdgehen @NAME", "Dein Huhn geht fremd. Nur für Verheiratete.", "alle", chickens], ["!rache", "Wurdest du betrogen, kommt ein Panzer. Danach ist die Ehe vorbei.", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
     ["🎉 Mitmachen", [
       ["!los", "Macht bei der Verlosung mit.", s.raffle.who, !s.raffle.open && "Gerade läuft keine Verlosung"], ["!ziel", "Zeigt, wie weit das gemeinsame Ziel ist.", "alle", !s.goal.on && "Das Ziel ist aus"],

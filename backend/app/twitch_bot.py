@@ -74,7 +74,7 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe", "lurk"}
+            "fremdgehen", "rache", "liebe", "lurk", "ei"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -212,7 +212,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "lurk" and self.settings["flock"]["on"]:
             self.flock.lurk(user_id)
@@ -445,10 +445,12 @@ class Commands:
             self.flock.boo(user_id, self.who)
         elif word == "liebe":
             self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
-        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache"):
+        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei"):
             rules = self.settings["flock"]
-            if word in ("scheidung", "rache"):
-                problem = self.flock.divorce(user_id) if word == "scheidung" else self.flock.revenge(rules, user_id)
+            if word == "scheidung":
+                problem = self.flock.divorce(user_id)
+            elif word in ("rache", "ei"):
+                problem = (self.flock.revenge if word == "rache" else self.flock.lay)(rules, user_id)
             else:
                 problem = {"snipe": self.flock.snipe, "heirate": self.flock.propose, "fremdgehen": self.flock.cheat}[word](rules, user_id, self.who, rest)
             if problem:

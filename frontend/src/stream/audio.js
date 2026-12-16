@@ -113,6 +113,11 @@ export class StreamAudio extends DerbyAudio {
       case "ufo": { const t = this.ctx.currentTime; this.tone(620, t, 3, { gain: 0.13, vibrato: 130 }); this.tone(311, t, 3, { type: "triangle", gain: 0.1, vibrato: 60 }); break; }
       case "beam": { const t = this.ctx.currentTime; this.sweep(180, 1500, 3.3, { type: "triangle", gain: 0.35 }); this.tone(880, t, 3.2, { gain: 0.08, vibrato: 260 }); this.tone(110, t, 3.2, { type: "sawtooth", gain: 0.1, cutoff: 500, vibrato: 12 }); break; }
       case "alien": for (let i = 0; i < 18; i++) this.sweep(rand(500, 2600), rand(400, 3000), 0.1, { type: "square", gain: 0.05, delay: i * 0.13 }); break;
+      case "swell": this.sweep(90, 620, 1.9, { type: "triangle", gain: 0.4 }); this.sweep(140, 900, 1.9, { gain: 0.14 }); break;
+      case "burst": this.sweep(240, 45, 0.28, { type: "triangle", gain: 0.6 }); this.burst({ freq: 420, q: 0.7, gain: 0.9, dur: 0.2 }); this.burst({ freq: 1500, q: 0.8, gain: 0.45, dur: 0.3, delay: 0.05 }); break;
+      case "heaven": { const t = this.ctx.currentTime; for (const [i, f] of [523, 659, 784, 1047, 1319, 1568].entries()) this.tone(f, t + i * 0.16, 3.2 - i * 0.2, { gain: 0.1, vibrato: 4 }); for (const f of [262, 330, 392]) this.tone(f, t, 3.8, { type: "triangle", gain: 0.07 }); break; }
+      case "applause": this.roar(2.5); this.clapLoop(3); break;
+      case "chick": for (let i = 0; i < 9; i++) this.sweep(rand(2300, 2900), rand(3300, 4200), 0.09, { gain: 0.16, delay: 0.15 + i * 0.19 + rand(0, 0.06) }); break;
       case "throw": this.sweep(1500, 220, 0.7, { gain: 0.3 }); break;
       case "boing": this.sweep(140, 420, 0.12, { type: "triangle", gain: 0.45 }); this.sweep(420, 150, 0.3, { type: "triangle", gain: 0.35, delay: 0.12 }); break;
       case "affair": { const t = this.ctx.currentTime; for (const [i, f] of [233, 262, 294, 349, 392, 349, 466].entries()) this.tone(f, t + i * 0.22, i === 6 ? 1.3 : 0.2, { type: "sawtooth", gain: 0.13, cutoff: 1500, vibrato: i === 6 ? 8 : 0 }); break; }

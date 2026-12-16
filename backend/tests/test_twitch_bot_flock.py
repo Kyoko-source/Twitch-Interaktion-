@@ -330,6 +330,48 @@ class FlockTests(unittest.TestCase):
         self.write("tom", "!liebe niemand", wait=11); self.assertEqual(self.said[-1], "💔 niemand ist gerade nicht verheiratet.")
         self.assertEqual([flock.how_long(s) for s in (20, 60, 3600, 3660)], ["ein paar Sekunden", "1 Minute", "1 Stunde", "1 Stunde und 1 Minute"])
 
+    def test_egg_and_chicks(self):
+        self.write("mia"); self.write("mia", "!ei"); self.assertIn("erst verheiratet", self.said[-1])
+        self.marry()
+        self.write("mia", "!ei")
+        self.assertIn("🥚 Mia und Ben haben ein Ei gelegt", self.said[-1])
+        self.assertEqual([(f["near"], f["egg"]["n"], f["kids"]) for f in self.picture()["families"]], [(["Mia", "Ben"], 0, [])])
+        for _ in range(4):
+            self.write("tom")
+        self.assertEqual(self.picture()["families"][0]["egg"]["n"], 1, "nobody hatches it alone by hammering the enter key")
+        self.write("ben", "!ei"); self.assertIn("braucht noch 18 Nachrichten", self.said[-1])
+        for n in range(18):
+            self.write(f"u{n}")
+        self.assertIn("🐣 Das Ei ist geschlüpft! Willkommen, Mien!", self.said[-1])
+        family = self.picture()["families"][0]
+        self.assertEqual((family["egg"], [k["name"] for k in family["kids"]]), (None, ["Mien"]))
+        self.write("ben", "!liebe"); self.assertIn("Küken: Mien 🐥", self.said[-1])
+        self.write("mia", "!ei", wait=11); self.assertIn("das nächste Ei geht erst in 5 Minuten", self.said[-1])
+        self.write("tom"); self.write("mia", "!fremdgehen tom"); self.now += 14
+        self.assertEqual(self.picture()["families"][0]["near"], ["Ben"], "they stay with the one who was betrayed")
+        self.write("ben", "!rache")
+        self.assertEqual(self.picture()["families"], [])
+        self.assertEqual([flock.chick_name("Mia_99", "xX_Ben_Xx", n) for n in range(3)], ["Mienxx", "Xxbeia", "Mixxchen"])
+        self.assertEqual(flock.chick_name("123", "___", 0), "Huhn")
+
+    def test_karaoke(self):
+        self.write("mia"); self.write("ben", "!lurk"); self.now += 400
+        stage = lambda by: flock.flock_on_stream(self.store.get("flock"), self.store.settings()["flock"], self.now, {"by": by, "title": "Africa"})
+        show = lambda by: stage(by).get("singer")
+        self.assertEqual((show("Mia"), show("Ben"), show("")), ({"name": "Mia", "title": "Africa"}, None, None), "nobody is woken up for it")
+        self.assertEqual([b["sleeps"] for b in stage("Mia")["birds"] if b["name"] == "Mia"], [False])
+        self.assertEqual((show("Neu")["name"], stage("Neu")["birds"][-1]["name"]), ("Neu", "Neu"))
+        self.store.change(lambda s: s["flock"].update(karaoke=False))
+        self.assertIsNone(show("Mia"))
+
+    def test_buttons_for_egg_and_karaoke(self):
+        self.store.edit("flock", lambda f: f.update(demo={"what": "egg", "id": "e", "at": self.now}))
+        self.assertEqual((len(self.picture()["birds"]), self.picture()["families"][0]["egg"]["n"]), (2, 0))
+        self.now += 20
+        self.assertEqual([k["name"] for k in self.picture()["families"][0]["kids"]], ["Testhenne"])
+        self.now += 30
+        self.assertEqual((self.picture()["birds"], self.picture()["families"]), ([], []))
+
     def test_forgetting_ends_the_marriage(self):
         self.write("mia"); self.write("ben"); self.write("mia", "!heirate ben"); self.write("ben", "!ja")
         self.write("ben", "!vergissmich")
@@ -379,7 +421,7 @@ class FlockTests(unittest.TestCase):
         self.write("mia", "cheer100", bits=100)
         self.assertEqual(self.shows(), [{"what": "bits", "name": "Mia", "bits": 100}])
         self.write("mia", "cheer50", bits=50); self.write("mia", "cheer25", bits=25)
-        self.now += 14
+        self.now += 27
         self.assertEqual(self.shows(), [{"what": "bits", "name": "Mia", "bits": 75}], "added up while waiting")
         self.store.change(lambda s: s["flock"].update(bits=False)); self.now += 60
         self.write("mia", "cheer50", bits=50)

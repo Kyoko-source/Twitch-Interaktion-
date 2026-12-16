@@ -304,12 +304,13 @@ class FlockRules(BaseModel):
     star: bool = True   # a new sub is carried through the picture
     funeral: bool = True   # for a chicken that was shot
     bits: bool = True      # it rains grain
+    karaoke: bool = True   # whoever wished for the song sings it
     ufo: bool = True
     ufo_minutes: int = Field(default=30, ge=5, le=120)
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke"]
 
 
 class CinemaRules(BaseModel):
@@ -666,6 +667,8 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         store().edit("flock", lambda flock: send_hunter(flock, "Testjäger", "Testmod", time.time(), shield=True))
     elif body.what == "police":
         store().edit("flock", lambda flock: call_police(flock, "Testhuhn", time.time()))
+    elif body.what in ("egg", "karaoke"):
+        store().edit("flock", lambda flock: flock.update(demo={"what": body.what, "at": time.time(), "id": secrets.token_hex(4)}))
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")

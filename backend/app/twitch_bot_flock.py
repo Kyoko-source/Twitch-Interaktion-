@@ -37,9 +37,14 @@ BANG = 7            # seconds until he has aimed and shot; then comes the timeou
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
-SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 16}   # seconds these scenes take; one after the other
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 ALIEN = 600         # seconds a chicken stays green after the UFO
+EGG = 20            # messages from the chat until an egg hatches
+EGG_SAME = 5        # seconds until the next message of the same person warms it again
+EGG_AGAIN = 300     # seconds between two eggs of a couple
+KIDS = 3            # chicks per couple
+GROWN = 3600        # seconds until a chick has grown as big as it gets
 ANSWER = 60         # seconds for the answer to "!heirate"
 FORGIVEN = 300      # seconds the betrayed one has for "!rache"
 ASK_AGAIN = 120     # seconds until the same person may ask again
@@ -92,6 +97,29 @@ def how_long(seconds: float) -> str:
     return " und ".join([p for p in parts if not p.startswith("0 ")][:2]) or "ein paar Sekunden"
 
 
+def chick_name(one: str, two: str, number: int) -> str:
+    """Half of one parent and half of the other; the second chick gets the other halves."""
+    a, b = (re.sub(r"[\W\d_]", "", name) or "Huhn" for name in ((two, one) if number == 1 else (one, two)))
+    return (a[:math.ceil(len(a) / 2)] + (b[:2] + "chen" if number > 1 else b[len(b) // 2:])).capitalize()[:14]
+
+
+def warm(flock: dict[str, Any], user: str, now: float) -> list[dict[str, Any]]:
+    """A message warms every egg; returns what has hatched."""
+    born = []
+    for couple in flock.get("couples", []):
+        egg = couple.get("egg")
+        if not egg or now - egg["by"].get(user, 0) < EGG_SAME:
+            continue
+        egg["by"] = {**{u: t for u, t in egg["by"].items() if now - t < EGG_SAME}, user: now}
+        egg["n"] += 1
+        if egg["n"] >= EGG:
+            kids = couple.setdefault("kids", [])
+            kids.append({"id": egg["id"], "at": now, "name": chick_name(*couple["names"], len(kids))})
+            del couple["egg"]
+            born.append({"name": kids[-1]["name"], "parents": couple["names"]})
+    return born
+
+
 def yes_or_no(text: str) -> bool | None:
     """"ja", "!ja", "Jaaa!", "@Mia ja ich will" - but not a sentence that only begins like that."""
     words = re.sub(r"[^\w\s]", "", re.sub(r"^@\S+\s+", "", text.replace("\U000e0000", "").strip())).strip().lower()
@@ -110,19 +138,21 @@ class Flock:
             return
         now = self.now()
 
-        def add(flock: dict[str, Any]) -> None:
+        def add(flock: dict[str, Any]) -> list[dict[str, Any]]:
             birds = flock.setdefault("birds", {})
             for user in [u for u, b in birds.items() if now - b["at"] > (LURKS if b.get("lurk") else 7200)]:
                 del birds[user]
             bird = {**birds.get(message["user"], {})}
             bird.pop("lurk", None)
             if now - bird.pop("jail", 0) < 3:
-                return   # written just before the timeout; later it means: free again
+                return []   # written just before the timeout; later it means: free again
             level = message["level"]
             hats = [hat for hat, on in (("krone", level >= 3), ("schal", level == 2), ("brille", message.get("sub") or level == 1)) if on]
             birds[message["user"]] = {**bird, "name": message["name"][:30], "login": message["login"].lower(),
                                       "at": now, "hats": hats, "safe": level >= 3}
-        self.store.edit("flock", add)
+            return warm(flock, message["user"], now)
+        for kid in self.store.edit("flock", add):
+            self.say(f"🐣 Das Ei ist geschlüpft! Willkommen, {kid['name']}! Herzlichen Glückwunsch an {kid['parents'][0]} und {kid['parents'][1]}! 🎉")
 
     def act(self, user: str, what: str) -> None:
         now = self.now()
@@ -267,6 +297,32 @@ class Flock:
                       "weg": f"💔 Das Huhn von {one} ist leider nicht mehr da."}[what])
         return bool(result)
 
+    def lay(self, rules: dict[str, Any], user: str) -> str:
+        """"!ei": a married couple gets an egg, and the chat hatches it. Returns what is wrong, or nothing."""
+        now = self.now()
+
+        def nest(flock: dict[str, Any]) -> list[str]:
+            birds, couple = visible(flock, rules, now), couple_of(flock, user)
+            if not couple or couple["at"] > now:
+                return ["dafür musst du erst verheiratet sein. Mit !heirate NAME geht's los. 💍"]
+            if couple.get("affair"):
+                return ["in eurer Ehe kracht es gerade. Klärt das erst einmal!"]
+            if couple.get("egg"):
+                return [f"euer Ei braucht noch {some(EGG - couple['egg']['n'], 'Nachricht', 'Nachrichten')} vom Chat."]
+            if len(couple.get("kids", [])) >= KIDS:
+                return [f"{KIDS} Küken reichen doch wohl! 😄"]
+            if not all(u in birds for u in couple["users"]):
+                return ["dafür müssen eure beiden Hühner im Stream sein."]
+            left = EGG_AGAIN - (now - couple.get("laid", 0))
+            if left > 0:
+                return [f"das nächste Ei geht erst in {some(math.ceil(left / 60), 'Minute', 'Minuten')}."]
+            couple.update(laid=now, egg={"id": secrets.token_hex(4), "n": 0, "by": {}})
+            return ["", *couple["names"]]
+        problem, *names = self.store.edit("flock", nest)
+        if not problem:
+            self.say(f"🥚 {names[0]} und {names[1]} haben ein Ei gelegt! Alle zusammen ausbrüten: noch {EGG} Nachrichten im Chat.")
+        return problem
+
     def divorce(self, user: str) -> str:
         def part(flock: dict[str, Any]) -> list[str]:
             couple = couple_of(flock, user)
@@ -291,6 +347,8 @@ class Flock:
             return f"💔 {login[:30]} ist gerade nicht verheiratet." if login else f"💔 @{name} du bist gerade Single. Mit !heirate NAME kannst du das ändern."
         who = couple["names"][couple["users"].index(other if login else user)]
         text = f"💞 {who} ist seit {how_long(self.now() - couple['at'])} mit {partner(couple, other if login else user)} verheiratet."
+        kids = [k["name"] for k in couple.get("kids", [])]
+        text += f" Küken: {', '.join(kids)} 🐥" if kids else ""
         return text + (f" Aber {couple['affair']['names'][0]} geht gerade fremd! 😱" if couple.get("affair") else "")
 
     def cheat(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
@@ -692,7 +750,35 @@ class Combo:
 
 # ---- Overlay ----
 
-def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, Any] | None:
+def families(flock: dict[str, Any], birds: dict[str, Any], now: float) -> list[dict[str, Any]]:
+    """Eggs and chicks of everybody who is here. After an affair they stay with the one who was betrayed."""
+    found = []
+    for c in flock.get("couples", []):
+        stays = c["affair"]["users"][1:2] if c.get("affair") and c["affair"]["at"] <= now else c["users"]
+        near = [birds[u]["name"] for u in stays if u in birds]
+        if near and (c.get("egg") or c.get("kids")):
+            found.append({"near": near, "parents": c["names"], "egg": {"id": c["egg"]["id"], "n": c["egg"]["n"], "need": EGG} if c.get("egg") else None,
+                          "kids": [{"id": k["id"], "name": k["name"], "grown": min(1, (now - k["at"]) / GROWN)} for k in c.get("kids", [])]})
+    return found
+
+
+PLAIN: dict[str, Any] = {"hats": [], "cup": False, "sleeps": False, "lurks": False, "act": "", "acted": 0, "rides": "", "sad": False, "alien": False}
+
+
+def demo(answer: dict[str, Any], show: dict[str, Any], now: float) -> None:
+    """The buttons for an egg and for karaoke: two chickens that belong to nobody."""
+    age, names = now - show["at"], ["Testhuhn", "Probehenne"]
+    if show["what"] == "egg" and age < 45:
+        answer["birds"] += [{**PLAIN, "name": name, "mate": names[1 - i]} for i, name in enumerate(names)]
+        n = int(max(0, age - 5) * 1.6)
+        answer["families"].append({"near": names, "parents": names, "egg": {"id": show["id"], "n": n, "need": EGG} if n < EGG else None,
+                                   "kids": [{"id": show["id"], "name": chick_name(*names, 0), "grown": 0}] if n >= EGG else []})
+    elif show["what"] == "karaoke" and age < 25:
+        answer["birds"].append({**PLAIN, "name": names[0], "mate": ""})
+        answer["singer"] = {"name": names[0], "title": "Beispiel-Lied"}
+
+
+def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, song: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Names instead of Twitch numbers: only what is visible on stream anyway."""
     if not rules["on"]:
         return None
@@ -708,6 +794,17 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) ->
                               "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS],
                               "shows": [{"age": now - s["at"], **{k: v for k, v in s.items() if k not in ("at", "told")}}
                                         for s in flock.get("shows", []) if 0 <= now - s["at"] < SHOW[s["what"]]]}
+    answer["families"] = families(flock, birds, now)
+    by = (song or {}).get("by", "")[:30]
+    if rules["karaoke"] and by:
+        known, bird = any(b["name"] == by for b in names.values()), next((b for b in answer["birds"] if b["name"] == by), None)
+        if not known:   # wished without ever writing, for example with channel points
+            bird = {**PLAIN, "name": by, "mate": ""}
+            answer["birds"].append(bird)
+        if bird and not bird["lurks"]:
+            bird["sleeps"] = False
+            answer["singer"] = {"name": by, "title": song["title"]}
+    demo(answer, flock.get("demo") or {"what": "", "at": 0}, now)
     shot = flock.get("snipe") or {}
     if busy_hunter(flock, now):
         answer["snipe"] = {"id": shot["id"], "age": now - shot["at"], "by": shot["by"], "name": shot["name"], "shield": bool(shot.get("shield"))}

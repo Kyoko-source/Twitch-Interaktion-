@@ -143,7 +143,8 @@ def wish(store: Store, track: dict[str, Any], by: str) -> None:
 
 def look_at_song(store: Store, spotify: Spotify) -> float:
     """Writes down what is playing; returns how many seconds to wait until the next look."""
-    if not store.settings()["songs"]["show"] or not spotify.connected():
+    s = store.settings()
+    if not (s["songs"]["show"] or (s["flock"]["on"] and s["flock"]["karaoke"])) or not spotify.connected():
         if store.get("song"):
             store.set("song", {})
         return 10
@@ -189,7 +190,7 @@ def overlay(store: Store) -> dict[str, Any]:
         song, goal, raffle, party, combo, flock = (store._get(db, key) for key in ("song", "goal", "raffle", "party", "combo", "flock"))
         cinema, clock = store._get(db, "cinema"), store._get(db, "clock")
     answer: dict[str, Any] = {"song": None, "goal": None, "raffle": None, "party": on_stream(party, s["party"]),
-                              "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now),
+                              "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now, song if song and now - song["at"] < FRESH else None),
                               "cinema": cinema_on_stream(cinema), "clock": clock_on_stream(clock, s["clock"], now)}
     if s["songs"]["show"] and song and now - song["at"] < FRESH:
         answer["song"] = {**{k: song[k] for k in ("title", "artist", "cover", "by")}, "corner": s["songs"]["corner"]}

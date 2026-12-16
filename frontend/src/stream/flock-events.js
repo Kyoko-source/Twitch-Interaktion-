@@ -110,8 +110,8 @@ export class Feast extends Show {
       const floor = GROUND - 6 + (hash(`${g.r}`) % 12);
       if (g.y >= floor) { g.y = floor; if (g.vy > 160) g.vy *= -0.32; else g.rests = true; }
     }
-    const hungry = this.phase === "in" && t < 11.2;
-    for (const b of this.crowd) {
+    const hungry = this.phase === "in" && t < 13.8;
+    if (["in", "full"].includes(this.phase)) for (const b of this.crowd) {
       b.size = Math.min(b.plump || 1, b.size + dt * 0.6); b.hop = 0;
       if (b.pecks > f.t) { b.tilt = 0.55 + Math.sin(f.t * 26) * 0.3; b.walking = false; continue; }
       b.tilt = 0;
@@ -123,25 +123,62 @@ export class Feast extends Show {
       }
       if (!b.prey) { b.walking = false; continue; }
       const side = Math.sign(b.prey.x - b.x) || 1;
-      if (stepTo(b, b.prey.x - side * 26 * s, 400 * dt) && b.prey.rests) {
+      if (stepTo(b, b.prey.x - side * 26 * s, (t > 8 ? 680 : 400) * dt) && b.prey.rests) {
         b.dir = side;
         for (const g of this.grains) if (g.rests && Math.abs(g.x - b.prey.x) < 26 * s) g.gone = true;   // a beak full
         b.prey.gone = true; b.prey = null; b.pecks = f.t + 0.2; this.eaten += 1; b.eaten += 1; b.plump = Math.min(1.55, 1 + b.eaten * 0.05); f.sound("peck");
       }
     }
     this.grains = this.grains.filter((g) => !g.gone);
-    if (this.phase === "in" && (t > 11.4 || (t > 7.6 && !this.grains.length))) { this.next("full"); f.sound("burp"); }
+    if (this.phase === "in" && (t > 14 || (t > 7.6 && !this.grains.length))) { this.next("full"); f.sound("burp"); }
     if (this.phase === "full") {
-      for (const b of this.crowd) { b.walking = false; b.prey = null; if (t > 1.3) { b.plump = 1; b.size = Math.max(1, b.size - dt * 1.4); } else b.hop = t < 0.35 ? Math.sin((t / 0.35) * Math.PI) * 14 : 0; }
-      if (t > 2.3) this.end();
+      for (const b of this.crowd) { b.walking = false; b.prey = null; b.hop = t < 0.35 ? Math.sin((t / 0.35) * Math.PI) * 14 : 0; }
+      if (!this.spread) {   // nobody wants to stand too close now
+        this.spread = true;
+        const row = [...this.crowd].sort((a, b) => a.x - b.x), n = row.length, room = Math.min(190 * s, (W - 220) / Math.max(1, n - 1));
+        let edge = 110;
+        row.forEach((b, i) => { b.seat = clamp(b.x, edge, W - 110 - (n - 1 - i) * room); edge = b.seat + room; });
+      }
+      for (const b of this.crowd) stepTo(b, b.seat, Math.max(330, Math.abs(b.seat - b.x) * 2) * dt);
+      if (t > 1.5) {
+        this.next("swell"); f.sound("swell");
+        const all = [...this.crowd].sort(() => Math.random() - 0.5), pause = Math.min(0.16, 1.6 / Math.max(1, all.length));
+        all.forEach((b, i) => { b.bursts = 1.7 + i * pause; b.comes = i * pause * 1.5; });
+        this.drops = clamp(Math.round(1500 / Math.max(1, all.length)), 70, 190);
+      }
+    } else if (this.phase === "swell") {
+      for (const b of this.crowd) {
+        if (b.inside) continue;
+        stepTo(b, b.seat, 420 * dt); b.walking = false;
+        b.size += dt * 0.42; b.tilt = Math.sin(f.t * 42 + b.step) * 0.07 * clamp(t, 0, 1); b.hop = Math.abs(Math.sin(f.t * 21 + b.step)) * 5 * clamp(t, 0, 1);
+        if (t < b.bursts) continue;
+        const y = GROUND - 45 * s * b.size;
+        f.bleed(b.x, y, this.drops, rand(-1, 1)); f.puff(b.x, y, 9, [b.color]); f.pools.push({ x: b.x, size: 0, most: rand(80, 125) * s, life: rand(7, 9) });
+        f.sound("burst"); b.inside = true; b.lands = b.x;
+      }
+      if (this.crowd.every((b) => b.inside)) this.next("gone");
+    } else if (this.phase === "gone") {
+      if (t > 1.9) { this.next("glide"); f.sound("heaven"); }
+    } else if (this.phase === "glide") {   // back from heaven, each with a parachute
+      let there = true;
+      for (const b of this.crowd) {
+        const k = clamp((t - b.comes) / 4, 0, 1);
+        if (k <= 0) { there = false; continue; }
+        if (b.inside) Object.assign(b, { inside: false, size: b.guest ? 0.9 : 1, quiet: true, chute: 1 });
+        b.hop = ((1 - k) * 370) / s; b.fade = clamp(k * 5, 0, 1);
+        b.tilt = Math.sin(f.t * 2.2 + b.step) * 0.2 * Math.min(1, (1 - k) * 4); b.x = clamp(b.lands + Math.sin(f.t * 1.5 + b.step) * 34 * (1 - k), 40, W - 40);
+        if (k === 1) { if (b.chute === 1) { f.puff(b.x, GROUND - 8, 4, ["#fff", b.color]); f.sound("peck"); } b.quiet = false; b.chute = Math.max(0, b.chute - dt * 2); }
+        if (b.chute > 0) there = false;
+      }
+      if (there) this.end();
     }
   }
 
-  free(bird) { super.free(bird); Object.assign(bird, { tilt: 0, plump: 0, prey: null, pecks: 0 }); }
+  free(bird) { super.free(bird); Object.assign(bird, { tilt: 0, plump: 0, prey: null, pecks: 0, fade: 1, chute: 0 }); }
 
   back(ctx) {
     for (const g of this.grains) {
-      ctx.globalAlpha = this.phase === "full" ? clamp(2.2 - this.t, 0, 1) : 1;
+      ctx.globalAlpha = this.phase === "full" ? clamp(1.4 - this.t, 0, 1) : this.phase === "in" ? 1 : 0;
       if (g.gem) { this.flock.emoji(ctx, "💎", g.x, g.y - 8, g.r * 2.2); continue; }
       ctx.save(); ctx.translate(g.x, g.y - 4); ctx.rotate(g.a); ctx.fillStyle = "#ffc928"; ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(-g.r * 0.5, g.r * 0.7); ctx.quadraticCurveTo(-g.r, -g.r * 0.9, 0, -g.r); ctx.quadraticCurveTo(g.r, -g.r * 0.9, g.r * 0.5, g.r * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
@@ -150,8 +187,25 @@ export class Feast extends Show {
   }
 
   front(ctx) {
-    if (this.phase !== "full" || this.t > 1.5) return;
+    if (this.phase === "glide") { for (const b of this.crowd) if (!b.inside && b.chute > 0) this.drawChute(ctx, b); return; }
+    if (this.phase === "swell" && this.t < 1.7) this.crowd.slice(0, 5).forEach((b, i) => { if (this.t > 0.3 + i * 0.15) this.flock.write(ctx, ["Oh oh …", "Zu viel!", "Mir ist schlecht …", "Hilfe!", "Uiuiui …"][i], b.x, GROUND - 112 * this.flock.scale * b.size, 34, "#ff9c8a"); });
+    if (this.phase !== "full") return;
     const fat = [...this.crowd].sort((a, b) => b.eaten - a.eaten).slice(0, 5), s = this.flock.scale;
     fat.forEach((b, i) => { if (this.t > i * 0.12) this.flock.write(ctx, ["RÜLPS!", "Uff …", "Burp!", "Satt!", "Mampf."][i], b.x, GROUND - 112 * s * b.size, 38 - i * 3, "#ffe25f"); });
+  }
+
+  /** Parachute and halo. */
+  drawChute(ctx, b) {
+    const f = this.flock, s = f.scale, colors = [["#e2445c", "#fff"], ["#3f86e8", "#fff"], ["#ffc928", "#e2445c"], ["#37a86b", "#fff"]][hash(b.name) % 4];
+    ctx.save(); ctx.globalAlpha = b.fade * Math.min(1, b.chute); ctx.translate(b.x, GROUND - 18 + b.lane * 6 - b.hop * s); ctx.scale(s, s); ctx.rotate(b.tilt * 0.6); ctx.lineJoin = ctx.lineCap = "round";
+    ctx.strokeStyle = "#ffe25f"; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.ellipse(b.dir * 19, -86, 15, 4.5, 0, 0, 7); ctx.stroke();
+    const flat = b.chute, top = -112 - 58 * flat, edge = -118;
+    ctx.strokeStyle = "rgba(30,24,40,0.8)"; ctx.lineWidth = 1.8; ctx.beginPath(); for (const x of [-50, -18, 18, 50]) { ctx.moveTo(x, edge); ctx.lineTo(b.dir * -4, -38); } ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,24,40,0.9)";
+    for (let i = 0; i < 5; i++) {
+      const x = (j) => -55 + j * 22;
+      ctx.fillStyle = colors[i % 2]; ctx.beginPath(); ctx.moveTo(x(i), edge); ctx.bezierCurveTo(x(i) * 0.95, top + 14, x(i) * 0.5, top, 0, top); ctx.bezierCurveTo(x(i + 1) * 0.5, top, x(i + 1) * 0.95, top + 14, x(i + 1), edge); ctx.quadraticCurveTo((x(i) + x(i + 1)) / 2, edge - 9, x(i), edge); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
   }
 }

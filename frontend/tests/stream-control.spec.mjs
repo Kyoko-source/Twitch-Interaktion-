@@ -180,13 +180,47 @@ test.describe("overlay", () => {
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
     fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
-    for (let i = 0; i < (SHOTS ? (["revenge", "funeral", "bits"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    for (let i = 0; i < (SHOTS ? (what === "bits" ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
     if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
     if (!SHOTS && !headline) await page.waitForTimeout(16000);
     fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
     await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 15000 });
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(what === "bits" ? 16000 : 6000);
     for (let i = 0; i < 4; i++) { await shot(`${what}-z${i}`); await page.waitForTimeout(700); }
+    fire.board({ flock: null });
+    await page.waitForTimeout(1500);
+    expect(errors).toEqual([]);
+  });
+
+  test("chickens: an egg hatches, the chick stays with its parents, and somebody sings", async ({ page }) => {
+    test.setTimeout(120000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const names = ["Mia", "Ben", "Tom", "Kyoko", "Lea", "Max"], rest = { duel: null, fox: null, bus: null, police: [], snipe: null, shows: [] };
+    const birds = names.map((name, i) => ({ name, hats: i === 3 ? ["krone"] : [], cup: false, sleeps: i === 4, act: "", acted: 0, mate: i < 2 ? names[1 - i] : "" }));
+    const family = (egg, kids) => [{ near: ["Mia", "Ben"], parents: ["Mia", "Ben"], egg, kids }];
+    // pixels of one colour which nothing else has: the cloth of the stage, the cheek of a chick is not enough
+    const cloth = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 125 && d[i + 1] === 31 && d[i + 2] === 92 && d[i + 3] === 255) n += 1; return n; });
+    let k = 0;
+    const film = async (n) => { for (let i = 0; i < n; i++) { await page.waitForTimeout(SHOTS ? 500 : 250); await shot(`family-${String(k++).padStart(2, "0")}`); } };
+    await page.goto("/stream/control");
+    fire.board({ flock: { ...rest, birds, families: [] } });
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    for (const n of [0, 7, 17]) { fire.board({ flock: { ...rest, birds, families: family({ id: "e", n, need: 20 }, []) } }); await film(4); }
+    const kids = [{ id: "e", name: "Mien", grown: 0 }, { id: "g", name: "Beia", grown: 0.9 }];
+    fire.board({ flock: { ...rest, birds, families: family(null, kids) } });
+    await film(12);
+    expect(await cloth()).toBe(0);
+    fire.board({ flock: { ...rest, birds, families: family(null, kids), singer: { name: "Tom", title: "Africa <b>" } } });
+    await film(12);
+    await expect.poll(cloth, { timeout: 15000 }).toBeGreaterThan(1500);
+    fire.board({ flock: { ...rest, birds, families: family(null, kids), singer: { name: "Mia", title: "Ein Lied mit einem wirklich sehr langen Namen, der nie endet" } }, party: null });
+    await film(8);
+    fire.board({ flock: { ...rest, birds: birds.slice(2), families: [] } });   // the parents are gone, and nobody sings any more
+    await film(4);
+    await expect.poll(cloth, { timeout: 15000 }).toBe(0);
     fire.board({ flock: null });
     await page.waitForTimeout(1500);
     expect(errors).toEqual([]);
