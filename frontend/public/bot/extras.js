@@ -187,31 +187,40 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, star: f.star, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
-    const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."]];
+    const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."],
+      ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."]];
     return [
       el("p", { className: "soft" }, "Jeder, der schreibt, bekommt ein eigenes Huhn mit Namen. Es läuft unten durchs Bild."),
       f.on && f.timeout && !f.canTimeout && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit Fuchs und Jäger echte Timeouts geben können, braucht der Bot einmal ein neues Recht."), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden")),
       f.canTimeout && f.problem && el("div", { className: "card warn" }, f.problem),
-      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.on, "Hühner im Stream", () => save({ on: !f.on })), el("h2", { className: "grow flat" }, "Hühner im Stream zeigen"),
-        test("bus", "🚌 Bus testen", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger testen", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz testen", "Gleich kommt der Ionenstrahl"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.on, "Hühner im Stream", () => save({ on: !f.on })), el("h2", { className: "grow flat" }, "Hühner im Stream zeigen")),
         commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
         el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
+      el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
+        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
+        test("bus", "🚌 Raid-Bus", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz", "Gleich kommt der Ionenstrahl"),
+        test("police", "🚓 Polizei", "Die Polizei holt gleich ein Testhuhn"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
+        el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.star, "Sub-Feier", () => save({ star: !f.star })), el("h2", { className: "flat" }, "⭐ Sub-Feier")),
+        el("p", { className: "soft below" }, "Bei einem neuen Sub tragen die Hühner die Person wie einen Star durchs Bild. Auch wenn jemand verlängert oder Subs verschenkt.")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.ufo, "Das UFO kommt", () => save({ ufo: !f.ufo })), el("h2", { className: "flat" }, "🛸 Das UFO kommt von allein")),
+        el("p", { className: "soft below" }, "Es saugt ein Huhn ein und wirft es grün und mit Antennen wieder ab. Nach 10 Minuten sieht es wieder normal aus. Einen Timeout gibt es dafür nicht.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt von allein")),
-        el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Mit dem Knopf oben schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
+        el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Unter „Ausprobieren“ schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
         ),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.timeout, "Echter Timeout", () => save({ timeout: !f.timeout })), el("h2", { className: "flat" }, "⏳ Echter Timeout")),
         el("p", { className: "soft below" }, "Vom Fuchs geschnappt: 2 Minuten. Vom Jäger erschossen: 10 Sekunden. Mods bekommen keinen.")),
-      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.police, "Die Hühner-Polizei", () => save({ police: !f.police })), el("h2", { className: "grow flat" }, "🚓 Die Hühner-Polizei"),
-        test("police", "🚓 Polizei testen", "Die Polizei holt gleich ein Testhuhn")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.police, "Die Hühner-Polizei", () => save({ police: !f.police })), el("h2", { className: "grow flat" }, "🚓 Die Hühner-Polizei")),
         el("p", { className: "soft below" }, "Bekommt jemand einen Timeout oder Bann, holt ein Polizeiauto das Huhn ab. Es kommt zurück, sobald die Person wieder schreiben darf und etwas schreibt.")),
       el("div", { className: "card form" }, el("h2", {}, "🎯 Der Kopfgeldjäger"), el("p", { className: "soft" }, "Mit !snipe @NAME kann ihn jeder losschicken. Die Pause gilt für alle zusammen. Solange er noch im Bild ist, geht kein neuer los."),
         field("snipe_pause", "Wie viele Sekunden Pause nach jedem !snipe?", { type: "number", small: true }, String(f.snipe_pause)),
         saveRow("Speichern", () => save({ snipe_pause: Math.min(3600, Math.max(0, Math.round(Number(value("snipe_pause", f.snipe_pause)) || 0))) }))),
       f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
+      f.ufo && choices("Wie oft kommt das UFO ungefähr?", "ufo_minutes", [[15, "Alle 15 Minuten"], [30, "Alle 30 Minuten"], [60, "Jede Stunde"]]),
       choices("Wann schläft ein Huhn ein?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),
       choices("Wie viele Hühner höchstens?", "max", [[10, "10"], [20, "20"], [40, "40"]]),
       el("p", { className: "soft" }, "Die Größe stellst du unter Einstellungen ein."),

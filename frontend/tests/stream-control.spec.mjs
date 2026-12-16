@@ -160,6 +160,34 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  for (const [what, show, after, headline] of [
+    ["wedding", { names: ["Mia<b>", "Ben"] }, { mate: true }, "Mia<b> & Benhaben geheiratet! 💍"],
+    ["star", { name: "Neuling", text: "ist jetzt Sub!" }, {}, "⭐ Neuling ⭐ist jetzt Sub!"],
+    ["ufo", { name: "Ben" }, { alien: true }, ""],
+  ]) test(`chickens: the scene "${what}" runs once and lets everybody go again`, async ({ page }) => {
+    test.setTimeout(120000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const names = ["Mia<b>", "Ben", "Tom", "Kyoko", "Lea", "Max"], rest = { duel: null, fox: null, bus: null, police: [], snipe: null };
+    const birds = (done) => names.map((name, i) => ({ name, hats: i === 3 ? ["krone"] : i % 2 ? ["schal"] : [], cup: false, sleeps: i === 4, act: "", acted: 0, mate: done && after.mate && i < 2 ? names[1 - i] : "", alien: Boolean(done && after.alien && i === 1) }));
+    await page.goto("/stream/control");
+    fire.board({ flock: { ...rest, birds: birds(false), shows: [] } });
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
+    for (let i = 0; i < (SHOTS ? 48 : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
+    if (!SHOTS && !headline) await page.waitForTimeout(16000);
+    fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
+    await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(6000);
+    for (let i = 0; i < 4; i++) { await shot(`${what}-z${i}`); await page.waitForTimeout(700); }
+    fire.board({ flock: null });
+    await page.waitForTimeout(1500);
+    expect(errors).toEqual([]);
+  });
+
   test("chickens: the hunter shoots one, and everybody reads who paid for it", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));

@@ -27,7 +27,7 @@ from .twitch_bot_credits import credits_prepare
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
-from .twitch_bot_flock import bus, call_police, flock_on_stream, fox_start, send_hunter
+from .twitch_bot_flock import add_show, bus, call_police, flock_on_stream, fox_start, send_hunter, ufo
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -301,10 +301,13 @@ class FlockRules(BaseModel):
     timeout: bool
     police: bool = True
     snipe_pause: int = Field(default=60, ge=0, le=3600)   # seconds from one !snipe to the next, for everybody together
+    star: bool = True   # a new sub is carried through the picture
+    ufo: bool = True
+    ufo_minutes: int = Field(default=30, ge=5, le=120)
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star"]
 
 
 class CinemaRules(BaseModel):
@@ -649,7 +652,7 @@ def save_flock(body: FlockRules, session: str = Depends(token)) -> dict[str, Any
 
 @router.post("/flock/test")
 def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]:
-    """A real fox, a bus without a raid, or the police or the hunter for a chicken that belongs to nobody."""
+    """A real fox or UFO, a bus without a raid, or a scene with chickens that belong to nobody."""
     rules = store().settings()["flock"]
     if not rules["on"]:
         raise HTTPException(400, "Schalte die Hühner zuerst ein.")
@@ -661,6 +664,13 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         store().edit("flock", lambda flock: send_hunter(flock, "Testjäger", "Testmod", time.time(), shield=True))
     elif body.what == "police":
         store().edit("flock", lambda flock: call_police(flock, "Testhuhn", time.time()))
+    elif body.what == "ufo":
+        if not ufo(store(), rules, time.time()):
+            raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
+    elif body.what in ("wedding", "star"):
+        more = {"names": ["Testhuhn", "Testhenne"]} if body.what == "wedding" else {"name": "Testsub", "text": "ist jetzt Sub!"}
+        if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
+            raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
     elif not fox_start(store(), rules, time.time(), told=False):
         raise HTTPException(400, "Es ist gerade schon ein Fuchs da.")
     return state(session)

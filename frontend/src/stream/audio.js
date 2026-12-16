@@ -106,9 +106,26 @@ export class StreamAudio extends DerbyAudio {
       case "dial": for (const [i, f] of [697, 852, 770, 941].entries()) { this.sweep(f, f, 0.11, { gain: 0.14, delay: i * 0.16 }); this.sweep(f * 1.7, f * 1.7, 0.11, { gain: 0.1, delay: i * 0.16 }); } break;
       case "charge": this.loud("charge"); break;
       case "ion": this.loud("ion"); break;
+      case "wedding": this.march(); break;
+      case "bells": for (let i = 0; i < 9; i++) for (const [k, g] of [[1, 0.16], [2.02, 0.09], [2.98, 0.06], [5.4, 0.03]]) { const f = (i % 2 ? 392 : 523) * k; this.sweep(f, f * 0.999, 1.6, { gain: g, delay: i * 0.42 }); } this.roar(3.5); break;
+      case "star": this.play("super-jackpot", { gain: 0.9 }); this.roar(6); break;
+      case "cheer": this.play("jackpot", { gain: 0.7 }); this.roar(3); this.clapLoop(2.5); break;
+      case "ufo": { const t = this.ctx.currentTime; this.tone(620, t, 3, { gain: 0.13, vibrato: 130 }); this.tone(311, t, 3, { type: "triangle", gain: 0.1, vibrato: 60 }); break; }
+      case "beam": { const t = this.ctx.currentTime; this.sweep(180, 1500, 3.3, { type: "triangle", gain: 0.35 }); this.tone(880, t, 3.2, { gain: 0.08, vibrato: 260 }); this.tone(110, t, 3.2, { type: "sawtooth", gain: 0.1, cutoff: 500, vibrato: 12 }); break; }
+      case "alien": for (let i = 0; i < 18; i++) this.sweep(rand(500, 2600), rand(400, 3000), 0.1, { type: "square", gain: 0.05, delay: i * 0.13 }); break;
+      case "throw": this.sweep(1500, 220, 0.7, { gain: 0.3 }); break;
+      case "boing": this.sweep(140, 420, 0.12, { type: "triangle", gain: 0.45 }); this.sweep(420, 150, 0.3, { type: "triangle", gain: 0.35, delay: 0.12 }); break;
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }
+  }
+
+  /** The bridal chorus on a small organ. */
+  march() {
+    const beat = 0.46, start = this.ctx.currentTime + 0.05;
+    const organ = (freq, at, long, gain) => { for (const [k, g] of [[1, 1], [2, 0.45], [3, 0.2]]) this.tone(freq * k, start + at * beat, long * beat, { type: k === 1 ? "triangle" : "sine", gain: gain * g }); };
+    for (const [freq, at, long] of [[392, 0, 1.9], [523.3, 2, 1.4], [523.3, 3.5, 0.45], [523.3, 4, 3.6], [392, 8, 1.9], [587.3, 10, 1.4], [493.9, 11.5, 0.45], [523.3, 12, 3.6]]) organ(freq, at, long, 0.24);
+    for (const [at, notes] of [[0, [196, 261.6, 329.6]], [4, [130.8, 261.6, 329.6]], [8, [196, 246.9, 349.2]], [12, [130.8, 261.6, 329.6]]]) for (const freq of notes) organ(freq, at, 3.7, 0.07);
   }
 
   clapLoop(seconds) {

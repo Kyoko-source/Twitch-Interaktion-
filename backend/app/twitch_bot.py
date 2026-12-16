@@ -73,7 +73,7 @@ TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
-            "tanz", "spring", "duell", "buh", "snipe"}
+            "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -147,6 +147,8 @@ class Commands:
         self.extras.arrive(settings, message)
         if settings["on"] and settings["flock"]["on"]:
             self.flock.seen(settings["flock"], message)
+            if self.flock.answer(settings["flock"], message["user"], message["text"]):
+                return
         if settings["on"] and settings["combo"]["on"] and message.get("emotes") and message["login"].lower() not in BOTS:
             self.combo.seen(settings["combo"], message["user"], message["emotes"])
         if settings["on"] and settings["goal"]["on"] and message["login"].lower() not in BOTS:
@@ -207,7 +209,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
@@ -218,6 +220,7 @@ class Commands:
             self.info(word, level, lambda: [self.stats.top()])
         elif word == "vergissmich":
             self.stats.forget(user_id)
+            self.flock.forget(user_id)
             self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
             if self.stats.remember(user_id):
@@ -268,7 +271,7 @@ class Commands:
         return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
-                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME" if s["flock"]["on"] else "")
+                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" if s["flock"]["on"] else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -433,11 +436,12 @@ class Commands:
         """What people do with their chicken on stream."""
         if word == "buh":
             self.flock.boo(user_id, self.who)
-        elif word == "snipe":
-            problem = self.flock.snipe(self.settings["flock"], user_id, self.who, rest)
+        elif word in ("snipe", "heirate", "scheidung"):
+            problem = (self.flock.divorce(user_id) if word == "scheidung" else
+                       (self.flock.snipe if word == "snipe" else self.flock.propose)(self.settings["flock"], user_id, self.who, rest))
             if problem:
                 answer = f"@{self.who} {problem}"
-                self.info(f"snipe {user_id}", level, lambda: [answer])
+                self.info(f"{word} {user_id}", level, lambda: [answer])
         elif word == "duell":
             problem = self.flock.duel(self.settings["flock"], user_id, rest)
             if problem:
@@ -703,6 +707,23 @@ def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> 
             twitch.settle(reward, event["id"], done)
 
 
+def new_star(event: dict[str, Any]) -> tuple[str, str, str] | None:
+    """Who is celebrated for a sub: name, what for, Twitch number. The single gifts of a bundle are not."""
+    kind = event.get("notice_type")
+    info = event.get(kind or "") or {}
+    hidden = bool(event.get("chatter_is_anonymous"))
+    name, user = ("Jemand", "") if hidden else (event.get("chatter_user_name") or "Jemand", event.get("chatter_user_id") or "")
+    if kind == "sub":
+        return name, "ist jetzt Sub!", user
+    if kind == "resub":
+        return name, f"ist seit {some(int(info.get('cumulative_months') or 1), 'Monat', 'Monaten')} Sub!", user
+    if kind == "community_sub_gift":
+        return name, f"verschenkt {some(int(info.get('total') or 1), 'Sub', 'Subs')}!", user
+    if kind == "sub_gift" and not info.get("community_gift_id"):
+        return info.get("recipient_user_name") or "Jemand", f"ist jetzt Sub, geschenkt von {name}!", info.get("recipient_user_id") or ""
+    return None
+
+
 def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Commands) -> bool:
     """What only the statistics want to know; True if this was it."""
     if kind == "channel.follow":
@@ -710,8 +731,11 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
     elif kind == "channel.chat.notification":
         on_notice(event, commands.stats)
         settings = commands.store.settings()
-        if event.get("notice_type") == "raid" and settings["on"] and settings["flock"]["on"]:
-            commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
+        if settings["on"] and settings["flock"]["on"]:
+            if event.get("notice_type") == "raid":
+                commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
+            elif settings["flock"]["star"] and (star := new_star(event)):
+                commands.flock.star(*star)
     elif kind == "channel.moderate":
         on_moderation(event, commands.stats, twitch.user_id)
         settings, action = commands.store.settings(), event.get("action")

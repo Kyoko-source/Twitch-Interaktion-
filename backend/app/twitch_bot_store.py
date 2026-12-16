@@ -23,8 +23,9 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             # percent of the normal size on stream
                             "sizes": {"counters": 100, "song": 100, "goal": 100, "raffle": 100, "draw": 100, "video": 100, "words": 100, "effects": 100, "combo": 100, "flock": 100, "clock": 100},
                             "combo": {"on": False, "start": 5},   # start: messages until it appears
-                            # sleep and fox_minutes in minutes (twitch_bot_flock.py)
-                            "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60},
+                            # sleep, fox_minutes and ufo_minutes in minutes (twitch_bot_flock.py)
+                            "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60,
+                                      "star": True, "ufo": True, "ufo_minutes": 30},
                             # minutes 0: until stopped; hidden: clip id -> title (twitch_bot_cinema.py)
                             "cinema": {"minutes": 10, "mute": True, "hidden": {}},
                             "clock": {"mode": "down", "seconds": 600, "label": "", "place": "oben-rechts", "action": "konfetti"},

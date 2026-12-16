@@ -237,6 +237,97 @@ class FlockTests(unittest.TestCase):
     def arrested(self):
         return [p["name"] for p in self.picture()["police"]]
 
+    def shows(self):
+        return [{k: v for k, v in s.items() if k not in ("id", "age")} for s in self.picture()["shows"]]
+
+    def test_wedding(self):
+        self.write("mia"); self.write("ben"); self.write("tom")
+        for text, answer in (("!heirate", "so geht's"), ("!heirate mia", "dich selbst"), ("!heirate niemand", "kein Huhn")):
+            self.write("mia", text, wait=11)
+            self.assertIn(answer, self.said[-1])
+        self.write("mia", "!heirate @Ben")
+        self.assertIn("@Ben Mia möchte dich heiraten! Schreib !ja oder !nein", self.said[-1])
+        before = len(self.said)
+        self.write("tom", "ja"); self.write("ben", "ja aber erst morgen"); self.write("ben", "jaguar")
+        self.assertEqual((len(self.said), self.shows()), (before, []), "only the one who was asked, and only a clear answer")
+        self.write("ben", "Jaaa! ❤️")
+        self.assertIn("Ben sagt JA", self.said[-1])
+        self.assertEqual(self.shows(), [{"what": "wedding", "names": ["Mia", "Ben"]}])
+        self.assertEqual(self.birds()["Mia"]["mate"], "", "not before the wedding is over")
+        self.write("tom", "!duell mia"); self.assertIn("etwas anderes vor", self.said[-1])
+        self.write("tom", "!snipe ben"); self.assertIn("etwas anderes vor", self.said[-1])
+        self.now += 30
+        self.assertEqual((self.birds()["Mia"]["mate"], self.birds()["Ben"]["mate"], self.birds()["Tom"]["mate"]), ("Ben", "Mia", ""))
+        self.write("mia", "!heirate tom", wait=120); self.assertIn("schon mit Ben verheiratet", self.said[-1])
+        self.write("tom", "!heirate ben"); self.assertIn("Ben ist schon vergeben", self.said[-1])
+        self.write("tom", "!scheidung"); self.assertIn("gar nicht verheiratet", self.said[-1])
+        self.write("ben", "!scheidung"); self.assertIn("Mia und Ben sind geschieden", self.said[-1])
+        self.assertEqual(self.birds()["Mia"]["mate"], "")
+
+    def test_proposal_can_fail(self):
+        self.write("mia"); self.write("ben"); self.write("tom")
+        self.write("mia", "!heirate ben"); self.write("tom", "!heirate ben")
+        self.assertIn("wartet schon ein Antrag", self.said[-1])
+        self.write("ben", "!nein")
+        self.assertIn("Ben sagt Nein", self.said[-1])
+        self.write("mia", "!heirate ben", wait=11); self.assertIn("bis zum nächsten Antrag", self.said[-1])
+        self.write("mia", "!heirate ben", wait=120)
+        before = len(self.said)
+        self.write("ben", "!ja", wait=61)
+        self.assertEqual((len(self.said), self.store.get("flock").get("couples")), (before, None), "too late")
+
+    def test_forgetting_ends_the_marriage(self):
+        self.write("mia"); self.write("ben"); self.write("mia", "!heirate ben"); self.write("ben", "!ja")
+        self.write("ben", "!vergissmich")
+        self.assertEqual(self.store.get("flock")["couples"], [])
+
+    def notice(self, kind, **more):
+        twitch_bot.on_other("channel.chat.notification", {"notice_type": kind, "chatter_user_id": "nr-mia", "chatter_user_name": "Mia", kind: more.pop("info", {}), **more}, SimpleNamespace(user_id="b"), self.bot)
+
+    def test_subs_are_stars(self):
+        self.notice("sub")
+        self.assertEqual(self.shows(), [{"what": "star", "name": "Mia", "text": "ist jetzt Sub!"}], "even without a chicken")
+        self.notice("resub", info={"cumulative_months": 7})
+        self.assertEqual(len(self.shows()), 1, "one after the other")
+        self.now += 17
+        self.assertEqual(self.shows(), [{"what": "star", "name": "Mia", "text": "ist seit 7 Monaten Sub!"}])
+        self.now += 60
+        self.notice("community_sub_gift", info={"total": 5}, chatter_is_anonymous=True)
+        self.notice("sub_gift", info={"community_gift_id": "x", "recipient_user_name": "Ben"})
+        self.assertEqual(self.shows(), [{"what": "star", "name": "Jemand", "text": "verschenkt 5 Subs!"}])
+        self.notice("sub_gift", info={"community_gift_id": None, "recipient_user_name": "Ben", "recipient_user_id": "nr-ben"})
+        self.now += 17
+        self.assertEqual(self.shows(), [{"what": "star", "name": "Ben", "text": "ist jetzt Sub, geschenkt von Mia!"}])
+        for _ in range(20):
+            self.notice("sub")
+        self.assertLess(len(self.store.get("flock")["shows"]), 9, "no endless queue")
+        self.now += 300
+        self.store.change(lambda s: s["flock"].update(star=False))
+        self.notice("sub")
+        self.assertEqual(self.shows(), [])
+
+    def test_ufo(self):
+        self.write("mia")
+        rules = self.store.settings()["flock"]
+        self.assertTrue(flock.ufo(self.store, rules, self.now))
+        self.assertEqual(self.shows(), [{"what": "ufo", "name": "Mia"}])
+        self.look(); self.look()
+        self.assertEqual([s for s in self.said if "🛸" in s], ["🛸 Ein UFO! Es hat es auf das Huhn von Mia abgesehen …"])
+        self.assertFalse(self.birds()["Mia"]["alien"])
+        self.now += 15
+        self.assertTrue(self.birds()["Mia"]["alien"])
+        self.write("mia", wait=580); self.write("mia", wait=30)
+        self.assertFalse(self.birds()["Mia"]["alien"])
+        self.assertEqual(self.banned, [])
+
+    def test_ufo_comes_by_itself(self):
+        self.store.change(lambda s: s["flock"].update(fox=False))
+        self.store.set("live", {"id": "s1"})
+        self.look()
+        for _ in range(70):
+            self.write("mia", wait=30); self.write("ben", wait=30); self.look()
+        self.assertTrue(any("🛸" in s for s in self.said))
+
     def test_police(self):
         self.write("mia"); self.write("ben"); self.write("tom")
         self.moderate("shared_chat_timeout", "ben"); self.moderate("delete", "ben")
