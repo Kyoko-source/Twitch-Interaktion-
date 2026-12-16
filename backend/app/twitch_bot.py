@@ -26,8 +26,10 @@ from websockets.sync.client import connect
 from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
+from .twitch_bot_rewards import RewardSync
 from .twitch_bot_spotify import SongProblem, Spotify, title
 from .twitch_bot_tts import TtsProblem, speak
+from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_store import Store, plain, put_command
 
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
@@ -120,7 +122,8 @@ class Commands:
     def message(self, message: dict[str, Any]) -> None:
         """Every chat message, command or not."""
         settings = self.store.settings()
-        if settings["on"] and self.extras.protect(settings, message):
+        paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
+        if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
         if message["text"].startswith("!"):
@@ -144,7 +147,10 @@ class Commands:
             return
         if not self.settings["on"]:
             return
-        if word == "effekte":
+        points_only = level < 3 and not self.settings["fx"]["chat"]
+        if points_only and word in ("effekte", "sounds", "sound"):
+            self.info("effekte", level, lambda: ["Effekte und Sounds gibt es hier über die Kanalpunkte."])
+        elif word == "effekte":
             self.info(word, level, lambda: split_lines("Effekte:", [f"!{w}" for w in EFFECTS if plain(w) not in self.settings["off"]]))
         elif word == "sounds" or (word == "sound" and not rest):
             self.info("sounds", level, self.sound_lines)
@@ -162,6 +168,8 @@ class Commands:
             self.info(word, level, lambda: [self.counter_text(self.settings["counters"][word])])
         elif word in self.settings["off"]:
             return   # switched off in the program
+        elif points_only and find(word, self.sounds()):
+            return
         elif word in WORDS:
             if self.allowed(user_id, level):
                 self.fire(*WORDS[word][:2], label=word)
@@ -193,7 +201,8 @@ class Commands:
     def help_lines(self) -> list[str]:
         s = self.settings
         own = [f"!{name}" for name in [*sorted(s["commands"]), *s["counters"], *(["zitat"] if s["quotes"] else [])]]
-        return split_lines("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds"
+        return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
+                            else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
                            + (" · Außerdem:" if own else ""), own)
 
@@ -433,7 +442,7 @@ def on_chat(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
     body = event["message"]
     commands.message({
         "id": event.get("message_id", ""), "user": event["chatter_user_id"], "login": event.get("chatter_user_login") or "",
-        "name": event.get("chatter_user_name") or "", "level": rank(event.get("badges") or []), "text": body["text"],
+        "name": event.get("chatter_user_name") or "", "reward": event.get("channel_points_custom_reward_id"), "level": rank(event.get("badges") or []), "text": body["text"],
         # without emotes, whose names are often all capitals
         "words": "".join(f.get("text", "") for f in body["fragments"] if f.get("type") != "emote") if "fragments" in body else body["text"]})
 
@@ -444,12 +453,16 @@ def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> 
     mine = settings["rewards"].get(reward)
     if mine:
         who, done = event.get("user_name") or "", False
-        if settings["on"] and mine["action"] == "tts":
+        if settings["on"] and mine["action"] in ("tts", "video"):
+            text = event.get("user_input") or ""
             try:
-                commands.read_aloud(who, event.get("user_input") or "")
+                if mine["action"] == "tts":
+                    commands.read_aloud(who, text)
+                else:
+                    commands.store.add_log(who, f"🎬 {share(commands.store, text)}")
                 done = True
-            except TtsProblem as problem:
-                log(f"Nicht vorgelesen, Punkte zurück: {problem}")
+            except (TtsProblem, VideoProblem) as problem:
+                log(f"Nicht eingelöst, Punkte zurück: {problem}")
         elif settings["on"]:
             done = commands.play(mine["action"], who, "🎁 ")
         twitch.settle(reward, event["id"], done)
@@ -466,6 +479,7 @@ def serve(twitch: Twitch) -> None:
         raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
     commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store))
     handle = on_chat if chat else on_redemption
+    tick = (lambda: commands.extras.tick(store.settings())) if chat else RewardSync(twitch, EFFECTS, sound_list).tick
     url, first = EVENTSUB, True
     seen: deque[str] = deque(maxlen=200)
     while url:
@@ -475,10 +489,11 @@ def serve(twitch: Twitch) -> None:
                 twitch.subscribe(session["id"])
                 log(f"Verbunden mit {'dem Chat' if chat else 'den Kanalpunkten'} von {channel}.")
             first = False
-            url = listen(socket, (session.get("keepalive_timeout_seconds") or 10) + 10, seen, twitch, commands, handle)
+            url = listen(socket, (session.get("keepalive_timeout_seconds") or 10) + 10, seen, twitch, commands, handle, tick)
 
 
-def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, commands: Commands, handle: Callable[..., None]) -> str:
+def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, commands: Commands, handle: Callable[..., None],
+           tick: Callable[[], None] = lambda: None) -> str:
     """Handles messages until Twitch asks to move to another address; returns that address."""
     alive = float("-inf")
     while True:
@@ -489,8 +504,7 @@ def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, comman
             if twitch.replaced():
                 raise NotReady("Neue Anmeldung, verbinde neu.")
             report(twitch, True)
-            if twitch.who == "bot":
-                commands.extras.tick(commands.store.settings())
+            tick()
         if kind == "session_reconnect":
             return payload["session"]["reconnect_url"]
         if kind == "revocation":

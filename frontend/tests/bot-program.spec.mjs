@@ -13,6 +13,8 @@ async function server(page) {
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
+    video: { on: true, seconds: 30, volume: 50, small: false },
+    fx: { chat: true, points: false, cooldowns: { pizza: 300 }, problem: "", shown: 0 },
     rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
@@ -30,7 +32,10 @@ async function server(page) {
       Object.assign(state.songs, { connected: true, account: "Marelle", since: 5 });
       return route.fulfill({ json: { url: "https://accounts.spotify.com/authorize?x=1" } });
     }
-    if (path === "tts") state.tts = body;
+    if (path === "tts" || path === "video") state[path] = body;
+    if (path === "fx") Object.assign(state.fx, body);
+    if (path === "cooldown") state.fx.cooldowns[body.name] = body.seconds;
+    if (path === "switch-all") state.off = body.on ? [] : state[body.kind].map((x) => x.name);
     if (path === "songs") Object.assign(state.songs, body);
     if (path === "counters/tode") state.counters[0].value += body.add || 0;
     if (path === "timers") state.timers = [{ ...body, id: "a" }];
@@ -45,7 +50,7 @@ async function server(page) {
       state.commands = [...state.commands.filter((c) => c.name !== body.old), { name: body.name, text: body.text }];
     }
     if (path.startsWith("commands/")) state.commands = state.commands.filter((c) => c.name !== path.slice(9));
-    return route.fulfill({ json: path === "fire" || path === "tts/say" || path === "logout" ? { ok: true } : state });
+    return route.fulfill({ json: path === "fire" || path === "tts/say" || path === "video/show" || path === "logout" ? { ok: true } : state });
   });
   return { calls, state };
 }
@@ -271,4 +276,43 @@ test("bot program: reading aloud", async ({ page }) => {
   if (SHOTS) { await page.setViewportSize({ width: 1080, height: 1250 }); await page.screenshot({ path: `${SHOTS}/16-tts.png` }); }
   const tts = { on: true, who: "mods", voice: "thorsten", volume: 80 };
   expect(calls).toEqual([["POST", "tts/say", { text: "Hallo Marelle" }], ["PUT", "tts", { ...tts, blocked: [] }], ["PUT", "tts", { ...tts, blocked: ["käse"] }]]);
+});
+
+test("bot program: shared videos", async ({ page }) => {
+  const { calls } = await server(page);
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click();
+  await page.locator("#extra-video").click();
+  await page.locator("#link").fill("https://youtu.be/jNQXAC9IVRw");
+  await page.getByRole("button", { name: "Zeigen", exact: true }).click();
+  await expect(page.locator("#toast")).toHaveText("Das Video startet gleich im Stream");
+  await page.getByRole("button", { name: "Klein unten rechts" }).click();
+  await expect(page.getByRole("button", { name: "Klein unten rechts" })).toHaveAttribute("aria-pressed", "true");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-video.png` });
+  expect(calls).toEqual([["POST", "video/show", { text: "https://youtu.be/jNQXAC9IVRw" }], ["PUT", "video", { on: true, seconds: 30, volume: 50, small: true }]]);
+});
+
+test("bot program: effects by channel points with their own pause", async ({ page }) => {
+  const { calls, state } = await server(page);
+  Object.assign(state.points, { connected: true });
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-effects").click();
+  await expect(page.locator(".pause")).toHaveCount(0);
+  await page.getByRole("button", { name: "Effekte: alle aus" }).click();
+  await page.getByRole("switch", { name: "pizza im Chat erlauben" }).click();
+  await page.getByRole("switch", { name: "Mit Kanalpunkten" }).click();
+  await expect(page.getByText("Twitch wird gerade angepasst: 0 von 3")).toBeVisible();
+  await expect(page.locator("#pause-pizza")).toHaveValue("300");
+  await expect(page.locator("#pause-konfetti")).toHaveCount(0);
+  await page.locator("#pause-tuturu").selectOption("600");
+  await expect(page.locator("#pause-tuturu")).toHaveValue("600");
+  state.fx.shown = 3;
+  await page.getByRole("switch", { name: "Mit Befehl im Chat" }).click();
+  await expect(page.getByText("3 Belohnungen sind bei Twitch sichtbar.")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/18-effekte-punkte.png` });
+  expect(calls).toEqual([
+    ["POST", "switch-all", { kind: "effects", on: false }], ["POST", "switch", { name: "pizza", on: true }], ["PUT", "fx", { chat: true, points: true }],
+    ["POST", "cooldown", { name: "tuturu", seconds: 600 }], ["PUT", "fx", { chat: false, points: true }]]);
 });

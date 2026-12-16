@@ -146,6 +146,19 @@ class BotApiTests(unittest.TestCase):
         self.assertEqual(rewards[0]["action"], "tts")
         self.assertTrue(sent[-1]["is_user_input_required"])
 
+    def test_effects_by_channel_points(self):
+        call = lambda method, path, body: self.client.request(method, f"/api/bot/{path}", headers=self.auth, json=body)
+        s = call("POST", "switch-all", {"kind": "effects", "on": False}).json()
+        self.assertEqual(len(s["off"]), len(twitch_bot.WORDS))
+        self.assertEqual(call("POST", "switch", {"name": "pizza", "on": True}).json()["off"].count("pizza"), 0)
+        self.assertEqual(call("POST", "cooldown", {"name": "quatsch", "seconds": 60}).status_code, 400)
+        self.assertEqual(call("POST", "cooldown", {"name": "pizza", "seconds": 7}).status_code, 422)
+        call("POST", "cooldown", {"name": "pizza", "seconds": 300})
+        self.store.change(lambda x: x["rewards"].update(a={"title": "P", "cost": 1, "action": "pizza", "auto": True, "cooldown": 300}))
+        s = call("PUT", "fx", {"chat": False, "points": True}).json()
+        self.assertEqual(s["fx"], {"chat": False, "points": True, "cooldowns": {"pizza": 300}, "problem": "", "shown": 1})
+        self.assertEqual(s["rewards"], [])
+
     def test_rewards(self):
         post = lambda: self.client.post("/api/bot/rewards", headers=self.auth, json={"title": "Pizza!", "cost": 500, "action": "pizza"})
         self.assertIn("noch nicht verbunden", post().json()["detail"])

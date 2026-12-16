@@ -78,6 +78,41 @@ test.describe("overlay", () => {
     await expect.poll(() => asked.some(([c]) => c === "d"), { timeout: 4000 }).toBe(true);
   });
 
+  test("shows shared YouTube videos one after the other for the chosen time", async ({ page }) => {
+    const fire = feed(page), clip = page.locator(".scClip");
+    // A stand-in for YouTube's player: "err" refuses to play, everything else starts after "playVideo".
+    await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ contentType: "text/html", body: `<script>
+      const tell = (m) => parent.postMessage(JSON.stringify(m), "*"); let ready = false; window.got = [];
+      addEventListener("message", (e) => { const m = JSON.parse(e.data); window.got.push(m);
+        if (m.event === "listening" && !ready) { ready = true; tell({ event: "onReady" }); }
+        if (m.func === "playVideo") tell(location.pathname.includes("errerrerrer") ? { event: "onError", info: 150 } : { event: "onStateChange", info: 1 }); });
+      </script>` }));
+    fire.board({ clip: { volume: 25, small: true } });
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("youtube", { video: "../boese:0" }); fire("youtube", { video: "errerrerrer:0" }); fire("youtube", { video: "aaaaaaaaaaa:43", duration: 3 }); fire("youtube", { video: "bbbbbbbbbbb:0", duration: 30 });
+    await expect(clip).toHaveClass(/small play/, { timeout: 6000 });
+    await expect(clip.locator("iframe")).toHaveAttribute("src", /aaaaaaaaaaa.*start=43/);
+    const got = await page.frames().find((f) => f.url().includes("aaaaaaaaaaa")).evaluate(() => window.got);
+    expect(got.find((m) => m.func === "setVolume").args).toEqual([25]);
+    await expect(clip.locator("iframe")).toHaveAttribute("src", /bbbbbbbbbbb/, { timeout: 6000 });
+    await expect(clip).toHaveClass(/play/);
+    fire("stop");
+    await expect(clip).toHaveCount(0, { timeout: 4000 });
+  });
+
+  test("real YouTube", async ({ page }) => {
+    test.skip(!process.env.REAL_YOUTUBE, "needs the internet");
+    const fire = feed(page);
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("youtube", { video: "jNQXAC9IVRw:2", duration: 6 });
+    await expect(page.locator(".scClip")).toHaveClass(/play/, { timeout: 20000 });
+    await page.waitForTimeout(3000);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/youtube.png` });
+    await expect(page.locator(".scClip")).toHaveCount(0, { timeout: 8000 });
+  });
+
   test("Werbung plays the chosen video full screen and hides when it ends", async ({ page }) => {
     const fire = feed(page);
     await page.goto("/stream/control");

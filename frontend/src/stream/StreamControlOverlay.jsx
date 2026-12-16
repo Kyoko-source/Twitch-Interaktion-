@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { StreamAudio } from "./audio.js";
 import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx } from "./engine.js";
+import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import "./stream-control.css";
 
 const STALE = 15;   // seconds; older events are not replayed
@@ -50,7 +51,8 @@ export function StreamControlOverlay() {
   const muted = params.get("muted") === "1";
   const [layers, setLayers] = useState([]);
   const [ad, setAd] = useState(null);
-  const [board, setBoard] = useState({ counters: [], corner: "" });   // counters of the chat bot
+  const [clips, setClips] = useState([]);   // shared YouTube videos, the first one is playing
+  const [board, setBoard] = useState({ counters: [], corner: "", clip: {} });   // counters of the chat bot
   const canvas = useRef(null);
   const engine = useRef(null);
   const stops = useRef(new Map());
@@ -79,6 +81,7 @@ export function StreamControlOverlay() {
   const stopSounds = useCallback(() => {
     for (const s of sounds.current.values()) s.pause();
     sounds.current.clear();
+    setClips([]);
     const v = voice.current, speaking = v.playing;
     v.queue = []; v.playing = null;
     speaking?.pause();
@@ -126,6 +129,11 @@ export function StreamControlOverlay() {
     if (event.effect === "stop") { stopAll(); return; }
     if (event.effect === "sound-stop") { stopSounds(); return; }
     if (event.effect === "sound") { playSound(event.sound); return; }
+    if (event.effect === "youtube") {
+      const clip = parseClip(event.video);
+      if (clip && !muted) setClips((all) => [...all, { ...clip, key: event.id, seconds: event.duration }]);
+      return;
+    }
     if (event.effect === "tts") { speak(event.sound); return; }
     if (!meta) return;
     audio.ensure();
@@ -142,7 +150,7 @@ export function StreamControlOverlay() {
     setLayers((all) => [...all, { key, id: event.effect, dur }]);
     later(dur * 1000, () => { stops.current.get(key)?.(); stops.current.delete(key); setLayers((all) => all.map((l) => (l.key === key ? { ...l, leaving: true } : l))); });
     later(dur * 1000 + 900, () => setLayers((all) => all.filter((l) => l.key !== key)));
-  }, [audio, playSound, speak, stopAll, stopSounds]);
+  }, [audio, muted, playSound, speak, stopAll, stopSounds]);
 
   useEffect(() => {
     let timer = 0, alive = true;
@@ -153,7 +161,7 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links" };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {} };
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
@@ -174,7 +182,7 @@ export function StreamControlOverlay() {
   // OBS keeps a browser source open for weeks: load the new version after a website update, but
   // never while something is playing.
   const busy = useRef(false);
-  busy.current = layers.length > 0 || Boolean(ad);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0;
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -197,6 +205,10 @@ export function StreamControlOverlay() {
         <div className={`scBoard at-${board.corner}`}>
           {board.counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
         </div>
+      )}
+      {clips[0] && (
+        <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small}
+          onDone={() => setClips((all) => all.filter((c) => c.key !== clips[0].key))} />
       )}
       {ad && (
         <div className={`scAd${ad.leaving ? " leaving" : ""}`} key={ad.key}>

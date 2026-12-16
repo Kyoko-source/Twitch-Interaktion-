@@ -180,9 +180,22 @@ class Twitch:
 
     # ---- Channel points (channel) ----
 
-    def add_reward(self, title: str, cost: int, ask: str = "") -> str:
-        """ask: what viewers have to write when they redeem it."""
+    def rewards(self, ours: bool = False) -> list[dict[str, Any]]:
+        params = {"broadcaster_id": self.channel_id, **({"only_manageable_rewards": "true"} if ours else {})}
+        return self.call("GET", REWARDS, params=params).get("data") or []
+
+    def change_reward(self, reward: str, pause: int) -> None:
+        self.call("PATCH", REWARDS, params={"broadcaster_id": self.channel_id, "id": reward}, json=self.cooldown(pause))
+
+    @staticmethod
+    def cooldown(seconds: int) -> dict[str, Any]:
+        return {"is_global_cooldown_enabled": seconds > 0, "global_cooldown_seconds": max(seconds, 1)}
+
+    def add_reward(self, title: str, cost: int, ask: str = "", pause: int = 0) -> str:
+        """ask: what viewers have to write when they redeem it. pause: seconds until it can be redeemed again."""
         more = {"is_user_input_required": True, "prompt": ask} if ask else {}
+        if pause:
+            more.update(self.cooldown(pause))
         answer = self.call("POST", REWARDS, params={"broadcaster_id": self.channel_id}, json={"title": title, "cost": cost, **more})
         return answer["data"][0]["id"]
 

@@ -18,7 +18,10 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "quotes": [], "timers": [], "welcome": {"on": False, "text": "Willkommen im Stream, {name}! 💜", "action": ""},
                             "entrances": {}, "guard": {"links": False, "spam": False, "allowed": ["twitch.tv", "my-aviary.de"]},
                             "rewards": {}, "songs": {"on": True, "who": "alle", "pause": 120},
-                            "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []}, "people": []}   # people: former bot accounts, may still use the program
+                            "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []},
+                            "video": {"on": True, "seconds": 30, "volume": 50, "small": False},
+                            # how viewers fire effects and sounds; cooldowns: seconds per reward (twitch_bot_rewards.py)
+                            "fx": {"chat": True, "points": False, "cooldowns": {}}, "people": []}   # people: former bot accounts, may still use the program
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 

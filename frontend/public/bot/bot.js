@@ -223,24 +223,44 @@ function pageEditor() {
   ];
 }
 
+const PAUSES = [[0, "keine"], [60, "1 Minute"], [120, "2 Minuten"], [300, "5 Minuten"], [600, "10 Minuten"], [1800, "30 Minuten"]];
+
+function effectWays() {
+  const { chat, points, problem, shown } = state.fx, on = all().filter((x) => !state.off.includes(x.name)).length;
+  const save = (change) => act("PUT", "fx", { chat, points, ...change }, "Gespeichert");
+  const info = !points ? "Für jeden eingeschalteten Effekt und Sound erscheint bei Twitch eine eigene Belohnung."
+    : !state.points.connected ? "Die Kanalpunkte sind nicht verbunden. Das geht unter Extras → Kanalpunkte."
+      : problem || (shown === on ? `${on === 1 ? "1 Belohnung ist" : `${on} Belohnungen sind`} bei Twitch sichtbar.` : `Twitch wird gerade angepasst: ${shown} von ${on} …`);
+  return el("div", { className: `card${points && (problem || !state.points.connected) ? " warn" : ""}` }, el("h2", {}, "Wie lösen Zuschauer das aus?"),
+    el("div", { className: "row" }, toggle(points, "Mit Kanalpunkten", () => save({ points: !points })), el("div", { className: "grow" }, el("b", {}, "Mit Kanalpunkten, je 1 Punkt"), el("div", { className: "soft" }, info))),
+    el("div", { className: "row below" }, toggle(chat, "Mit Befehl im Chat", () => save({ chat: !chat })), el("div", { className: "grow" }, el("b", {}, "Mit Befehl im Chat"), el("div", { className: "soft" }, "Zum Beispiel !konfetti. Mods dürfen das immer."))));
+}
+
 function pageEffects() {
+  const head = (title, kind) => el("div", { className: "row head" }, el("h2", { className: "grow flat" }, title),
+    el("button", { className: "btn small", "aria-label": `${title}: alle an`, onclick: () => act("POST", "switch-all", { kind, on: true }) }, "Alle an"),
+    el("button", { className: "btn small", "aria-label": `${title}: alle aus`, onclick: () => act("POST", "switch-all", { kind, on: false }) }, "Alle aus"));
   const query = search.trim().toLowerCase();
   const tiles = (items) => {
     const found = items.filter((x) => x.label.toLowerCase().includes(query) || x.name.includes(query));
     return found.length ? el("div", { className: "tiles" }, found.map((x) => {
       const on = !state.off.includes(x.name);
-      return el("div", { className: `tile${on ? "" : " off"}` }, el("span", { className: "emoji" }, x.emoji), el("span", { className: "grow" }, `!${x.name}`),
+      const pause = state.fx.cooldowns[x.name] ?? 60;
+      return el("div", { className: `tile${on ? "" : " off"}` }, el("span", { className: "emoji" }, x.emoji), el("span", { className: "grow" }, state.fx.chat ? `!${x.name}` : x.label),
         el("button", { className: "play", title: "Jetzt im Stream abspielen", "aria-label": `${x.label} jetzt im Stream abspielen`, onclick: () => fire(x.name, x.label) }, "▶"),
-        toggle(on, `${x.label} im Chat erlauben`, () => act("POST", "switch", { name: x.name, on: !on })));
+        toggle(on, `${x.label} im Chat erlauben`, () => act("POST", "switch", { name: x.name, on: !on })),
+        on && state.fx.points && el("label", { className: "pause" }, "⏱ Pause", el("select", { id: `pause-${x.name}`, "aria-label": `Pause für ${x.label}`, onchange: (e) => { const seconds = Number(e.target.value); e.target.blur(); act("POST", "cooldown", { name: x.name, seconds }, "Gespeichert"); } },
+          PAUSES.map(([seconds, label]) => el("option", { value: seconds, selected: seconds === pause }, label)))));
     })) : el("p", { className: "soft" }, "Nichts gefunden.");
   };
   return [
     el("h1", {}, "Effekte & Sounds"),
     el("p", { className: "soft" }, "Der Schalter bestimmt, was Zuschauer auslösen dürfen. ▶ spielt es sofort im Stream ab."),
+    effectWays(),
     el("input", { id: "search", type: "search", value: search, placeholder: "Suchen …", "aria-label": "Suchen", oninput: (e) => { search = e.target.value; render(); } }),
     el("p", {}, el("br")),
-    el("div", { className: "card" }, el("h2", {}, "Effekte"), tiles(state.effects)),
-    el("div", { className: "card" }, el("h2", {}, "Sounds"), tiles(state.sounds)),
+    el("div", { className: "card" }, head("Effekte", "effects"), tiles(state.effects)),
+    el("div", { className: "card" }, head("Sounds", "sounds"), tiles(state.sounds)),
   ];
 }
 

@@ -21,6 +21,7 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
+from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
@@ -255,6 +256,28 @@ class Tts(BaseModel):
     blocked: list[Annotated[str, Field(max_length=40)]] = Field(max_length=200)
 
 
+class Video(BaseModel):
+    on: bool
+    seconds: Literal[15, 30, 60]
+    volume: int = Field(ge=5, le=100)
+    small: bool
+
+
+class Fx(BaseModel):
+    chat: bool
+    points: bool
+
+
+class Pause(BaseModel):
+    name: str = Field(max_length=60)
+    seconds: Literal[0, 60, 120, 300, 600, 1800]
+
+
+class SwitchAll(BaseModel):
+    kind: Literal["effects", "sounds"]
+    on: bool
+
+
 class Say(BaseModel):
     text: str = Field(max_length=500)
 
@@ -283,11 +306,13 @@ def state(session: str) -> dict[str, Any]:
         "quotes": settings["quotes"][::-1], "timers": settings["timers"], "welcome": settings["welcome"],
         "entrances": [{"login": k, "action": v} for k, v in sorted(settings["entrances"].items())],
         "guard": settings["guard"], "guardProblem": s.get("guard_problem").get("text", ""), "needsRights": bool(missing),
-        "rewards": [{"id": k, **v} for k, v in settings["rewards"].items()],
+        "rewards": [{"id": k, **v} for k, v in settings["rewards"].items() if not v.get("auto")],
         "points": {"connected": fresh(points), "reason": points.get("reason", "")},
         "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT},
-        "tts": settings["tts"],
+        "tts": settings["tts"], "video": settings["video"],
+        "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
+               "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -311,6 +336,25 @@ def switch(body: Switch, session: str = Depends(token)) -> dict[str, Any]:
         raise HTTPException(404, "Das gibt es nicht.")
     store().change(lambda s: s.update(off=sorted(set(s["off"]) - {name} if body.on else set(s["off"]) | {name})))
     return state(session)
+
+
+@router.post("/switch-all")
+def switch_all(body: SwitchAll, session: str = Depends(token)) -> dict[str, Any]:
+    names = set(twitch_bot.WORDS) if body.kind == "effects" else {plain(x["label"]) for x in twitch_bot.sound_list()}
+    store().change(lambda s: s.update(off=sorted(set(s["off"]) - names if body.on else set(s["off"]) | names)))
+    return state(session)
+
+
+@router.put("/fx")
+def save_fx(body: Fx, session: str = Depends(token)) -> dict[str, Any]:
+    """How viewers fire effects and sounds. The bot then adds or removes the rewards on Twitch."""
+    return edit(session, lambda s: s["fx"].update(body.model_dump()))
+
+
+@router.post("/cooldown")
+def save_cooldown(body: Pause, session: str = Depends(token)) -> dict[str, Any]:
+    name = known_action(body.name)
+    return edit(session, lambda s: s["fx"]["cooldowns"].update({name: body.seconds}))
 
 
 @router.post("/commands")
@@ -447,6 +491,26 @@ def say_now(body: Say, request: Request) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.put("/video")
+def save_video(body: Video, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s.update(video=body.model_dump()))
+
+
+@router.post("/video/show", dependencies=[Depends(token)])
+def show_now(body: Say, request: Request) -> dict[str, bool]:
+    ratelimit.hit(request, "bot-video", 20, 60)
+    try:
+        share(store(), body.text)
+    except VideoProblem as problem:
+        raise HTTPException(400, str(problem))
+    return {"ok": True}
+
+
+# What viewers are asked when they redeem a reward that needs a text.
+ASK = {"tts": f"Was soll vorgelesen werden? Höchstens {MAX_CHARS} Zeichen, keine Links.",
+       "video": "Schick einen YouTube-Link. Das Video läuft kurz im Stream, ab der Stelle im Link."}
+
+
 def channel_client() -> Twitch:
     client = Twitch(store(), "channel")
     client.find_channel(store().settings()["channel"])
@@ -468,11 +532,11 @@ def points_problem(error: Exception) -> HTTPException:
 
 @router.post("/rewards")
 def save_reward(body: Reward, session: str = Depends(token)) -> dict[str, Any]:
-    action, title = body.action if body.action == "tts" else known_action(body.action), " ".join(body.title.split())
+    action, title = body.action if body.action in ASK else known_action(body.action), " ".join(body.title.split())
     if not title:
         raise HTTPException(400, "Die Belohnung braucht einen Namen.")
     try:
-        reward = channel_client().add_reward(title, body.cost, f"Was soll vorgelesen werden? Höchstens {MAX_CHARS} Zeichen, keine Links." if action == "tts" else "")
+        reward = channel_client().add_reward(title, body.cost, ASK.get(action, ""))
     except (NotReady, requests.RequestException) as error:
         raise points_problem(error)
     return edit(session, lambda s: s["rewards"].update({reward: {"title": title, "cost": body.cost, "action": action}}))

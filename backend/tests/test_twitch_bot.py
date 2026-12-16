@@ -133,6 +133,15 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(all("„Das war Absicht“ (Nr. 1," in line for line in self.said[10:12]))
         self.assertEqual(self.said[12:], ["Zitat 5 gibt es nicht.", "Dazu habe ich kein Zitat."])
 
+    def test_effects_only_by_channel_points(self):
+        self.store.change(lambda s: s["fx"].update(chat=False))
+        for text in ("!pizza", "!tuturu", "!sound tuturu", "!effekte"):
+            self.chat(text)
+        self.assertEqual(self.fired, [])
+        self.assertEqual(set(self.said), {"Effekte und Sounds gibt es hier über die Kanalpunkte."})
+        self.chat("!pizza", level=3)
+        self.assertEqual(self.fired, [("pizza",)])
+
     def test_greetings_and_entrances(self):
         self.store.change(lambda s: s.update(welcome={"on": True, "text": "Hi {name}!", "action": "herzen"}, entrances={"stamm": "tuturu"}))
         self.write("hallo", "neu"); self.write("nochmal", "neu", wait=60)

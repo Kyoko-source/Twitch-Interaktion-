@@ -11,11 +11,13 @@ const EXTRAS = {
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
   tts: ["🗣️", "Vorlesen", "Eine Stimme liest Texte aus dem Chat vor", () => (state.tts.on ? "An" : "Aus")],
+  video: ["🎬", "Videos", "Zuschauer schicken YouTube-Links", () => (state.video.on ? "An" : "Aus")],
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
 };
 
 const openExtra = (id) => { if (!leave()) return; sub = id; render(); app.querySelector("main").scrollTop = 0; };
-const actionOf = (name) => all().find((x) => x.name === name) || (name === "tts" && { emoji: "🗣️", label: "Text vorlesen" }) || { emoji: "❔", label: name };
+const NEEDS_TEXT = { tts: { emoji: "🗣️", label: "Text vorlesen" }, video: { emoji: "🎬", label: "YouTube-Video zeigen" } };
+const actionOf = (name) => all().find((x) => x.name === name) || NEEDS_TEXT[name] || { emoji: "❔", label: name };
 
 // Form fields keep their text in `draft`, so a redraw never loses anything.
 const value = (key, start = "") => draft?.[key] ?? start;
@@ -52,6 +54,10 @@ function pageExtras() {
     el("div", { className: "card" }, el("h2", {}, "📣 Shoutout"), el("p", {}, "Mods schreiben ", el("code", {}, "!so NAME"), " in den Chat. Der Bot empfiehlt dann diesen Kanal.")),
   ];
 }
+
+/** A card with a few buttons, one of them chosen. */
+const pick = (title, chosen, options, save) => el("div", { className: "card" }, el("h2", {}, title), el("div", { className: "choices" },
+  options.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(chosen === id), onclick: () => save(id) }, label))));
 
 const SUBPAGES = {
   counters: () => [
@@ -148,8 +154,7 @@ const SUBPAGES = {
   },
   tts: () => {
     const t = state.tts, save = (change) => submit("PUT", "tts", { ...t, ...change });
-    const choices = (title, key, options) => el("div", { className: "card" }, el("h2", {}, title), el("div", { className: "choices" },
-      options.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(t[key] === id), onclick: () => save({ [key]: id }) }, label))));
+    const choices = (title, key, options) => pick(title, t[key], options, (id) => save({ [key]: id }));
     const add = () => { if (value("word").trim()) save({ blocked: [...t.blocked, value("word")] }); };
     return [
       el("p", { className: "soft" }, "Wer darf, schreibt !tts und den Text. Für Zuschauer mit Kanalpunkten: unter „Kanalpunkte“ eine Belohnung „Text vorlesen“ anlegen. !stopp bricht sofort ab."),
@@ -165,6 +170,20 @@ const SUBPAGES = {
         el("div", { className: "row end" }, field("word", "Wort sperren", { max: 40 }), el("button", { className: "btn", onclick: add }, "Sperren"))),
     ];
   },
+  video: () => {
+    const v = state.video, save = (change) => submit("PUT", "video", { ...v, ...change });
+    const choices = (title, key, options) => pick(title, v[key], options, (id) => save({ [key]: id }));
+    return [
+      el("p", { className: "soft" }, "Zuschauer lösen eine Belohnung ein und schicken dazu einen YouTube-Link. Die Belohnung „YouTube-Video zeigen“ legst du unter „Kanalpunkte“ an. !stopp bricht ein Video sofort ab."),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(v.on, "Videos", () => save({ on: !v.on })), el("h2", { className: "flat" }, "Videos erlauben")),
+        el("div", { className: "row end" }, field("link", "Ausprobieren, läuft direkt im Stream", { max: 300, hint: "https://youtu.be/…" }),
+          el("button", { className: "btn main", disabled: !v.on, onclick: () => submit("POST", "video/show", { text: value("link") }, "Das Video startet gleich im Stream") }, "Zeigen")),
+        el("p", { className: "soft below" }, "Es geht nur YouTube. Ein Video startet an der Stelle, die im Link steht, sonst am Anfang.")),
+      choices("Wie lange höchstens?", "seconds", [[15, "15 Sekunden"], [30, "30 Sekunden"], [60, "1 Minute"]]),
+      choices("Lautstärke", "volume", [[25, "Leise"], [50, "Normal"], [100, "Laut"]]),
+      choices("Größe im Stream", "small", [[false, "Groß in der Mitte"], [true, "Klein unten rechts"]]),
+    ];
+  },
   points: () => [
     el("p", { className: "soft" }, "Zuschauer lösen Belohnungen ein und der Effekt läuft sofort. Ist der Bot aus, bekommen sie ihre Punkte zurück."),
     !state.points.connected && el("div", { className: "card warn" }, el("h2", {}, "Einmal verbinden"),
@@ -172,7 +191,7 @@ const SUBPAGES = {
       el("div", { className: "row below" }, el("button", { className: "btn main", onclick: () => connect("channel") }, "Kanalpunkte verbinden"))),
     state.points.connected && el("div", { className: "card form" }, el("h2", {}, "Neue Belohnung"),
       el("div", { className: "row" }, field("title", "Name bei Twitch", { max: 45, hint: "Konfettiregen" }), field("cost", "Punkte", { type: "number", small: true }, "500")),
-      actionField("reward", "Was soll passieren?", "", undefined, ["tts"]),
+      actionField("reward", "Was soll passieren?", "", undefined, ["tts", "video"]),
       saveRow("Anlegen", () => {
         const cost = Number(value("cost", "500"));
         if (!Number.isInteger(cost) || cost < 1 || cost > 1000000) return toast("Bitte 1 bis 1.000.000 Punkte eintragen.");
