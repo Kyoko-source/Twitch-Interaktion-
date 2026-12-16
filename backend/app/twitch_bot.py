@@ -73,7 +73,7 @@ TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
-            "tanz", "spring", "duell", "buh"}
+            "tanz", "spring", "duell", "buh", "snipe"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -207,7 +207,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
@@ -268,7 +268,7 @@ class Commands:
         return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
-                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME" if s["flock"]["on"] else "")
+                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME" if s["flock"]["on"] else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -433,6 +433,11 @@ class Commands:
         """What people do with their chicken on stream."""
         if word == "buh":
             self.flock.boo(user_id, self.who)
+        elif word == "snipe":
+            problem = self.flock.snipe(self.settings["flock"], user_id, self.who, rest)
+            if problem:
+                answer = f"@{self.who} {problem}"
+                self.info(f"snipe {user_id}", level, lambda: [answer])
         elif word == "duell":
             problem = self.flock.duel(self.settings["flock"], user_id, rest)
             if problem:

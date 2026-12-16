@@ -112,6 +112,35 @@ function Ad({ ad, muted, onEnd }) {
   );
 }
 
+/** "!snipe": who paid whom, with blood on the lens. */
+const odd = (n) => Math.abs(Math.sin(n * 127.1) * 43758.5453) % 1;   // always the same "random" number
+const SPLATS = Array.from({ length: 18 }, (_, i) => {
+  let blob = "";   // a ragged blot: many corners, some of them far out
+  const drops = [], corners = 22, r = (n) => (odd(i * 50 + n) < 0.3 ? 30 + odd(i * 31 + n) * 16 : 15 + odd(i * 17 + n) * 8);
+  for (let n = 0; n < corners; n += 1) {
+    const a = (n / corners) * Math.PI * 2, next = ((n + 0.5) / corners) * Math.PI * 2, far = r(n), x = 50 + Math.cos(a) * far, y = 50 + Math.sin(a) * far;
+    blob += `${n ? "" : "M"}${x.toFixed(1)} ${y.toFixed(1)}Q${(50 + Math.cos(next) * 13).toFixed(1)} ${(50 + Math.sin(next) * 13).toFixed(1)} `;
+    if (far > 36) drops.push([50 + Math.cos(a) * (far + 7), 50 + Math.sin(a) * (far + 7), 1 + odd(i + n) * 2.6]);
+  }
+  blob += `${(50 + r(0)).toFixed(1)} 50Z`;
+  const runs = [0, 1, 2].map((n) => [36 + n * 12 + odd(i * 3 + n) * 8, 26 + odd(i * 7 + n) * 44, 1.6 + odd(i + n * 9) * 2]);   // runs down the glass
+  return { blob, drops, runs, style: { left: `${odd(i + 1) * 100}%`, top: `${odd(i + 40) * 82}%`, width: `${7 + odd(i + 80) * 17}vw`, animationDelay: `${(i % 6) * 0.07}s` } };
+});
+function Bounty({ by, name }) {
+  return (
+    <div className="scBounty">
+      {SPLATS.map(({ blob, drops, runs, style }, i) => (
+        <svg key={i} viewBox="0 0 100 130" style={style} aria-hidden="true">
+          <path d={blob} /><circle cx="50" cy="50" r="17" />
+          {drops.map(([x, y, r], n) => <circle key={n} cx={x} cy={y} r={r} />)}
+          {runs.map(([x, length, wide], n) => <line key={n} x1={x} y1="52" x2={x} y2={52 + length} strokeWidth={wide} pathLength="1" />)}
+        </svg>
+      ))}
+      <p><b>{by}</b> hat einen <em>Kopfgeldjäger</em> auf <b>{name}</b> gesetzt.</p>
+    </div>
+  );
+}
+
 export function StreamControlOverlay() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const sample = params.get("sample") === "1";
@@ -129,6 +158,7 @@ export function StreamControlOverlay() {
   const adOn = useRef(null);   // id of the advert while everything else has to be silent
   const voice = useRef({ queue: [], playing: null, now: "", volume: 0.8 });   // texts read aloud, one after the other
   const [credits, setCredits] = useState(null);
+  const [bounty, setBounty] = useState(null);
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
@@ -140,7 +170,10 @@ export function StreamControlOverlay() {
     if (muted) { audio.setSfx(false); audio.setMusic(false); }
     engine.current = new StreamFx(canvas.current, (name) => audio.fx(name));
     flock.current = new Flock(ground.current, (name) => audio.fx(name));
+    let wipe = 0;
+    flock.current.onBounty = (news) => { clearTimeout(wipe); setBounty({ ...news, key: Date.now() }); wipe = setTimeout(() => setBounty(null), 6500); };
     return () => {
+      clearTimeout(wipe);
       flock.current.dispose();
       document.documentElement.classList.remove("streamOverlay");
       engine.current?.dispose(); timers.current.forEach(clearTimeout);
@@ -282,6 +315,7 @@ export function StreamControlOverlay() {
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
+          if (flock.current) flock.current.party = Boolean(data.party) && !sample;
           flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => {
@@ -378,6 +412,7 @@ export function StreamControlOverlay() {
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
+      {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} />}
       {cinema && (
         <Cinema cinema={cinema} serverNow={serverNow} muted={muted} quiet={Boolean(ad || clips.length || drawing || credits)}>
           {clock && <Clock clock={clock} serverNow={serverNow} size={1} />}

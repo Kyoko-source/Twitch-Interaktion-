@@ -29,6 +29,11 @@ FOX = 25            # seconds the chat has to chase the fox away (the stream arr
 FOX_END = 10        # seconds the overlay still hears how it ended
 CAUGHT = 120        # seconds without a chicken, and of the real timeout
 BUS = 25            # seconds the overlay is told about a bus or the police
+SNIPE = 14          # seconds the hunter takes for one chicken
+SNIPE_AGAIN = 60    # seconds until the same person may send him again
+SHOT = 30           # seconds until the chicken is back
+BANG = 7            # seconds until he has aimed and shot; then comes the timeout
+DEAD = 10           # seconds of real timeout for being shot
 COMBO_GAP = 8       # seconds without the emote until a combo is over
 COMBO_END = 8       # seconds the result stays on stream
 COMBO_PEOPLE = 2    # nobody makes a combo alone
@@ -120,6 +125,33 @@ class Flock:
             return ""
         return self.store.edit("flock", fight)
 
+    def snipe(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
+        """Puts a bounty on somebody's chicken; returns what is wrong, or nothing."""
+        now, login = self.now(), wanted.split(" ")[0].lstrip("@").lower()
+
+        def hire(flock: dict[str, Any]) -> str:
+            birds = visible(flock, rules, now)
+            prey = next((u for u, b in birds.items() if login and login in (b["login"], b["name"].lower())), None)
+            if not login:
+                return "so geht's: !snipe NAME. Die Person braucht gerade ein Huhn im Stream."
+            if not prey:
+                return "diese Person hat gerade kein Huhn im Stream."
+            if prey == user:
+                return "ein Kopfgeld auf dich selbst? So schlimm ist es nicht. 😄"
+            if now - (flock.get("snipe") or {}).get("at", 0) < SNIPE:
+                return "der Jäger ist gerade beschäftigt."
+            duel = flock.get("duel") or {}
+            if duel and now - duel["at"] < DUEL + 1 and prey in (duel["a"], duel["b"]):
+                return "dieses Huhn kämpft gerade. Warte kurz."
+            hired = {u: at for u, at in flock.get("hired", {}).items() if now - at < SNIPE_AGAIN}
+            if user in hired:
+                return f"dein Jäger macht noch {int(SNIPE_AGAIN - (now - hired[user])) + 1} Sekunden Pause."
+            flock["hired"] = {**hired, user: now}
+            birds[prey]["gone"] = now + SHOT
+            send_hunter(flock, name, birds[prey]["name"], now, "" if birds[prey]["safe"] else prey)
+            return ""
+        return self.store.edit("flock", hire)
+
     def boo(self, user: str, name: str) -> None:
         now = self.now()
 
@@ -159,6 +191,11 @@ def bus(store: Store, name: str, people: int, now: float | None = None) -> None:
 
 def call_police(flock: dict[str, Any], name: str, now: float) -> None:
     flock["police"] = [p for p in flock.get("police", []) if now - p["at"] < BUS] + [{"id": secrets.token_hex(4), "at": now, "name": name}]
+
+
+def send_hunter(flock: dict[str, Any], name: str, prey: str, now: float, user: str = "") -> None:
+    """user: who gets the timeout; nobody for mods (Twitch would refuse) and tests."""
+    flock["snipe"] = {"id": secrets.token_hex(4), "at": now, "by": name[:30], "name": prey, "user": user}
 
 
 # ---- Fox ----
@@ -235,7 +272,22 @@ def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[
             warn(fox, say)
 
 
-def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable[[str], None]) -> float:
+def look_at_hunter(store: Store, rules: dict[str, Any], now: float, timeout: Callable[..., None]) -> None:
+    shot = store.get("flock").get("snipe") or {}
+    if not shot.get("user") or now - shot["at"] < BANG:
+        return
+    store.edit("flock", lambda flock: flock["snipe"].update(user="") if flock["snipe"]["id"] == shot["id"] else None)
+    if not rules["timeout"] or now - shot["at"] > 60:
+        return
+    try:
+        timeout(shot["user"], DEAD, "Vom Kopfgeldjäger erwischt 🎯")
+        store.set("flock_problem", {})
+    except (requests.RequestException, NotReady) as error:
+        log(f"Kein Timeout vom Jäger: {error}")
+        store.set("flock_problem", {"text": "Der Jäger konnte keinen Timeout geben. Ist der Bot Mod im Kanal und neu verbunden?"})
+
+
+def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable[..., None]) -> float:
     """One look at the clock; returns how many seconds to wait until the next."""
     s = store.settings()
     if s["combo"]["on"]:
@@ -252,6 +304,7 @@ def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable
         store.edit("flock", lambda flock: flock["duel"].update(told=True) if flock["duel"]["id"] == duel["id"] else None)
         if now - duel["at"] < 60:
             say(f"⚔️ {duel['won']} gewinnt das Duell gegen {duel['lost']} und trägt jetzt den Pokal! 🏆")
+    look_at_hunter(store, s["flock"], now, timeout)
     look_at_fox(store, s["flock"], now, say, timeout)
     return 1
 
@@ -276,11 +329,11 @@ class Line:
         except (requests.RequestException, NotReady) as error:
             log(f"Nachricht nicht gesendet: {error}")
 
-    def timeout(self, user: str) -> None:
+    def timeout(self, user: str, seconds: int = CAUGHT, reason: str = "Vom Fuchs geschnappt 🦊") -> None:
         twitch = self.ready()
         if TIMEOUT not in twitch.scopes:
             raise NotReady("Dem Bot fehlt das Recht für Timeouts.")
-        twitch.timeout(user, CAUGHT, "Vom Fuchs geschnappt 🦊")
+        twitch.timeout(user, seconds, reason)
 
 
 def watch_flock(store: Store) -> None:
@@ -353,8 +406,11 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) ->
     birds, names = visible(flock, rules, now), flock.get("birds", {})
     answer: dict[str, Any] = {"birds": [{"name": b["name"], "hats": b["hats"], "cup": bool(b.get("cup")), "sleeps": not awake(b, rules, now),
                                          "act": b.get("act", "") if now - b.get("acted", 0) < 5 else "", "acted": b.get("acted", 0)} for b in birds.values()],
-                              "duel": None, "fox": None, "bus": None,
+                              "duel": None, "fox": None, "bus": None, "snipe": None,
                               "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS]}
+    shot = flock.get("snipe") or {}
+    if shot and now - shot["at"] < SNIPE:
+        answer["snipe"] = {"id": shot["id"], "age": now - shot["at"], "by": shot["by"], "name": shot["name"]}
     duel, fox, ride = (flock.get(key) or {} for key in ("duel", "fox", "bus"))
     if duel and now - duel["at"] < DUEL:
         answer["duel"] = {"id": duel["id"], "age": now - duel["at"], "a": duel["names"][0], "b": duel["names"][1], "winner": duel["won"]}

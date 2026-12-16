@@ -209,3 +209,15 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scNumbers b { display: block; color: #ffd84a; font-size: 4vw; font-weight: 900; }
 .scNumbers span { font-size: 1.3vw; font-weight: 600; }
 .scRoll footer { display: flex; align-items: center; justify-content: center; height: 100vh; font-size: 4.4vw; font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+
+/* "!snipe": the bounty hunter */
+.scBounty { position: absolute; inset: 0; z-index: 3; overflow: hidden; animation: scBountyOut 0.6s ease 5.8s both; }
+.scBounty svg { position: absolute; fill: #a80d08; opacity: 0.92; transform: translate(-50%, -50%); animation: scSplat 0.22s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.scBounty line { stroke: #a80d08; stroke-linecap: round; stroke-dasharray: 1; animation: scRun 4.5s ease-out 0.4s both; }
+.scBounty p { position: absolute; left: 6vw; right: 6vw; top: 32vh; margin: 0; transform: rotate(-2deg); text-align: center; font: 900 5vw / 1.12 Inter, system-ui, sans-serif; color: #fff; overflow-wrap: anywhere; paint-order: stroke; -webkit-text-stroke: 0.9vw #14060a; text-shadow: 0 0.6vw 1.6vw #000; animation: scBountyIn 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.scBounty b { color: #ffd84a; }
+.scBounty em { font-style: normal; color: #ff4b3e; }
+@keyframes scSplat { from { scale: 0; } to { scale: 1; } }
+@keyframes scRun { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes scBountyIn { from { opacity: 0; scale: 2.6; } to { opacity: 1; scale: 1; } }
+@keyframes scBountyOut { to { opacity: 0; } }

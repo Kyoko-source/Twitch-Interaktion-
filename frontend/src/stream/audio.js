@@ -74,6 +74,8 @@ export class StreamAudio extends DerbyAudio {
       case "honk": for (const [at, f] of [[0, 330], [0, 415], [0.28, 330], [0.28, 415]]) this.sweep(f, f, 0.2, { type: "square", gain: 0.07, delay: at }); break;
       case "fox": for (const [at, f] of [[0, 196], [0.35, 185], [0.7, 174], [1.05, 165]]) this.sweep(f, f * 0.96, 0.3, { type: "triangle", gain: 0.22, delay: at }); break;
       case "siren": for (let i = 0; i < 6; i++) this.sweep(i % 2 ? 587 : 440, i % 2 ? 587 : 440, 0.42, { type: "square", gain: 0.05, delay: i * 0.4 }); break;
+      case "cock": this.burst({ freq: 2600, gain: 0.35, dur: 0.04 }); this.burst({ freq: 1500, gain: 0.45, dur: 0.06, delay: 0.16 }); break;
+      case "shot": this.burst({ freq: 2500, type: "highpass", gain: 0.7, dur: 0.12 }); this.burst({ freq: 180, type: "lowpass", gain: 1, dur: 0.9 }); this.sweep(160, 40, 0.35, { gain: 0.7 }); this.burst({ freq: 700, type: "bandpass", gain: 0.2, dur: 1.4, delay: 0.12 }); break;
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }

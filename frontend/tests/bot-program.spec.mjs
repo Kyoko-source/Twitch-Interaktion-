@@ -722,12 +722,12 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   await page.locator("#extra-flock").click();
   await expect(page.getByRole("button", { name: "Fuchs losschicken" })).toBeDisabled();
   await page.getByRole("switch", { name: "Hühner im Stream" }).click();
-  await expect(page.getByText("echte Timeouts geben kann")).toBeVisible();
+  await expect(page.getByText("echte Timeouts geben können")).toBeVisible();
   if (SHOTS) { await page.setViewportSize({ width: 1080, height: 1200 }); await page.screenshot({ path: `${SHOTS}/p-flock.png` }); }
   await page.getByRole("button", { name: "Bus testen" }).click();
   await page.getByRole("button", { name: "Alle 40 Minuten" }).click();
   await page.getByRole("switch", { name: "Echter Timeout" }).click();
-  await expect(page.getByText("echte Timeouts geben kann")).toHaveCount(0);
+  await expect(page.getByText("echte Timeouts geben können")).toHaveCount(0);
   await page.getByRole("button", { name: "← Alle Extras" }).click();
   await page.locator("#extra-combo").click();
   await expect(page.getByText("x23 mit KEKW<b>")).toBeVisible();

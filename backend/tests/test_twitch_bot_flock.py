@@ -34,7 +34,7 @@ class FlockTests(unittest.TestCase):
 
     def look(self, wait=0.0):
         self.now += wait
-        return flock.look(self.store, self.now, self.said.append, self.banned.append)
+        return flock.look(self.store, self.now, self.said.append, lambda user, *more: self.banned.append((user, *more) if more else user))
 
     def test_hats_sleep_and_room(self):
         self.write("mod", level=3, sub=True); self.write("vip", level=2); self.write("sub", level=1); self.write("mia"); self.write("nightbot")
@@ -175,6 +175,46 @@ class FlockTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.picture()["bus"].items() if k in ("name", "people")}, {"name": "Kyoko", "people": 45})
         self.now += 26
         self.assertIsNone(self.picture()["bus"])
+
+    def test_snipe(self):
+        self.write("mia"); self.write("ben"); self.write("tom")
+        for text, answer in (("!snipe", "so geht's"), ("!snipe @mia", "auf dich selbst"), ("!snipe niemand", "kein Huhn")):
+            self.write("mia", text, wait=11)
+            self.assertIn(answer, self.said[-1])
+        before = len(self.said)
+        self.write("mia", "!snipe @Ben", wait=11)
+        shot = self.picture()["snipe"]
+        self.assertEqual((shot["by"], shot["name"], len(self.said)), ("Mia", "Ben", before))
+        self.assertEqual(sorted(self.birds()), ["Mia", "Tom"])
+        self.write("tom", "!snipe mia")
+        self.assertIn("beschäftigt", self.said[-1])
+        self.write("mia", "!snipe tom", wait=20)
+        self.assertIn("Sekunden Pause", self.said[-1])
+        self.assertIsNone(self.picture()["snipe"])
+        self.now += 45
+        self.assertIn("Ben", self.birds(), "back after half a minute")
+        with patch.object(flock.secrets, "choice", lambda pair: pair[0]):
+            self.write("mia", "!duell ben")
+        self.write("tom", "!snipe ben")
+        self.assertIn("kämpft gerade", self.said[-1])
+
+    def test_shot_people_get_ten_seconds(self):
+        self.write("mia"); self.write("ben"); self.write("mod", level=3)
+        self.write("mia", "!snipe ben")
+        self.look(5)
+        self.assertEqual(self.banned, [], "not before the shot")
+        self.look(2); self.look(1)
+        self.assertEqual([b[:2] for b in self.banned], [("nr-ben", 10)])
+        self.moderate("timeout", "ben")   # Twitch reports the hunter's own timeout
+        self.assertEqual(self.arrested(), [])
+        self.write("ben", wait=30)
+        self.assertIn("Ben", self.birds())
+        self.write("mia", "!snipe mod", wait=40)
+        self.look(8)
+        self.store.change(lambda s: s["flock"].update(timeout=False))
+        self.write("mia", "!snipe ben", wait=70)
+        self.look(8)
+        self.assertEqual(len(self.banned), 1, "never a mod, and only if timeouts are on")
 
     def moderate(self, action, user):
         twitch_bot.on_other("channel.moderate", {"action": action, "moderator_user_name": "Moni", action: {"user_id": f"nr-{user}", "user_name": user.title()}}, SimpleNamespace(user_id="b"), self.bot)

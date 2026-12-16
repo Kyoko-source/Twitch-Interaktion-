@@ -160,6 +160,40 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: the hunter shoots one, and everybody reads who paid for it", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const bird = (name, hats = []) => ({ name, hats, cup: false, sleeps: false, act: "", acted: 0 }), rest = { duel: null, fox: null, bus: null, police: [] };
+    await page.goto("/stream/control");
+    fire.board({ flock: { ...rest, snipe: null, birds: [bird("Mia", ["brille"]), bird("Ben", ["schal"])] } });
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board({ flock: { ...rest, birds: [bird("Mia", ["brille"])], snipe: { id: "s", age: 0, by: "Mia<b>", name: "Ben" } } });
+    for (let i = 0; i < (SHOTS ? 48 : 0); i++) { await page.waitForTimeout(150); await shot(`snipe-${String(i).padStart(2, "0")}`); }
+    if (!SHOTS) await expect(page.locator(".scBounty p")).toHaveText("Mia<b> hat einen Kopfgeldjäger auf Ben gesetzt.", { timeout: 20000 });
+    await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 12000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("chickens go wild in party mode, and calm down afterwards", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), names = ["Mia", "Ben", "Kyoko", "Lena", "Tom", "Jule", "Rosi", "Max", "Finn", "Pia"];
+    const flock = { birds: names.map((name, i) => ({ name, hats: i === 2 ? ["krone"] : i % 3 ? [] : ["brille"], cup: false, sleeps: i % 2 === 0, act: "", acted: 0 })), duel: null, fox: null, bus: null, police: [], snipe: null };
+    const drawn = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, Math.round(c.height * 0.6)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n += 1; return n; });
+    await page.goto("/stream/control");
+    fire.board({ flock });
+    await page.waitForTimeout(2500);
+    expect(await drawn()).toBeLessThan(500);   // above their heads is nothing
+    fire.board({ flock, party: { id: "p", beat: false, filter: "party", left: 60 } });
+    await expect.poll(drawn, { timeout: 8000 }).toBeGreaterThan(1500);
+    for (let i = 0; i < (SHOTS ? 8 : 0); i++) { await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/rave-${i}.png` }); }
+    fire.board({ flock, party: null });
+    await expect.poll(drawn, { timeout: 9000 }).toBeLessThan(500);
+    expect(errors).toEqual([]);
+  });
+
   test("party mode: disco and changing colours for exactly as long as it lasts", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -177,7 +211,7 @@ test.describe("overlay", () => {
     expect(await color()).not.toBe(first);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/party-2.png` });
     await page.waitForTimeout(Math.max(0, end - Date.now()));
-    fire.board({ party: null });
+    fire.board({ flock, party: null });
     await expect(light).toHaveCount(0);
     await expect.poll(pixels, { timeout: 5000 }).toBe(0);
     expect(errors).toEqual([]);
