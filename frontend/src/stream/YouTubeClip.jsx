@@ -14,7 +14,7 @@ export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
   const frame = useRef(null);
   const done = useRef(onDone);
   done.current = onDone;
-  const [phase, setPhase] = useState("wait");   // wait -> play -> leave
+  const [phase, setPhase] = useState("wait");   // wait -> play -> leave, or refused
 
   const [host, setHost] = useState(0);
   const story = useRef([]);
@@ -31,9 +31,10 @@ export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
       command("pauseVideo");
       // Shows up in the server's access log, the only way to see what happens inside OBS/Streamlabs.
       fetch(`/api/stream-control?clip=${encodeURIComponent(story.current.join("."))}`).catch(() => {});
-      setPhase((p) => (p === "play" ? "leave" : p));
-      later(started ? 700 : 0, () => done.current());
+      setPhase(started ? "leave" : "refused");
+      later(started ? 700 : 5000, () => done.current());
     };
+    const next = () => { if (host + 1 < HOSTS.length) setHost(host + 1); else finish(); };
     const onState = (value) => {
       if (story.current[story.current.length - 1] !== `s${value}` && story.current.length < 30) story.current.push(`s${value}`);
       if (over) return;
@@ -58,17 +59,18 @@ export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
       if (data.event === "onReady") { command("setVolume", volume); command("unMute"); command("playVideo"); }
       if (data.event === "onStateChange") onState(data.info);
       if (data.event === "infoDelivery" && typeof data.info?.playerState === "number") onState(data.info.playerState);
-      if (data.event === "onError") { story.current.push(`e${data.info}`); finish(); }
+      if (data.event === "onError") { story.current.push(`e${data.info}`); if (started) finish(); else if (!over) next(); }
     };
     story.current.push(`h${host}`);
     window.addEventListener("message", onMessage);
     // The player only answers once it has loaded, so keep saying hello until then.
     const hello = setInterval(() => send({ event: "listening" }), 300);
     later(TRY_MUTED, () => { if (!started && !over) { muted = true; story.current.push("m"); command("mute"); command("playVideo"); } });
-    later(GIVE_UP, () => { if (!started && !over) { if (host + 1 < HOSTS.length) setHost(host + 1); else finish(); } });
+    later(GIVE_UP, () => { if (!started && !over) next(); });
     return () => { window.removeEventListener("message", onMessage); clearInterval(hello); timers.forEach(clearTimeout); };
   }, [host]);   // eslint-disable-line react-hooks/exhaustive-deps -- one mount per clip
 
+  if (phase === "refused") return <div className="scClipNote">🎬 YouTube gibt dieses Video hier nicht frei</div>;
   const query = new URLSearchParams({
     autoplay: 1, start: clip.start, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, enablejsapi: 1, origin: window.location.origin,
   });

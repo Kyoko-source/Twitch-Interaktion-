@@ -49,6 +49,7 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scClip.big { left: 17vw; top: calc(50vh - 18.6vw); width: 66vw; height: 37.1vw; }
 .scClip.small { right: 2vw; bottom: 2vw; width: 34vw; height: 19.1vw; }
 .scClip.wait, .scClip.leave { opacity: 0; transform: scale(0.92); }
+.scClipNote { position: absolute; left: 0; right: 0; bottom: 6vw; z-index: 3; width: 44vw; margin: 0 auto; padding: 1vw; border-radius: 1vw; background: rgba(20, 17, 31, 0.88); color: #fff; font-weight: 700; font-size: 1.6vw; text-align: center; animation: scIn 0.35s ease both; }
 .scClip iframe { display: block; width: 100%; height: 100%; border: 0; }
 
 /* Big reaction words */

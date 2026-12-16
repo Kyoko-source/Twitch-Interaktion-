@@ -81,7 +81,7 @@ test.describe("overlay", () => {
   test("shows shared YouTube videos one after the other for the chosen time", async ({ page }) => {
     const fire = feed(page), clip = page.locator(".scClip");
     // A stand-in for YouTube's player: "err" refuses to play, everything else starts after "playVideo".
-    await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ contentType: "text/html", body: `<script>
+    await page.route(/www\.youtube(-nocookie)?\.com/, (route) => route.fulfill({ contentType: "text/html", body: `<script>
       const tell = (m) => parent.postMessage(JSON.stringify(m), "*"); let ready = false; window.got = [];
       addEventListener("message", (e) => { const m = JSON.parse(e.data); window.got.push(m);
         if (m.event === "listening" && !ready) { ready = true; tell({ event: "onReady" }); }
@@ -91,7 +91,8 @@ test.describe("overlay", () => {
     await page.goto("/stream/control");
     await page.waitForTimeout(1500);
     fire("youtube", { video: "../boese:0" }); fire("youtube", { video: "errerrerrer:0" }); fire("youtube", { video: "aaaaaaaaaaa:43", duration: 3 }); fire("youtube", { video: "bbbbbbbbbbb:0", duration: 30 });
-    await expect(clip).toHaveClass(/small play/, { timeout: 6000 });
+    await expect(page.locator(".scClipNote")).toBeVisible({ timeout: 4000 });
+    await expect(clip).toHaveClass(/small play/, { timeout: 8000 });
     await expect(clip.locator("iframe")).toHaveAttribute("src", /aaaaaaaaaaa.*start=43/);
     const got = await page.frames().find((f) => f.url().includes("aaaaaaaaaaa")).evaluate(() => window.got);
     expect(got.find((m) => m.func === "setVolume").args).toEqual([25]);
