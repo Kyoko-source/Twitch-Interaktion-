@@ -46,6 +46,20 @@ class BotApiTests(unittest.TestCase):
             self.assertNotIn("geheim", json.dumps(start))
             return self.client.post(f"/api/bot/login/{start['key']}")
 
+    def test_chickens_and_combo(self):
+        rules = {"on": True, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True}
+        self.assertEqual(self.client.post("/api/bot/flock/test", json={"what": "fox"}, headers=self.auth).status_code, 400)
+        self.assertEqual(self.client.put("/api/bot/flock", json=rules).status_code, 401)
+        state = self.client.put("/api/bot/flock", json=rules, headers=self.auth).json()
+        self.assertEqual((state["flock"]["on"], state["flock"]["canTimeout"], state["flock"]["birds"]), (True, False, 0))
+        self.assertEqual([self.client.post("/api/bot/flock/test", json={"what": w}, headers=self.auth).status_code for w in ("fox", "fox", "bus")], [200, 400, 200])
+        with patch.object(stream_control, "Store", lambda: self.store):
+            feed = self.client.get("/api/stream-control").json()
+        self.assertEqual((feed["flock"]["bus"]["people"], feed["flock"]["fox"]["need"], feed["combo"]), (12, 1, None))
+        self.store.set("combo_best", {"n": 9, "name": "KEKW", "at": 1})
+        self.assertEqual(self.client.put("/api/bot/combo", json={"on": True, "start": 4}, headers=self.auth).json()["combo"]["best"]["n"], 9)
+        self.assertEqual(self.client.post("/api/bot/combo/reset", headers=self.auth).json()["combo"]["best"], {})
+
     def test_only_the_channel_and_the_bot_account_get_in(self):
         self.assertEqual(self.sign_in("fremd").status_code, 403)
         self.assertEqual(self.sign_in("streamerin", confirmed=False).json(), {"waiting": True})

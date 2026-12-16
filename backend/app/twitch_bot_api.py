@@ -17,12 +17,13 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from . import ratelimit, stream_control, twitch_bot
-from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, save_login
+from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, TIMEOUT, NotReady, Twitch, save_login
 from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
+from .twitch_bot_flock import bus, flock_on_stream, fox_start
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -273,6 +274,26 @@ class Sizes(BaseModel):
     video: int = Field(ge=50, le=150)
     words: int = Field(ge=50, le=120)
     effects: int = Field(ge=50, le=250)
+    combo: int = Field(default=100, ge=50, le=150)
+    flock: int = Field(default=100, ge=50, le=200)
+
+
+class ComboRules(BaseModel):
+    on: bool
+    start: int = Field(ge=3, le=50)
+
+
+class FlockRules(BaseModel):
+    on: bool
+    max: int = Field(ge=5, le=40)
+    sleep: int = Field(ge=1, le=60)
+    fox: bool
+    fox_minutes: int = Field(ge=5, le=120)
+    timeout: bool
+
+
+class FlockTest(BaseModel):
+    what: Literal["fox", "bus"]
 
 
 class Party(BaseModel):
@@ -346,7 +367,7 @@ def state(session: str) -> dict[str, Any]:
     alive, points = fresh(status), s.get("points")
     spotify = Spotify(s).saved()
     raffle = s.get("raffle")
-    missing = set(SCOPES["bot"].split()) - set(status.get("scopes", []))
+    missing = set(SCOPES["bot"].split()) - {TIMEOUT} - set(status.get("scopes", []))
     return {
         "me": s.session(session), "channel": settings["channel"], "bot": status.get("login", ""),
         "connected": alive, "reason": "" if alive else status.get("reason") or "Der Bot ist gerade nicht erreichbar.",
@@ -364,6 +385,9 @@ def state(session: str) -> dict[str, Any]:
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT,
                   "seesQueue": "user-read-playback-state" in spotify.get("scope", "")},
         "sizes": settings["sizes"],
+        "combo": {**settings["combo"], "best": s.get("combo_best")},
+        "flock": {**settings["flock"], "birds": len((flock_on_stream(s.get("flock"), settings["flock"], time.time()) or {"birds": []})["birds"]),
+                  "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
@@ -551,6 +575,35 @@ def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
 @router.put("/sizes")
 def save_sizes(body: Sizes, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s["sizes"].update(body.model_dump()))
+
+
+@router.put("/combo")
+def save_combo(body: ComboRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["combo"].update(body.model_dump()))
+
+
+@router.post("/combo/reset")
+def reset_combo(session: str = Depends(token)) -> dict[str, Any]:
+    store().set("combo_best", {})
+    return state(session)
+
+
+@router.put("/flock")
+def save_flock(body: FlockRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["flock"].update(body.model_dump()))
+
+
+@router.post("/flock/test")
+def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]:
+    """A fox that harms nobody, or a bus without a raid."""
+    rules = store().settings()["flock"]
+    if not rules["on"]:
+        raise HTTPException(400, "Schalte die Hühner zuerst ein.")
+    if body.what == "bus":
+        bus(store(), "Testkanal", 12)
+    elif not fox_start(store(), rules, time.time(), test=True):
+        raise HTTPException(400, "Es ist gerade schon ein Fuchs da.")
+    return state(session)
 
 
 @router.put("/party")

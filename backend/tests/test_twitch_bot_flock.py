@@ -1,0 +1,210 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from app import twitch_bot, twitch_bot_flock as flock
+from app.twitch_bot_client import NotReady
+from app.twitch_bot_store import Store
+
+
+class FlockTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.now, self.said, self.banned = 1_000_000.0, [], []
+        self.store = Store(Path(folder.name))
+        self.store.change(lambda s: (s.update(channel="streamerin"), s["flock"].update(on=True), s["combo"].update(on=True, start=3)))
+        self.bot = twitch_bot.Commands(self.store, lambda *a, **k: None, self.said.append, lambda: [], lambda: self.now)
+        self.bot.flock.now = self.bot.combo.now = lambda: self.now
+
+    def write(self, user, text="hallo", level=0, wait=1, emote="", **more):
+        self.now += wait
+        parts = [{"type": "emote", "text": emote, "emote": {"id": f"id_{emote}"}}] if emote else [{"type": "text", "text": text}]
+        self.bot.message({"id": "m", "user": f"nr-{user}", "login": user, "name": user.title(), "level": level, "text": emote or text,
+                          "words": "" if emote else text, "emotes": flock.emotes_in(parts), **more})
+
+    def picture(self):
+        return flock.flock_on_stream(self.store.get("flock"), self.store.settings()["flock"], self.now)
+
+    def birds(self):
+        return {b["name"]: b for b in self.picture()["birds"]}
+
+    def look(self, wait=0.0):
+        self.now += wait
+        return flock.look(self.store, self.now, self.said.append, self.banned.append)
+
+    def test_hats_sleep_and_room(self):
+        self.write("mod", level=3, sub=True); self.write("vip", level=2); self.write("sub", level=1); self.write("mia"); self.write("nightbot")
+        self.assertEqual({n: b["hats"] for n, b in self.birds().items()}, {"Mod": ["krone", "brille"], "Vip": ["schal"], "Sub": ["brille"], "Mia": []})
+        self.now += 301
+        self.assertTrue(all(b["sleeps"] for b in self.birds().values()))
+        self.write("mia")
+        self.assertFalse(self.birds()["Mia"]["sleeps"])
+        self.now += 1000
+        self.assertEqual(list(self.birds()), ["Mia"], "whoever is silent for long goes home")
+        for n in range(30):
+            self.write(f"u{n}")
+        self.assertEqual(len(self.birds()), 20)
+        self.assertNotIn("nr-", json.dumps(self.picture()), "no Twitch numbers in public")
+        self.store.change(lambda s: s["flock"].update(on=False))
+        self.assertIsNone(self.picture())
+
+    def test_dance(self):
+        self.write("mia", "!tanz")
+        self.assertEqual(self.birds()["Mia"]["act"], "tanz")
+        self.write("mia", "!spring")
+        self.assertEqual(self.birds()["Mia"]["act"], "tanz", "not faster than every 3 seconds")
+        self.write("mia", "!spring", wait=3)
+        self.assertEqual(self.birds()["Mia"]["act"], "spring")
+
+    def test_duel(self):
+        self.write("mia"); self.write("ben")
+        for text, answer in (("!duell", "so geht's"), ("!duell @mia", "gegen dich selbst"), ("!duell niemand", "kein Huhn")):
+            self.write("mia", text, wait=11)
+            self.assertIn(answer, self.said[-1])
+        before = len(self.said)
+        with patch.object(flock.secrets, "choice", lambda pair: pair[1]):
+            self.write("mia", "!duell @Ben los!", wait=11)
+        self.assertEqual({k: v for k, v in self.picture()["duel"].items() if k not in ("id", "age")}, {"a": "Mia", "b": "Ben", "winner": "Ben"})
+        self.look()
+        self.assertEqual(len(self.said), before, "the chat only learns it at the end")
+        self.look(8); self.look(1)
+        self.assertEqual(self.said[before:], ["⚔️ Ben gewinnt das Duell gegen Mia und trägt jetzt den Pokal! 🏆"])
+        self.assertEqual([self.birds()[n]["cup"] for n in ("Mia", "Ben")], [False, True])
+        self.write("mia", "!duell ben", wait=5)
+        self.assertIn("verschnaufen", self.said[-1])
+        with patch.object(flock.secrets, "choice", lambda pair: pair[1]):
+            self.write("ben", "!duell mia", wait=5)
+        self.assertEqual([self.birds()[n]["cup"] for n in ("Mia", "Ben")], [True, False], "the cup moves on")
+
+    def fox(self):
+        self.store.set("live", {"id": "s"})
+        self.store.edit("flock", lambda f: f.update(next_fox=self.now))
+        self.look()
+
+    def test_fox_is_chased_away(self):
+        for n in range(6):
+            self.write(f"u{n}")
+        self.write("u0", "!buh")   # no fox there yet
+        self.fox()
+        self.assertIn("2 verschiedene Leute müssen schnell !buh", self.said[-1])
+        self.write("u0", "!buh"); self.write("u0", "!buh")
+        self.assertEqual((self.picture()["fox"]["have"], self.picture()["fox"]["end"]), (1, ""))
+        self.write("u1", "!BUH!")
+        self.assertEqual(self.said[-1], "🦊💨 BUH! Der Fuchs haut ab. Gerettet von: U0, U1")
+        self.look(40)
+        self.assertEqual((self.banned, self.picture()["fox"]), ([], None))
+
+    def test_fox_takes_one(self):
+        self.write("mod", level=3); self.write("mia")
+        self.fox()
+        self.look(24)
+        self.assertEqual(self.banned, [])
+        self.look(1)
+        self.assertEqual(self.banned, ["nr-mia"], "never a mod")
+        self.assertIn("@Mia erwischt. 2 Minuten Timeout", self.said[-1])
+        self.assertEqual((self.picture()["fox"]["victim"], list(self.birds())), ("Mia", ["Mod"]))
+        self.look(1)
+        self.assertEqual(len(self.banned), 1)
+        self.now += 120
+        self.assertIn("Mia", self.birds())
+
+    def test_fox_without_rights_or_timeout(self):
+        def no(_):
+            raise NotReady("nein", 403)
+        self.write("mia"); self.write("ben")
+        self.fox()
+        self.now += 26
+        with patch.object(flock, "log"):
+            flock.look(self.store, self.now, self.said.append, no)
+        self.assertIn("In 2 Minuten ist es wieder da", self.said[-1])
+        self.assertIn("Mod im Kanal", self.store.get("flock_problem")["text"])
+        self.store.change(lambda s: s["flock"].update(timeout=False))
+        self.now += 130
+        self.write("mia"); self.write("ben")
+        self.fox(); self.look(26)
+        self.assertEqual(self.banned, [])
+
+    def test_fox_only_comes_when_it_makes_sense(self):
+        self.write("mia")
+        self.fox()
+        self.assertIsNone(self.picture()["fox"], "one chicken is not enough")
+        self.write("ben")
+        self.store.set("live", {})
+        self.store.edit("flock", lambda f: f.update(next_fox=self.now))
+        self.look()
+        self.assertIsNone(self.picture()["fox"], "only while live")
+        self.assertTrue(flock.fox_start(self.store, self.store.settings()["flock"], self.now, test=True))
+        self.assertIsNone(flock.fox_start(self.store, self.store.settings()["flock"], self.now, test=True))
+        before = len(self.said)
+        self.look(26)
+        self.assertEqual((self.banned, self.picture()["fox"]["end"], len(self.said)), ([], "leer", before), "the test harms nobody")
+
+    def test_fox_waits_between_visits(self):
+        self.write("mia"); self.write("ben")
+        self.look()
+        wait = self.store.get("flock")["next_fox"] - self.now
+        self.assertTrue(12 * 60 <= wait <= 28 * 60)
+
+    def test_bot_off_ends_the_fox(self):
+        self.write("mia"); self.write("ben")
+        self.fox()
+        self.store.change(lambda s: s.update(on=False))
+        self.look(30)
+        self.store.change(lambda s: s.update(on=True))
+        self.look(1)
+        self.assertEqual(self.banned, [])
+
+    def test_raid_bus(self):
+        event = {"notice_type": "raid", "raid": {"user_name": "Kyoko", "viewer_count": 45}}
+        twitch_bot.on_other("channel.chat.notification", event, SimpleNamespace(user_id="b"), self.bot)
+        self.assertEqual({k: v for k, v in self.picture()["bus"].items() if k in ("name", "people")}, {"name": "Kyoko", "people": 45})
+        self.now += 26
+        self.assertIsNone(self.picture()["bus"])
+
+    def combo(self):
+        return flock.combo_on_stream(self.store.get("combo"), self.store.settings()["combo"], self.now)
+
+    def test_combo(self):
+        for _ in range(5):
+            self.write("mia", emote="KEKW")
+        self.assertIsNone(self.combo(), "nobody makes a combo alone")
+        self.write("ben", emote="KEKW")
+        self.assertEqual({k: v for k, v in self.combo().items() if k != "id"}, {"n": 6, "emote": {"id": "id_KEKW", "name": "KEKW"}, "record": True, "over": False})
+        self.write("ben", "!tanz"); self.write("ben", emote="LUL"); self.write("mia", emote="KEKW")
+        self.assertEqual(self.combo()["n"], 7)
+        self.look(7)
+        self.assertFalse(self.combo()["over"])
+        self.look(1); self.look(1)
+        self.assertTrue(self.combo()["over"])
+        self.assertEqual(self.said, ["🔥 NEUER REKORD: x7 KOMBO mit KEKW !"])
+        self.look(8)
+        self.assertIsNone(self.combo())
+        for user in ("mia", "ben", "mia"):
+            self.write(user, "haha 😂😂")
+        self.assertEqual((self.combo()["n"], self.combo()["emote"], self.combo()["record"]), (3, {"id": "", "name": "😂"}, False))
+
+    def test_combo_is_no_spam(self):
+        self.store.change(lambda s: s["guard"].update(spam=True))
+        gone = []
+        self.bot.extras.delete = lambda m: gone.append(m) or True
+        for _ in range(6):
+            self.write("mia", emote="KEKW")
+        self.assertEqual(gone, [])
+        for _ in range(4):
+            self.write("mia", "kauft meine sachen")
+        self.assertEqual(len(gone), 1)
+
+    def test_twitch_message(self):
+        seen = []
+        event = {"chatter_user_id": "1", "chatter_user_login": "mia", "chatter_user_name": "Mia", "badges": [{"set_id": "moderator"}, {"set_id": "subscriber"}],
+                 "message": {"text": "KEKW", "fragments": [{"type": "emote", "text": "KEKW", "emote": {"id": "emotesv2_1"}}, {"type": "emote", "text": "X", "emote": {"id": "../x"}}]}}
+        twitch_bot.on_chat(event, SimpleNamespace(user_id="bot", channel_id="c"), SimpleNamespace(message=seen.append))
+        self.assertEqual((seen[0]["sub"], seen[0]["level"], seen[0]["emotes"]), (True, 3, [{"id": "emotesv2_1", "name": "KEKW"}]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -92,6 +92,50 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: hats, sleep, duel, fox and raid bus, and the emote combo", async ({ page }) => {
+    test.setTimeout(120000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("https://static-cdn.jtvnw.net/**", (route) => route.abort());
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const bird = (name, hats = [], more = {}) => ({ name, hats, cup: false, sleeps: false, act: "", acted: 0, ...more });
+    const birds = [bird("Mia", ["brille"]), bird("Kyoko", ["krone", "brille"]), bird("Ben", ["schal"]), bird("Lena", [], { sleeps: true }), bird("EinSehrLangerTwitchName"), bird("Tom", [], { cup: true })];
+    const seconds = 25, nobody = { birds, duel: null, fox: null, bus: null };
+    const drawn = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n += 1; return n; });
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    expect(await drawn()).toBe(0);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board({ flock: nobody });
+    await expect.poll(drawn).toBeGreaterThan(5000);
+    await page.waitForTimeout(2500);
+    await shot("flock-1");
+    fire.board({ flock: { ...nobody, birds: birds.map((b) => (b.name === "Mia" ? { ...b, act: "tanz", acted: 5 } : b)), duel: { id: "d", age: 0, a: "Ben", b: "Tom", winner: "Ben" } } });
+    await page.waitForTimeout(4800);
+    await shot("flock-duel");
+    await page.waitForTimeout(3300);
+    await shot("flock-won");
+    fire.board({ flock: { ...nobody, fox: { id: "f", age: 12, seconds, need: 3, have: 1, end: "", victim: "" } }, combo: { id: "k", n: 12, emote: { id: "", name: "😂" }, record: false, over: false } });
+    await expect(page.locator(".scCombo")).toContainText("x12");
+    await page.waitForTimeout(6500);
+    await shot("flock-fox");
+    fire.board({ flock: { ...nobody, birds: birds.slice(1), fox: { id: "f", age: 25, seconds, need: 3, have: 1, end: "geschnappt", victim: "Mia" } }, combo: { id: "k", n: 52, emote: { id: "emotesv2_1", name: "KEKW<b>" }, record: true, over: false } });
+    await expect(page.locator(".scCombo")).toContainText("KEKW<b>");   // the picture is missing: the name instead
+    await page.waitForTimeout(1100);
+    await shot("flock-caught");
+    fire.board({ flock: { ...nobody, birds: birds.slice(1), bus: { id: "b", age: 0, name: "Kyoko", people: 45 } }, combo: { id: "k", n: 52, emote: { id: "", name: "😂" }, record: true, over: true } });
+    await expect(page.locator('.scEffect[data-effect="shockwave"]')).toHaveCount(1);
+    await expect(page.locator(".scCombo")).toContainText("NEUER REKORD!");
+    await page.waitForTimeout(1000);
+    await shot("combo-over");
+    await page.waitForTimeout(5000);
+    await shot("flock-bus");
+    fire.board({ flock: null, combo: null });
+    await expect.poll(drawn, { timeout: 8000 }).toBe(0);
+    await expect(page.locator(".scCombo")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("party mode: disco and changing colours for exactly as long as it lasts", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));

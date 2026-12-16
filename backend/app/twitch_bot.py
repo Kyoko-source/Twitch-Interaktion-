@@ -26,6 +26,7 @@ from websockets.sync.client import connect
 from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
+from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
@@ -68,7 +69,8 @@ SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
-            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party"}
+            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party",
+            "tanz", "spring", "duell", "buh"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -119,6 +121,7 @@ class Commands:
         self.login = self.user = ""
         self.ask_follows, self.followers = follows, {}   # user -> when Twitch last said yes
         self.stats, self.raffle = Stats(store), Raffle(store, say, clock)
+        self.flock, self.combo = Flock(store, say), Combo(store)
         self.last_goal: dict[str, float] = {}     # user -> when a message last counted for the goal
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock, stats=self.stats)
         self.songs = songs
@@ -135,9 +138,14 @@ class Commands:
         self.stats.message(message["user"], message["login"], message["name"])
         self.stats.add("bits", n=message.get("bits", 0))
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
+        message["combo"] = settings["combo"]["on"]
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
+        if settings["on"] and settings["flock"]["on"]:
+            self.flock.seen(settings["flock"], message)
+        if settings["on"] and settings["combo"]["on"] and message.get("emotes") and message["login"].lower() not in BOTS:
+            self.combo.seen(settings["combo"], message["user"], message["emotes"])
         if settings["on"] and settings["goal"]["on"] and message["login"].lower() not in BOTS:
             self.fill_goal(settings["goal"], message["user"])
         self.login = message["login"]
@@ -196,6 +204,8 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
+        elif word in ("tanz", "spring", "duell", "buh") and self.settings["flock"]["on"]:
+            self.chicken(word, user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
         elif word == "stats":
@@ -255,6 +265,7 @@ class Commands:
         return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
+                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME" if s["flock"]["on"] else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -414,6 +425,18 @@ class Commands:
             self.stats.mod(self.who, "Befehl", detail=f"!party {rest}")
         length = some(seconds // 60, "Minute", "Minuten") if seconds % 60 == 0 else some(seconds, "Sekunde", "Sekunden")
         self.say(f"🪩 PARTY! {length} lang! 🎉 Alle tanzen! 💃🕺")
+
+    def chicken(self, word: str, user_id: str, rest: str, level: int) -> None:
+        """What people do with their chicken on stream."""
+        if word == "buh":
+            self.flock.boo(user_id, self.who)
+        elif word == "duell":
+            problem = self.flock.duel(self.settings["flock"], user_id, rest)
+            if problem:
+                answer = f"@{self.who} {problem}"
+                self.info(f"duell {user_id}", level, lambda: [answer])
+        else:
+            self.flock.act(user_id, word)
 
     def goal_lines(self) -> list[str]:
         goal = self.settings["goal"]
@@ -591,6 +614,7 @@ def on_chat(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
     commands.message({
         "id": event.get("message_id", ""), "user": event["chatter_user_id"], "login": event.get("chatter_user_login") or "",
         "name": event.get("chatter_user_name") or "", "reward": event.get("channel_points_custom_reward_id"), "level": rank(event.get("badges") or []), "text": body["text"],
+        "sub": bool({b.get("set_id") for b in event.get("badges") or []} & {"subscriber", "founder"}), "emotes": emotes_in(body.get("fragments") or []),
         "bits": int((event.get("cheer") or {}).get("bits") or 0),
         # without emotes, whose names are often all capitals
         "words": "".join(f.get("text", "") for f in body["fragments"] if f.get("type") != "emote") if "fragments" in body else body["text"]})
@@ -630,6 +654,9 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
         on_follow(event, commands.stats)
     elif kind == "channel.chat.notification":
         on_notice(event, commands.stats)
+        settings = commands.store.settings()
+        if event.get("notice_type") == "raid" and settings["on"] and settings["flock"]["on"]:
+            commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
     elif kind == "channel.moderate":
         on_moderation(event, commands.stats, twitch.user_id)
     else:
@@ -766,5 +793,6 @@ if __name__ == "__main__":
     else:
         threading.Thread(target=keep, args=("channel",), daemon=True).start()
         threading.Thread(target=watch_party, args=(Store(),), daemon=True).start()
+        threading.Thread(target=watch_flock, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")

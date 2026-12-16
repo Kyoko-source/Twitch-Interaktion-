@@ -1,0 +1,392 @@
+// The chickens at the bottom of the stream: one for everybody who writes in the chat, with hats,
+// duels, the fox and the raid bus. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
+// 1920 wide, and only while there is something to see, so Streamlabs has nothing to do otherwise.
+const W = 1920, H = 460, GROUND = H - 16, FRAME = 1000 / 31;
+const COLORS = ["#fff6e5", "#f2c14e", "#c9743a", "#8a5a3b", "#f7a8c4", "#9ad0f5", "#b6e3a1", "#c6a8f0", "#ff8a65", "#e8e8ee"];
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hash = (text) => [...text].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7);
+
+class Chicken {
+  constructor(name, x, lane = hash(name) % 4) {
+    this.name = name; this.x = x; this.lane = lane; this.color = COLORS[hash(name) % COLORS.length];
+    this.dir = x < W / 2 ? 1 : -1; this.target = rand(120, W - 120); this.rest = 0; this.step = rand(0, 6);
+    this.hats = []; this.cup = false; this.sleeps = false; this.jumpAt = -9; this.danceUntil = 0; this.acted = null; this.size = 1; this.speed = rand(45, 85);
+  }
+}
+
+export class Flock {
+  constructor(canvas, sound = () => {}) {
+    this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
+    this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
+    this.duel = null; this.fox = null; this.bus = null; this.ids = {}; this.scale = 1; this.first = true;
+    this.t = 0; this.last = 0; this.raf = 0; this.px = 1;
+    this.loop = this.loop.bind(this);
+  }
+
+  dispose() { cancelAnimationFrame(this.raf); this.raf = 0; }
+
+  /** Once a second: what the server says. */
+  update(data, scale = 1) {
+    if (scale !== this.scale) { this.scale = scale; this.labels.clear(); }
+    const list = data?.birds || [], names = new Set(list.map((b) => b.name));
+    for (const b of list) {
+      let bird = this.birds.get(b.name);
+      if (!bird) {
+        bird = new Chicken(b.name, this.first || b.sleeps ? rand(120, W - 120) : Math.random() < 0.5 ? -60 : W + 60);
+        bird.acted = this.first ? b.acted : 0;
+        this.birds.set(b.name, bird);
+      }
+      bird.hats = b.hats || []; bird.sleeps = b.sleeps; bird.leaves = false;
+      const fights = this.duel && (this.duel.a === bird || this.duel.b === bird);
+      if (!fights && b.name !== data.duel?.a && b.name !== data.duel?.b) bird.cup = b.cup;   // the cup must not give away who wins
+      if (b.act && b.acted !== bird.acted) {
+        if (b.act === "tanz") bird.danceUntil = this.t + 4; else { bird.jumpAt = this.t; this.sound("pop"); }
+      }
+      bird.acted = b.acted;
+    }
+    const { duel, fox, bus } = data || {};
+    if (duel && duel.id !== this.ids.duel) { this.ids.duel = duel.id; this.startDuel(duel); }
+    if (bus && bus.id !== this.ids.bus) { this.ids.bus = bus.id; if (bus.age < 12) this.startBus(bus); }
+    if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
+    if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
+    for (const bird of this.birds.values()) if (!names.has(bird.name) && this.fox?.prey !== bird) bird.leaves = true;
+    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = null; }
+    this.first = !data;   // switched on again: they are simply there
+    if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
+  }
+
+  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.feathers.length); }
+
+  // ---- What happens ----
+
+  startDuel(duel) {
+    const a = this.birds.get(duel.a), b = this.birds.get(duel.b);
+    if (!a || !b || duel.age > 4) return;
+    const left = a.x <= b.x ? a : b, right = left === a ? b : a, middle = clamp((a.x + b.x) / 2, 300, W - 300);
+    for (const bird of [a, b]) { bird.sleeps = false; bird.danceUntil = 0; bird.cup = false; bird.from = bird.x; bird.leaves = false; }
+    this.duel = { a, b, left, right, middle, winner: duel.winner === a.name ? a : b, at: this.t - duel.age, hit: 0, done: false };
+  }
+
+  moveDuel() {
+    const d = this.duel, t = this.t - d.at, k = clamp(t / 2, 0, 1), gap = 46 * this.scale;
+    d.left.dir = 1; d.right.dir = -1;
+    for (const [bird, side] of [[d.left, -1], [d.right, 1]]) {
+      bird.sleeps = false;
+      bird.x = bird.from + (d.middle + side * gap - bird.from) * k;
+      bird.walking = k < 1;
+      if (t > 2 && t < 6.5) { bird.x -= side * Math.max(0, Math.sin(t * 9 + side)) * 26 * this.scale; bird.hop = Math.abs(Math.sin(t * 8 + side)) * 34; }
+      else bird.hop = 0;
+    }
+    if (t > 2 && t < 6.5 && t > d.hit) { d.hit = t + 0.45; this.puff(d.middle, GROUND - 50 * this.scale, 7, [d.left.color, d.right.color]); this.sound("cluck"); }
+    if (t >= 6.5) {
+      const loser = d.winner === d.a ? d.b : d.a;
+      if (!d.done) { d.done = true; d.winner.cup = true; this.puff(loser.x, GROUND - 40 * this.scale, 16, [loser.color]); this.sound("splat"); }
+      loser.fallen = true;
+      d.winner.hop = Math.abs(Math.sin(t * 7)) * 30;
+    }
+    if (t >= 9) {
+      for (const bird of [d.a, d.b]) { bird.fallen = false; bird.hop = 0; bird.rest = this.t + 1; }
+      this.duel = null;
+    }
+  }
+
+  startFox(fox) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.fox = { id: fox.id, side, x: side < 0 ? -170 : W + 170, dir: -side, at: this.t - fox.age, seconds: fox.seconds, need: fox.need, have: fox.have, end: "", prey: null, carries: false };
+    this.sound("fox");
+  }
+
+  foxNews(fox) {
+    const f = this.fox;
+    f.have = fox.have;
+    if (!fox.end || f.end) return;
+    f.end = fox.end; f.endAt = this.t;
+    if (fox.end === "geschnappt") f.prey = this.birds.get(fox.victim) || null;
+    if (fox.end === "weg") this.sound("boo");
+  }
+
+  moveFox(dt) {
+    const f = this.fox;
+    f.speed = 0;
+    if (!f.end) {   // sneaks closer, stopping again and again
+      const k = clamp((this.t - f.at) / f.seconds, 0, 1), goal = f.side < 0 ? -170 + k * (W * 0.45) : W + 170 - k * (W * 0.45);
+      if (Math.sin(this.t * 1.1) <= 0.55) { const step = clamp(goal - f.x, -130 * dt, 130 * dt); f.x += step; f.speed = Math.abs(step) > 0.1 ? 1 : 0; }
+      f.dir = -f.side;
+      if (this.t - f.at > f.seconds + 12) this.fox = null;   // no news any more
+      return;
+    }
+    f.speed = 3;
+    if (f.prey && !f.carries) {
+      f.dir = Math.sign(f.prey.x - f.x) || 1;
+      f.x += f.dir * 780 * dt;
+      f.prey.danceUntil = 0; f.prey.hop = Math.abs(Math.sin(this.t * 14)) * 20;
+      if (Math.abs(f.prey.x - f.x) < 70) { f.carries = true; this.puff(f.prey.x, GROUND - 40 * this.scale, 26, [f.prey.color]); this.sound("cluck"); this.sound("splat"); f.out = f.x < W / 2 ? -1 : 1; }
+      return;
+    }
+    f.dir = f.prey ? f.out : f.end === "weg" ? f.side : -f.side;
+    if (f.end === "leer") f.speed = 1.5;
+    f.x += f.dir * (f.end === "leer" ? 330 : f.prey ? 520 : 720) * dt;
+    if (f.carries) { f.prey.x = f.x + f.dir * 92 * this.scale; f.prey.hop = 26; f.prey.dir = -f.dir; }
+    if (f.x < -260 || f.x > W + 260) { if (f.prey) this.birds.delete(f.prey.name); this.fox = null; }
+  }
+
+  startBus(bus) {
+    this.bus = { x: -560, name: bus.name, people: bus.people, left: Math.min(30, Math.max(1, bus.people)), next: 0, stop: rand(W * 0.3, W * 0.5), phase: "in" };
+    this.sound("honk");
+  }
+
+  moveBus(dt) {
+    const b = this.bus;
+    if (b.phase === "in") {
+      b.x += Math.max(60, (b.stop - b.x) * 1.7) * dt;
+      if (b.x >= b.stop - 2) { b.phase = "out"; b.next = this.t + 0.6; this.sound("honk"); }
+    } else if (b.phase === "out") {
+      if (this.t < b.next) return;
+      if (!b.left) { b.phase = "away"; b.speed = 0; return; }
+      b.left -= 1; b.next = this.t + (b.left ? 0.22 : 1.6);
+      const guest = new Chicken(`gast${Math.random()}`, b.x + 168, Math.floor(rand(0, 4)));
+      Object.assign(guest, { guest: true, size: 0.8, jumpAt: this.t, until: this.t + rand(70, 100), speed: rand(70, 130) });
+      this.guests.push(guest);
+      if (b.left % 3 === 0) this.sound("cluck");
+    } else {
+      b.speed = Math.min(900, b.speed + 420 * dt); b.x += b.speed * dt;
+      if (b.x > W + 600) this.bus = null;
+    }
+  }
+
+  puff(x, y, n, colors) {
+    for (let i = 0; i < n && this.feathers.length < 120; i++) this.feathers.push({ x, y, vx: rand(-170, 170), vy: rand(-260, -60), r: rand(0, 6), vr: rand(-5, 5), life: rand(1, 2.2), color: colors[i % colors.length] });
+  }
+
+  walk(bird, dt) {
+    bird.walking = false;
+    if (bird.leaves) bird.target = bird.x < W / 2 ? -90 : W + 90;
+    else if (bird.x > 70 && bird.x < W - 70 && (bird.sleeps || bird.danceUntil > this.t || bird.rest > this.t)) return;
+    const way = bird.target - bird.x;
+    bird.walking = true;
+    bird.dir = Math.sign(way) || 1;
+    bird.x += bird.dir * Math.min(Math.abs(way), bird.speed * (bird.leaves ? 2 : 1) * dt);
+    if (Math.abs(way) < 3) { bird.rest = this.t + rand(1.5, 7); bird.target = rand(110, W - 110); }
+  }
+
+  // ---- Drawing ----
+
+  loop(now) {
+    this.raf = requestAnimationFrame(this.loop);
+    if (this.last && now - this.last < FRAME - 4) return;
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.03;
+    this.last = now; this.t += dt;
+    const { canvas, ctx } = this, width = Math.round(canvas.clientWidth) || W;
+    if (canvas.width !== width) { canvas.width = width; canvas.height = Math.round((H * width) / W); this.labels.clear(); }
+    const px = this.px = width / W;
+    ctx.setTransform(px, 0, 0, px, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const fighters = this.duel ? [this.duel.a, this.duel.b] : [];
+    if (this.duel) this.moveDuel();
+    if (this.bus) this.moveBus(dt);
+    if (this.fox) this.moveFox(dt);
+    if (this.bus) this.drawBus(ctx, this.bus);
+    for (const guest of this.guests) if (this.t > guest.until) guest.leaves = true;
+    const all = [...this.birds.values(), ...this.guests].sort((a, b) => a.lane - b.lane);
+    for (const bird of all) {
+      if (!fighters.includes(bird) && this.fox?.prey !== bird) { bird.hop = 0; this.walk(bird, dt); }
+      this.drawBird(ctx, bird, dt);
+    }
+    const left = (bird) => bird.leaves && (bird.x < -70 || bird.x > W + 70);
+    for (const bird of all) if (left(bird)) this.birds.delete(bird.name);
+    this.guests = this.guests.filter((g) => !left(g));
+    if (this.fox) this.drawFox(ctx, this.fox);
+    if (this.duel) this.drawDuel(ctx, this.duel);
+    this.drawFeathers(ctx, dt);
+    if (!this.alive()) { ctx.clearRect(0, 0, W, H); cancelAnimationFrame(this.raf); this.raf = 0; }
+  }
+
+  /** Text is slow to draw, so each label is drawn once and then copied. */
+  label(text, size, color = "#fff", back = "") {
+    const key = `${text}|${size}|${color}`, found = this.labels.get(key);
+    if (found) return found;
+    if (this.labels.size > 150) this.labels.clear();
+    const c = document.createElement("canvas"), x = c.getContext("2d"), font = `800 ${size * this.px}px Inter, system-ui, sans-serif`, pad = size * (back ? 0.7 : 0.4) * this.px;
+    x.font = font;
+    c.width = Math.ceil(x.measureText(text).width + pad * 2); c.height = Math.ceil(size * this.px * 1.6);
+    x.font = font; x.textBaseline = "middle"; x.lineJoin = "round";
+    if (back) { x.fillStyle = back; const r = c.height / 2; x.beginPath(); x.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); x.arc(c.width - r, r, r, -Math.PI / 2, Math.PI / 2); x.fill(); }
+    else { x.strokeStyle = "rgba(0,0,0,0.85)"; x.lineWidth = size * 0.24 * this.px; x.strokeText(text, pad, c.height / 2); }
+    x.fillStyle = color; x.fillText(text, pad, c.height / 2);
+    this.labels.set(key, c);
+    return c;
+  }
+
+  write(ctx, text, x, y, size, color, back) {
+    const c = this.label(text, size, color, back), w = c.width / this.px, h = c.height / this.px;
+    ctx.drawImage(c, clamp(x - w / 2, 4, Math.max(4, W - w - 4)), Math.max(0, y - h), w, h);
+  }
+
+  emoji(ctx, sign, x, y, size) {
+    const key = `emoji|${sign}`;
+    let c = this.labels.get(key);
+    if (!c) {
+      c = document.createElement("canvas"); c.width = c.height = Math.ceil(90 * this.px);
+      const g = c.getContext("2d");
+      g.font = `${60 * this.px}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(sign, c.width / 2, c.height / 2);
+      this.labels.set(key, c);
+    }
+    const w = size * 1.5;
+    ctx.drawImage(c, x - w / 2, y - w / 2, w, w);
+  }
+
+  drawBird(ctx, bird, dt) {
+    const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
+    const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
+    const hop = (bird.hop || 0) + jump + (dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
+    const floor = GROUND - 18 + bird.lane * 6, y = floor - hop * s, asleep = bird.sleeps && !bird.leaves;
+    if (bird.walking) bird.step += dt * (bird.speed / 60) * 9;
+    const swing = bird.walking ? Math.sin(bird.step) : 0;
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath(); ctx.ellipse(bird.x, floor + 1, 26 * s, 5 * s, 0, 0, 7); ctx.fill();
+    ctx.save();
+    ctx.translate(bird.x, y);
+    ctx.scale(s * (dance && Math.sin(t * 4.5) > 0 ? -bird.dir : bird.dir), s);
+    if (bird.fallen) { ctx.translate(0, -80); ctx.rotate(Math.PI * 0.95); }
+    if (dance) ctx.rotate(Math.sin(t * 9) * 0.2);
+    ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const down = asleep ? 14 : 0;
+    if (!asleep) {   // legs
+      ctx.strokeStyle = "#e08a1e";
+      for (const side of [-1, 1]) {
+        const foot = side * 6 + swing * side * 9;
+        ctx.beginPath(); ctx.moveTo(side * 5, -16); ctx.lineTo(foot, 0); ctx.lineTo(foot + 8, 0); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = "rgba(40,22,10,0.9)"; ctx.lineWidth = 2.5;
+    ctx.fillStyle = bird.color;
+    ctx.beginPath();   // tail, body and neck in one shape
+    ctx.moveTo(-18, -38 + down); ctx.quadraticCurveTo(-42, -62 + down, -38, -34 + down); ctx.quadraticCurveTo(-34, -12 + down, -4, -13 + down);
+    ctx.quadraticCurveTo(26, -13 + down, 27, -38 + down); ctx.lineTo(30, -60 + down); ctx.arc(19, -60 + down, 11, 0, Math.PI, true);
+    ctx.quadraticCurveTo(6, -40 + down, -18, -38 + down); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.translate(-4, -30 + down); ctx.rotate(dance || hop > 8 ? -0.5 + Math.sin(t * 22) * 0.5 : 0.1);   // wing
+    ctx.fillStyle = "rgba(0,0,0,0.15)"; ctx.beginPath(); ctx.ellipse(-3, 2, 15, 9, 0, 0, 7); ctx.fill(); ctx.restore();
+    ctx.fillStyle = "#e23b3b";   // comb and wattle
+    if (!bird.hats.includes("krone")) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.ellipse(30, -51 + down, 3, 5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill();
+    if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
+    else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
+    this.drawHats(ctx, bird, down);
+    ctx.restore();
+    if (bird.cup) this.emoji(ctx, "🏆", bird.x - bird.dir * 44 * s, y - 20 * s, 32 * s);
+    if (!bird.guest && !bird.fallen) this.write(ctx, bird.name, bird.x, y - ((bird.hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
+    if (asleep) {
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.45 + i / 3 + bird.lane / 5) % 1;
+        ctx.globalAlpha = Math.sin(k * Math.PI);
+        this.write(ctx, i ? "z" : "Z", bird.x + bird.dir * (44 + k * 26) * s, y - (36 + k * 52) * s, 26, "#cfe4ff");
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  drawHats(ctx, bird, down) {
+    ctx.save(); ctx.translate(0, down); ctx.lineJoin = "round";
+    if (bird.hats.includes("schal")) {
+      const blow = Math.sin(this.t * 5);
+      ctx.strokeStyle = "#d6246e"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(8, -46); ctx.quadraticCurveTo(18, -40, 29, -46); ctx.stroke();
+      ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(11, -44); ctx.quadraticCurveTo(0, -38 + blow * 3, -12, -42 + blow * 5); ctx.stroke();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(16, -47); ctx.lineTo(16, -39); ctx.moveTo(23, -47); ctx.lineTo(23, -39); ctx.stroke();
+    }
+    if (bird.hats.includes("brille")) {
+      ctx.fillStyle = "#0b0b12"; ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(8, -64); ctx.lineTo(33, -66); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(16, -67); ctx.lineTo(34, -67); ctx.quadraticCurveTo(34, -57, 27, -57); ctx.quadraticCurveTo(17, -57, 16, -67); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(21, -64.5); ctx.lineTo(25, -60); ctx.stroke();
+    }
+    if (bird.hats.includes("krone")) {
+      ctx.fillStyle = "#ffd23f"; ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(6, -69); ctx.lineTo(4, -87); ctx.lineTo(12, -79); ctx.lineTo(19, -91); ctx.lineTo(26, -79); ctx.lineTo(34, -87); ctx.lineTo(32, -69); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e23b3b"; ctx.beginPath(); ctx.arc(19, -75, 3, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawDuel(ctx, d) {
+    const t = this.t - d.at, y = GROUND - 170 * this.scale;
+    if (t < 6.5) {
+      this.write(ctx, `${d.left.name} gegen ${d.right.name}`, d.middle, y - 30, 32, "#ffd84a", "rgba(20,17,31,0.9)");
+      if (t > 2) this.emoji(ctx, "⚔️", d.middle, y + 10, 44 + Math.sin(t * 12) * 6);
+    } else this.write(ctx, `🏆 ${d.winner.name} gewinnt!`, d.middle, y - 20, 38, "#ffd84a", "rgba(20,17,31,0.94)");
+  }
+
+  drawFox(ctx, f) {
+    const s = 1.25 * this.scale, t = this.t, run = f.speed > 1, step = f.speed ? Math.sin(t * (run ? 26 : 7)) : 0, low = f.end ? 0 : 8, wag = Math.sin(t * (run ? 14 : 3)) * 6;
+    const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+    ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(f.x, GROUND + 2, 62 * s, 6 * s, 0, 0, 7); ctx.fill();
+    ctx.save();
+    ctx.translate(f.x, GROUND + 2 - (run ? Math.abs(step) * 10 * s : 0)); ctx.scale(s * f.dir, s);
+    ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#3a1c0c"; ctx.lineWidth = 7;
+    for (const [x, k] of [[-30, 1], [-20, -1], [24, -1], [34, 1]]) { ctx.beginPath(); ctx.moveTo(x, -22 + low); ctx.lineTo(x + step * k * (run ? 18 : 8), -1); ctx.stroke(); }
+    ctx.lineWidth = 2.5;
+    ctx.save(); ctx.translate(0, low);
+    shape("#e8702a", () => { ctx.moveTo(-38, -36); ctx.quadraticCurveTo(-70, -64 + wag, -104, -44 + wag); ctx.quadraticCurveTo(-74, -22 + wag, -38, -24); });
+    shape("#fff4e6", () => { ctx.moveTo(-84, -52 + wag); ctx.lineTo(-104, -44 + wag); ctx.quadraticCurveTo(-92, -33 + wag, -80, -32 + wag); });
+    shape("#e8702a", () => ctx.ellipse(0, -32, 44, 18, -0.04, 0, 7));
+    ctx.fillStyle = "#fff4e6"; ctx.beginPath(); ctx.ellipse(16, -23, 22, 7, 0, 0, 7); ctx.fill();
+    ctx.restore();
+    ctx.translate(44, -46 + low * 1.6);   // head
+    for (const x of [-14, 6]) shape("#e8702a", () => { ctx.moveTo(x, -12); ctx.lineTo(x + 4, -36); ctx.lineTo(x + 16, -14); });
+    shape("#e8702a", () => { ctx.moveTo(-18, -8); ctx.quadraticCurveTo(0, -26, 20, -12); ctx.lineTo(46, 4); ctx.quadraticCurveTo(30, 16, 6, 14); ctx.quadraticCurveTo(-18, 12, -18, -8); });
+    const dot = (color, x, y, rx, ry = rx) => { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); };
+    ctx.fillStyle = "#fff4e6"; ctx.beginPath(); ctx.moveTo(8, 4); ctx.lineTo(45, 4); ctx.quadraticCurveTo(28, 15, 6, 13); ctx.closePath(); ctx.fill();
+    dot("#1c1410", 45, 3, 4.5);
+    if (f.end === "weg") { dot("#fff", 14, -5, 6.5); dot("#1c1410", 14, -5, 2.5); }   // scared
+    else { dot("#ffe14a", 14, -4, 5.5, 3.6); dot("#1c1410", 15, -4, 1.6, 3.4); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(6, -11); ctx.lineTo(21, -7); ctx.stroke(); }
+    ctx.restore();
+    const y = GROUND - 150 * this.scale;
+    if (!f.end) this.write(ctx, `🦊 Schnell, schreibt !buh  ${f.have} / ${f.need}`, f.x + f.dir * 30, y, 38, "#fff", "rgba(170,40,10,0.94)");
+    else if (f.end === "weg" && t - f.endAt < 1.6) this.write(ctx, "BUH! 💨", f.x, y, 54, "#fff", "rgba(30,130,60,0.95)");
+    else if (f.carries) this.write(ctx, `Schnapp! ${f.prey.name} ist weg`, f.x, y, 38, "#fff", "rgba(170,20,20,0.95)");
+  }
+
+  drawBus(ctx, b) {
+    const bounce = Math.sin(this.t * 18) * 1.7;
+    ctx.save(); ctx.translate(b.x, GROUND - 8 + bounce); ctx.scale(1.1, 1.1);
+    ctx.lineJoin = "round"; ctx.strokeStyle = "#2a1c05"; ctx.lineWidth = 5;
+    const box = (x, y, w, h, r, color) => {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+      ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+    };
+    box(-230, -190, 440, 165, 26, "#ffc928");
+    ctx.fillStyle = "#2a1c05"; ctx.fillRect(-228, -82, 340, 7);
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      const x = -212 + i * 82, nod = Math.sin(this.t * 9 + i) * 3;
+      box(x, -172, 70, 62, 10, "#bfe9ff");
+      if (i * 6 >= b.left) continue;   // passengers looking out
+      ctx.fillStyle = COLORS[i * 2 + 1]; ctx.beginPath(); ctx.arc(x + 34, -114, 22, Math.PI, 0); ctx.arc(x + 38, -138 + nod, 13, 0, 7); ctx.fill();
+      ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(x + 43, -140 + nod, 2.6, 0, 7); ctx.fill();
+      ctx.fillStyle = "#e23b3b"; ctx.beginPath(); ctx.arc(x + 37, -152 + nod, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(x + 50, -141 + nod); ctx.lineTo(x + 62, -136 + nod); ctx.lineTo(x + 50, -132 + nod); ctx.fill();
+    }
+    box(122, -172, 62, 144, 8, b.phase === "out" ? "#3a2c10" : "#bfe9ff");
+    for (const x of [-150, 80]) {
+      ctx.save(); ctx.translate(x, -22);
+      ctx.fillStyle = "#22222a"; ctx.beginPath(); ctx.arc(0, 0, 32, 0, 7); ctx.fill();
+      ctx.fillStyle = "#c9ccd6"; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill();
+      ctx.rotate(b.x / 34); ctx.strokeStyle = "#22222a"; ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    this.write(ctx, `${b.name} kommt mit ${b.people} ${b.people === 1 ? "Huhn" : "Hühnern"}!`, b.x, GROUND - 232, 42, "#fff", "rgba(122,63,240,0.95)");
+  }
+
+  drawFeathers(ctx, dt) {
+    for (const f of this.feathers) {
+      f.life -= dt; f.vy = Math.min(70, f.vy + 420 * dt); f.vx *= 1 - 1.6 * dt; f.x += f.vx * dt + Math.sin(f.r * 2) * 0.8; f.y = Math.min(GROUND, f.y + f.vy * dt); f.r += f.vr * dt;
+      ctx.save(); ctx.globalAlpha = clamp(f.life, 0, 1); ctx.translate(f.x, f.y); ctx.rotate(f.r);
+      ctx.fillStyle = f.color; ctx.strokeStyle = "rgba(60,40,20,0.6)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11, 4, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    this.feathers = this.feathers.filter((f) => f.life > 0);
+  }
+}

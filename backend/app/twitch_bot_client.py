@@ -21,8 +21,9 @@ HELIX = "https://api.twitch.tv/helix"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 # What Twitch wants before it reports everything the mods do (only reading, see twitch_bot_stats.py).
 WATCH = {f"moderator:read:{what}" for what in ("blocked_terms", "chat_settings", "unban_requests", "banned_users", "warnings", "moderators", "vips")}
+TIMEOUT = "moderator:manage:banned_users"   # only for the fox (twitch_bot_flock.py)
 SCOPES = {
-    "bot": " ".join(["user:read:chat user:write:chat moderator:manage:chat_messages moderator:manage:shoutouts moderator:read:followers", *sorted(WATCH)]),
+    "bot": " ".join(["user:read:chat user:write:chat moderator:manage:chat_messages moderator:manage:shoutouts moderator:read:followers", TIMEOUT, *sorted(WATCH)]),
     "channel": "channel:manage:redemptions",
 }
 REWARDS = "channel_points/custom_rewards"
@@ -191,6 +192,10 @@ class Twitch:
             return False
         self.store.set("guard_problem", {})
         return True
+
+    def timeout(self, user: str, seconds: int, reason: str) -> None:
+        self.call("POST", "moderation/bans", params={"broadcaster_id": self.channel_id, "moderator_id": self.user_id},
+                  json={"data": {"user_id": user, "duration": seconds, "reason": reason}})
 
     def shoutout(self, login: str) -> str:
         user = self.user(login)

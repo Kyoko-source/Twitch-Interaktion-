@@ -7,7 +7,8 @@ import { StreamAudio } from "./audio.js";
 import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
-import { Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
+import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
+import { Flock } from "./flock.js";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
@@ -19,6 +20,9 @@ const SAMPLE = {
   goal: { n: 180, target: 300, label: "Gemeinsames Ziel", place: "oben", rounds: 0 },
   raffle: { id: "a", prize: "Steam-Key", count: 12 },
 };
+const SAMPLE_FLOCK = { birds: [["Mia", ["brille"]], ["Ben", ["schal"]], ["Kyoko", ["krone"]], ["Lena", [], true], ["Tom", [], false, true]]
+  .map(([name, hats, sleeps = false, cup = false]) => ({ name, hats, sleeps, cup, act: "", acted: 0 })) };
+const SAMPLE_COMBO = { id: "a", n: 25, emote: { id: "", name: "😂" }, record: false, over: false };
 const SAMPLE_DRAW = { prize: "Steam-Key", winner: "Mia", names: ["Mia", "Ben", "Kyoko", "Lena", "Tom"] };
 
 const TEXT = {
@@ -67,6 +71,7 @@ export function StreamControlOverlay() {
   const [board, setBoard] = useState({ counters: [], corner: "", clip: {} });   // counters of the chat bot
   const canvas = useRef(null);
   const engine = useRef(null);
+  const ground = useRef(null), flock = useRef(null), flockSize = useRef(1);   // the chickens
   const stops = useRef(new Map());
   const timers = useRef([]);
   const sounds = useRef(new Map());   // sound id -> playing <audio>
@@ -78,7 +83,9 @@ export function StreamControlOverlay() {
     document.documentElement.classList.add("streamOverlay");
     if (muted) { audio.setSfx(false); audio.setMusic(false); }
     engine.current = new StreamFx(canvas.current, (name) => audio.fx(name));
+    flock.current = new Flock(ground.current, (name) => audio.fx(name));
     return () => {
+      flock.current.dispose();
       document.documentElement.classList.remove("streamOverlay");
       engine.current?.dispose(); timers.current.forEach(clearTimeout);
       for (const stop of stops.current.values()) stop?.();
@@ -173,7 +180,8 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
+          flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => {
             if (next.party && old.party?.id === next.party.id) next.party = old.party;   // "left" counts down, that is not news
@@ -227,6 +235,8 @@ export function StreamControlOverlay() {
     return () => window.removeEventListener("message", onMessage);
   }, [sample]);
   const size = (part) => ((moved.sizes || board.sizes)?.[part] || 100) / 100;
+  flockSize.current = size("flock");
+  useEffect(() => { if (sample) flock.current?.update(SAMPLE_FLOCK, flockSize.current); }, [sample, moved]);
   useEffect(() => { setEffectSize(size("effects") * 100, sample ? window.innerWidth / 1920 : 1); });
   useEffect(() => {
     const effect = { effects: "hearts", words: "gg" }[moved.part];
@@ -258,7 +268,10 @@ export function StreamControlOverlay() {
     <div className="scRoot">
       {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
+      <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
+      {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}
+      {sample && moved.part === "combo" && <Combo combo={SAMPLE_COMBO} size={size("combo")} onEnd={() => {}} />}
       {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt).map((corner) => (
         <div className={`scCorner at-${corner}`} key={corner}>
           {corner === counterAt && (

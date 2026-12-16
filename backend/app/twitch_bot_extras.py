@@ -141,6 +141,8 @@ class Extras:
         letters = [c for c in text if c.isalpha()]
         if len(letters) >= 30 and sum(c.isupper() for c in letters) > len(letters) * 0.85:
             return True
+        if message.get("combo") and not text.strip():
+            return False   # only emotes: that is how a combo is made
         same = " ".join(message["text"].lower().split())
         if same.startswith("!") or len(same) < 4:
             return False   # commands have their own pause, and "gg" is fine

@@ -27,6 +27,26 @@ export function Song({ song, size }) {
   );
 }
 
+/** The same emote from many people: grows with every message and ends with a bass drop. */
+export function Combo({ combo, size, onEnd }) {
+  const ended = useRef(combo.over), end = useRef(onEnd);
+  const [broken, setBroken] = useState(false);
+  end.current = onEnd;
+  useEffect(() => {
+    if (combo.over && !ended.current) { ended.current = true; end.current(); }
+  }, [combo.over]);
+  const { id, name } = combo.emote;
+  return (
+    <div className="scComboPlace"><div className={`scCombo${combo.over ? " over" : ""}`} style={{ zoom: size * Math.min(2, 0.9 + combo.n / 45) }}>
+      <div className="scComboHit" key={combo.n}>
+        {id && !broken ? <img src={`https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/3.0`} alt="" onError={() => setBroken(true)} /> : <i className={id ? "word" : ""}>{name}</i>}
+        <b>x{combo.n}</b>
+      </div>
+      <span>{combo.record && combo.over ? "NEUER REKORD!" : "KOMBO"}</span>
+    </div></div>
+  );
+}
+
 export function Goal({ goal, size }) {
   const rounds = useRef(goal.rounds);
   const [done, setDone] = useState(false);

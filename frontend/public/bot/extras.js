@@ -11,6 +11,8 @@ const EXTRAS = {
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
   party: ["🪩", "Partymodus", "Disco, bunte Farben und laute Musik", () => (state.party.left ? `Läuft noch ${state.party.left} Sek.` : "!party")],
+  flock: ["🐔", "Hühner", "Wer schreibt, bekommt ein Huhn im Stream", () => (state.flock.on ? `An · ${state.flock.birds} im Stream` : "Aus")],
+  combo: ["🔥", "Kombo-Zähler", "Viele schicken dasselbe Emote", () => (state.combo.on ? `An${state.combo.best.n ? ` · Rekord: x${state.combo.best.n}` : ""}` : "Aus")],
   goal: ["🎯", "Gemeinsames Ziel", "Der Chat füllt zusammen einen Balken", () => (state.goal.on ? `${state.goal.n} von ${state.goal.target}` : "Aus")],
   raffle: ["🎟️", "Verlosung", "Mitmachen mit !los, der Bot zieht live", () => (state.raffle.open ? `Läuft: ${state.raffle.names.length} dabei` : state.raffle.winner ? `Gewonnen: ${state.raffle.winner}` : "Keine")],
   tts: ["🗣️", "Vorlesen", "Eine Stimme liest Texte aus dem Chat vor", () => (state.tts.on ? "An" : "Aus")],
@@ -175,6 +177,39 @@ const SUBPAGES = {
       choices("Wie kräftig sind die Farben?", "filter", [["aus", "Nur Disco"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["stark", "Stark"]]),
       pick("Wer darf !party schreiben?", p.who, PEOPLE, (who) => save({ who })),
       el("p", { className: "soft" }, "Für Zuschauer liegen 5 Minuten zwischen zwei Partys. Mods dürfen jederzeit."),
+    ];
+  },
+  flock: () => {
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, ...change });
+    const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
+    const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
+    const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."]];
+    return [
+      el("p", { className: "soft" }, "Jeder, der schreibt, bekommt ein eigenes Huhn mit Namen. Es läuft unten durchs Bild."),
+      f.on && f.fox && f.timeout && !f.canTimeout && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit der Fuchs echte Timeouts geben kann, braucht der Bot einmal ein neues Recht."), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden")),
+      f.canTimeout && f.problem && el("div", { className: "card warn" }, f.problem),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.on, "Hühner im Stream", () => save({ on: !f.on })), el("h2", { className: "grow flat" }, "Hühner im Stream zeigen"),
+        test("bus", "🚌 Bus testen", "Der Bus kommt gleich"), test("fox", "🦊 Fuchs testen", "Der Fuchs kommt. Er tut niemandem etwas.")),
+        commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
+        el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt")),
+        el("p", { className: "soft below" }, "Er kommt nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
+        f.fox && el("div", { className: "row below" }, toggle(f.timeout, "Echter Timeout", () => save({ timeout: !f.timeout })), el("span", { className: "grow" }, "Wer geschnappt wird, bekommt 2 Minuten echten Timeout. Mods sind sicher."))),
+      f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
+      choices("Wann schläft ein Huhn ein?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),
+      choices("Wie viele Hühner höchstens?", "max", [[10, "10"], [20, "20"], [40, "40"]]),
+      el("p", { className: "soft" }, "Die Größe stellst du unter Einstellungen ein."),
+    ];
+  },
+  combo: () => {
+    const c = state.combo, save = (change) => submit("PUT", "combo", { on: c.on, start: c.start, ...change });
+    return [
+      el("p", { className: "soft" }, "Schicken mehrere Leute dasselbe Emote, wächst im Stream ein Zähler. Kommt 8 Sekunden lang keins mehr, endet die Kombo mit einem Bass-Drop."),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(c.on, "Kombo-Zähler", () => save({ on: !c.on })), el("h2", { className: "flat" }, "Kombo-Zähler im Stream zeigen")),
+        el("p", { className: "soft below" }, "Es müssen mindestens zwei Leute mitmachen. Emotes von Twitch und normale Emojis zählen, Emotes von 7TV und BTTV nicht.")),
+      pick("Ab wie vielen Nachrichten erscheint er?", c.start, [[3, "3"], [5, "5"], [10, "10"]], (start) => save({ start })),
+      el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Rekord"), el("p", {}, c.best.n ? `x${c.best.n} mit ${c.best.name}` : "Noch keiner")),
+        Boolean(c.best.n) && el("button", { className: "btn", onclick: () => { if (confirm("Den Rekord wirklich löschen?")) act("POST", "combo/reset", undefined, "Gelöscht"); } }, "Löschen")),
     ];
   },
   goal: () => {

@@ -144,3 +144,19 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 @keyframes scRoll { to { transform: translateY(calc(var(--steps) * -6vw)); } }
 .scDraw.won { border-color: #ffd84a; }
 .scDraw.won .scReel { color: #ffd84a; animation: scDone 0.5s ease-in-out infinite alternate; }
+
+/* Chickens of the chat bot: a strip at the bottom, behind the boards */
+.scFlock { position: absolute; left: 0; bottom: 0; z-index: 0; width: 100vw; height: 23.958vw; }
+
+/* Emote combo */
+.scComboPlace { position: absolute; right: 4vw; top: 8vw; z-index: 2; }
+.scCombo { display: flex; flex-direction: column; align-items: center; transform: rotate(-5deg); color: #fff; }
+.scComboHit { display: flex; align-items: center; gap: 0.6vw; animation: scComboHit 0.28s ease-out both; }
+@keyframes scComboHit { 0% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.scCombo img { width: auto; height: 5vw; max-width: 12vw; filter: drop-shadow(0 0.2vw 0.3vw rgba(0, 0, 0, 0.7)); }
+.scCombo i { font: 4.4vw / 1.2 sans-serif; }
+.scCombo i.word { max-width: 14vw; overflow: hidden; font: 800 2vw / 1.2 Inter, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 0.2vw 0.4vw #000; }
+.scCombo b { font: italic 900 5.4vw / 1 Inter, system-ui, sans-serif; color: #ffd84a; -webkit-text-stroke: 0.3vw #7a2a00; paint-order: stroke fill; text-shadow: 0 0.35vw 0 #a33a00, 0 0 2vw rgba(255, 110, 0, 0.9); }
+.scCombo span { margin-top: -0.2vw; font: italic 900 2.3vw / 1 Inter, system-ui, sans-serif; letter-spacing: 0.08em; text-shadow: 0 0.2vw 0 #a33a00, 0 0 1vw #000; white-space: nowrap; }
+.scCombo.over { animation: scComboEnd 7s ease both; }
+@keyframes scComboEnd { 0% { transform: rotate(-5deg) scale(1); } 5% { transform: rotate(4deg) scale(1.25); } 12%, 85% { opacity: 1; transform: rotate(-5deg) scale(1); } 100% { opacity: 0; transform: rotate(-5deg) scale(0.6); } }
