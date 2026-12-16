@@ -126,7 +126,7 @@ export function StreamControlAdmin({ password }) {
 
       <div className="panel scAdPanel">
         <h3><Megaphone size={18} /> Werbung</h3>
-        <p>Spielt das gewählte Video einmal im Vollbild mit Ton und blendet danach wieder aus.</p>
+        <p>Spielt das gewählte Video einmal im Vollbild mit Ton. Alle anderen Sounds im Overlay sind so lange stumm. Ist das Bot-Programm offen, gilt das auch für Mikrofon, Spiel und Musik in Streamlabs.</p>
         <div className="scVideos">
           {VIDEOS.map((v) => (
             <button type="button" key={v.id} className={`scVideo${video === v.id ? " on" : ""}`} onClick={() => setVideo(v.id)} aria-pressed={video === v.id}>

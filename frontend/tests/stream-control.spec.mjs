@@ -255,7 +255,61 @@ test.describe("overlay", () => {
     await page.evaluate(() => { const v = document.querySelector(".scAd video"); v.currentTime = v.duration - 0.3; });
     await expect(page.locator(".scAd")).toHaveCount(0, { timeout: 6000 });
   });
+
+  test("Werbung silences everything else, and waiting texts and videos come afterwards", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.made = [];
+      const Real = window.Audio;
+      window.Audio = function (src) { const el = new Real(src); window.made.push(el); return el; };
+    });
+    const fire = feed(page), asked = [];
+    page.on("request", (r) => { if (r.url().includes("/api/stream-control?ad")) asked.push(new URL(r.url()).search); });
+    await page.route("**/stream-media/sounds/**", (route) => route.fulfill({ contentType: "audio/wav", body: silence(20) }));
+    await page.route("**/api/stream-control/tts/**", (route) => route.fulfill({ contentType: "audio/wav", body: silence(20) }));
+    const playing = () => page.evaluate(() => window.made.filter((a) => !a.paused).map((a) => new URL(a.src).pathname.split("/").pop()));
+    const first = "a".repeat(32), second = "b".repeat(32);
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("sound", { sound: "tuturu" }); fire("tts", { sound: first });
+    await expect.poll(playing).toEqual(["tuturu.mp3", first]);
+    fire("ad", { video: "after-play" });
+    const ad = page.locator(".scAd video");
+    await expect(ad).toHaveCount(1, { timeout: 4000 });
+    expect(await playing()).toEqual([]);
+    fire("sound", { sound: "tuturu" }); fire("tts", { sound: second }); fire("youtube", { video: "jNQXAC9IVRw:2", duration: 6 });
+    await page.waitForFunction(() => document.querySelector(".scAd video")?.currentTime > 2, null, { timeout: 15000 });
+    expect(await playing()).toEqual([]);
+    await expect(page.locator(".scClip")).toHaveCount(0);
+    expect(asked).toContain("?ad=3");
+    expect(asked).not.toContain("?ad_over=3");
+    fire("ad-stop");
+    await expect(page.locator(".scAd")).toHaveCount(0, { timeout: 4000 });
+    expect(asked).toContain("?ad_over=3");
+    await expect.poll(playing).toEqual([first]);      // was interrupted, so it starts again; the second one waits
+    await expect(page.locator(".scClip")).toHaveCount(1);
+    const before = asked.length;
+    await page.waitForTimeout(1500);
+    expect(asked.length).toBe(before);                // no more reports
+  });
+
+  test("Werbung that cannot play gives the sound back at once", async ({ page }) => {
+    const fire = feed(page), asked = [];
+    page.on("request", (r) => { if (r.url().includes("/api/stream-control?")) asked.push(new URL(r.url()).search); });
+    await page.route("**/stream-media/*.mp4", (route) => route.fulfill({ status: 404 }));
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("ad", { video: "kanaltrailer" });
+    await expect.poll(() => asked, { timeout: 5000 }).toContain("?ad_over=1");
+    await expect(page.locator(".scAd")).toHaveCount(0);
+  });
 });
+
+function silence(seconds) {
+  const wav = Buffer.alloc(44 + 8000 * 2 * seconds);
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+  return wav;
+}
 
 // The real sounds are not in Git: serve two seconds of silence instead.
 async function fakeSounds(page) {

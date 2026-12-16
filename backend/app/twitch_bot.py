@@ -59,7 +59,7 @@ EFFECTS: dict[str, tuple[str, int, str]] = {
     "clutch": ("clutch", 5, "⚡"), "fail": ("fail", 5, "🎺"), "wow": ("wow", 5, "😮"),
     "countdown": ("countdown", 5, "⏱️"),
 }
-ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
+ADS = {"trailer": "kanaltrailer", "kanaltrailer": "kanaltrailer", "marelle": "marelle-trailer", "afterplay": "after-play"}
 WHO = {"alle": 0, "follower": 0.5, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "follower": "Follower, Subs, VIPs und Mods", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 FOLLOWS = 3600   # seconds until the bot asks Twitch again whether somebody still follows
@@ -470,8 +470,10 @@ class Commands:
             video = ADS.get(plain(rest))
             if video:
                 self.fire("ad", 10, video=video)
+            elif plain(rest) in ("stopp", "stop", "aus"):
+                self.fire("ad-stop", 10)
             else:
-                self.say("So geht's: !werbung marelle oder !werbung afterplay")
+                self.say("So geht's: !werbung trailer, !werbung marelle oder !werbung afterplay · !werbung stopp")
         elif word == "skip":
             if self.clock() - self.last_skip < SKIP_AGAIN:
                 return True   # two mods at once, or impatience: only one song

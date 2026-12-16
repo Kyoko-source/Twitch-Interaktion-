@@ -20,6 +20,7 @@ from . import ratelimit, stream_control, twitch_bot
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, TIMEOUT, NotReady, Twitch, save_login
 from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
+from .twitch_bot_ads import ad_now
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
@@ -206,6 +207,10 @@ class Command(BaseModel):
 
 class Fire(BaseModel):
     name: str = Field(max_length=60)
+
+
+class Ad(BaseModel):
+    video: str = Field(default="", max_length=32)   # empty: end the running one
 
 
 class Counter(BaseModel):
@@ -395,6 +400,7 @@ def state(session: str) -> dict[str, Any]:
         "stats": settings["stats"], "tts": settings["tts"], "video": settings["video"],
         "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
                "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
+        "ad": ad_now(s), "ads": [{"id": k, "label": v, "seconds": stream_control.LENGTHS[k]} for k, v in stream_control.VIDEOS.items()],
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -466,6 +472,18 @@ def fire(body: Fire, request: Request) -> dict[str, bool]:
     twitch_bot.count_event(stats, found[0], found[2], twitch_bot.sound_list())
     stats.flush()
     return {"ok": True}
+
+
+@router.post("/ad")
+def play_ad(body: Ad, request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-ad", 20, 60)
+    if body.video and body.video not in stream_control.VIDEOS:
+        raise HTTPException(404, "Dieses Video gibt es nicht.")
+    if body.video:
+        stream_control.add_event("ad", 10, video=body.video)
+    else:
+        stream_control.add_event("ad-stop", 10)
+    return state(session)
 
 
 # ---- Statistics ----

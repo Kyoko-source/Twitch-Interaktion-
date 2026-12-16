@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from . import ratelimit
 from .auth import require_admin
 from .economy import economy
+from .twitch_bot_ads import ad_now, ad_report, ad_start, ad_stop
 from .twitch_bot_party import party_stop
 from .twitch_bot_show import overlay
 from .twitch_bot_store import Store
@@ -31,7 +32,8 @@ gg rip respect clutch fail wow countdown ad stop
 # Soundboard: "sound" plays stream-media/sounds/<id>.mp3 (the files only exist on the server, see
 # tools/publish-stream-sounds.mjs), "sound-stop" ends all sounds but leaves the effects running.
 SOUND_EVENTS = frozenset({"sound", "sound-stop"})
-VIDEOS = {"marelle-trailer": "Marelle Trailer", "after-play": "After Play Trailer"}
+VIDEOS = {"kanaltrailer": "Kanaltrailer", "marelle-trailer": "Marelle Trailer", "after-play": "After Play Trailer"}
+LENGTHS = {"kanaltrailer": 137, "marelle-trailer": 104, "after-play": 103}   # seconds
 
 
 class Fire(BaseModel):
@@ -71,11 +73,22 @@ def add_event(effect: str, duration: int, video: str | None = None, sound: str |
             party_stop(Store())
         except sqlite3.Error:
             pass   # stopping the effects matters more
+    if effect in ("stop", "ad-stop"):
+        try:
+            ad_stop(Store())
+        except sqlite3.Error:
+            pass
     with economy().connection(write=True) as db:
         ensure_table(db)
         cur = db.execute("INSERT INTO stream_events(effect, duration, video, sound, created) VALUES (?, ?, ?, ?, ?)",
                          (effect, duration, video, sound, time.time()))
-        return row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
+        event = row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
+    if effect == "ad" and video in VIDEOS:
+        try:
+            ad_start(Store(), event["id"], VIDEOS[video], LENGTHS[video])
+        except sqlite3.Error:
+            pass   # the overlay plays it anyway
+    return event
 
 
 def clip_played(event: int) -> None:
@@ -89,16 +102,28 @@ def clip_played(event: int) -> None:
 
 
 @router.get("/api/stream-control")
-def feed(response: Response, played: int = 0) -> dict[str, Any]:
+def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     if played:
         clip_played(played)
+    if ad or ad_over:
+        try:
+            ad_report(Store(), ad_over or ad, over=bool(ad_over))
+        except sqlite3.Error:
+            pass
     now = time.time()
     with economy().connection(write=True) as db:
         ensure_table(db)
         rows = db.execute("SELECT * FROM stream_events WHERE created >= ? ORDER BY id DESC LIMIT 40", (now - FEED_WINDOW,)).fetchall()
         last = db.execute("SELECT COALESCE(MAX(id), 0) FROM stream_events").fetchone()[0]
     return {"server_time": now, "last_id": last, "events": [row(r) for r in reversed(rows)], **board()}
+
+
+@router.get("/api/stream-control/ad")
+def running_ad(response: Response) -> dict[str, Any]:
+    """Asked every second by the control program, which mutes Streamlabs meanwhile."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"ad": ad_now(Store())}
 
 
 @router.get("/api/stream-control/tts/{name}")

@@ -39,6 +39,7 @@ async function server(page) {
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
     video: { on: true, seconds: 30, volume: 50, small: false },
     fx: { chat: true, points: false, cooldowns: { pizza: 300 }, problem: "", shown: 0 },
+    ad: null, ads: [{ id: "kanaltrailer", label: "Kanaltrailer", seconds: 137 }, { id: "after-play", label: "After Play Trailer", seconds: 103 }],
     rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
@@ -59,6 +60,7 @@ async function server(page) {
     if (path === "stats" && request.method() === "GET") return route.fulfill({ json: numbers(new URL(request.url()).searchParams) });
     if (path === "stats") state.stats = body;
     if (path === "party") Object.assign(state.party, "on" in body ? { left: body.on ? 60 : 0 } : body);
+    if (path === "ad") state.ad = body.video ? { id: 1, label: "Kanaltrailer", left: 160 } : null;
     if (path === "sizes") state.sizes = body;
     if (path === "flock" || path === "combo") Object.assign(state[path], body);
     if (path === "combo/reset") state.combo.best = {};
@@ -545,6 +547,32 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await page.getByRole("button", { name: "Trennen" }).click();
   await expect(page.locator("#deck-connect")).toBeVisible();
   await expect(page.getByText("dafür gibt es ein neues Programm")).toBeVisible();   // version 1 has no own buttons
+});
+
+test("adverts: start, end, and whether Streamlabs can be muted", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { calls } = await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Werbung" }).click();
+  await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();   // old program
+  await page.addInitScript(() => {
+    const heard = []; window.answer = "closed"; window.streamdeck = 3;
+    Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      if (ask.deck === "mute") heard.forEach((f) => f({ data: { deck: true, mute: window.answer } }));
+    }, 20) } } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Werbung" }).click();
+  await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
+  await page.evaluate(() => { window.answer = "ready"; });
+  await expect(page.getByRole("heading", { name: "Bereit" })).toBeVisible({ timeout: 7000 });
+  await page.getByRole("button", { name: "Kanaltrailer abspielen" }).click();
+  await expect(page.getByText("Läuft gerade: Kanaltrailer")).toBeVisible();
+  await expect(page.getByRole("button", { name: "After Play Trailer abspielen" })).toBeDisabled();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ads.png` });
+  await page.getByRole("button", { name: "Beenden" }).click();
+  await expect(page.getByText("Läuft gerade")).toHaveCount(0);
+  expect(calls.filter(([, path]) => path === "ad").map(([, , body]) => body.video)).toEqual(["kanaltrailer", ""]);
 });
 
 test("streamdeck: own buttons for links and programs", async ({ page }) => {

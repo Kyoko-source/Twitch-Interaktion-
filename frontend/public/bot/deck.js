@@ -13,7 +13,7 @@ function paint(id, color) {
 
 const colorPick = (now, choose) => [el("label", {}, "Farbe"), el("div", { className: "colors", role: "group", "aria-label": "Farbe" },
   Object.entries(COLORS).map(([id, label]) => el("button", { id: `color-${id}`, className: `color c-${id || "keine"}`, title: label, "aria-label": label, "aria-pressed": String(id === now), onclick: () => { choose(id); render(); } })))];
-// 1: scenes, 2: also own buttons
+// 1: scenes, 2: also own buttons, 3: also mutes Streamlabs during an advert
 const deckReady = (version = 1) => window.streamdeck >= version && Boolean(window.chrome?.webview);
 const tellDeck = (message) => window.chrome.webview.postMessage(message);
 
@@ -38,6 +38,7 @@ function switchScene(scene) {
 
 window.chrome?.webview?.addEventListener("message", ({ data }) => {
   if (!data?.deck) return;
+  if ("mute" in data) { hearMute(data); return; }
   if ("buttons" in data || "picked" in data || "error" in data) { hearButtons(data); return; }
   if (!deck.on || !("active" in data || "problem" in data)) return;
   const before = JSON.stringify(deck);

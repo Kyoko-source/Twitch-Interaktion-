@@ -231,6 +231,16 @@ class BotApiTests(unittest.TestCase):
         with patch.object(twitch_bot_api.Twitch, "call", refuse):
             self.assertIn("Affiliates", post().json()["detail"])
 
+    def test_adverts(self):
+        ask = lambda video, headers=self.auth: self.client.post("/api/bot/ad", headers=headers, json={"video": video})
+        with patch.object(stream_control, "Store", lambda: self.store):
+            self.assertEqual(ask("kanaltrailer", {}).status_code, 401)
+            self.assertEqual(ask("quatsch").status_code, 404)
+            state = ask("kanaltrailer").json()
+            self.assertEqual((state["ad"]["label"], [a["id"] for a in state["ads"]]), ("Kanaltrailer", list(stream_control.VIDEOS)))
+            self.assertIsNone(ask("").json()["ad"])
+        self.assertEqual([(e["effect"], e["video"]) for e in self.client.get("/api/stream-control").json()["events"]], [("ad", "kanaltrailer"), ("ad-stop", None)])
+
     def test_fire_and_stop(self):
         for name in ("konfetti", "tuturu", "stopp"):
             self.assertEqual(self.client.post("/api/bot/fire", headers=self.auth, json={"name": name}).status_code, 200)

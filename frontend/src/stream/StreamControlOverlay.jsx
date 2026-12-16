@@ -12,6 +12,7 @@ import { Flock } from "./flock.js";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
+const AD_LEAD = 1300;   // ms between the announcement of an advert and its start, so that Streamlabs can be muted first
 const STALE = 15;   // seconds; older events are not replayed
 
 const SAMPLE = {
@@ -61,6 +62,30 @@ function Layer({ fx, size }) {
   );
 }
 
+/** One advert: loads while everything else goes silent, then plays full screen. onEnd runs once, also if it cannot play. */
+function Ad({ ad, muted, onEnd }) {
+  const video = useRef(null);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  const [waiting, setWaiting] = useState(true);
+  useEffect(() => {
+    let last = -1, stuck = 0;
+    const start = setTimeout(() => { setWaiting(false); video.current?.play()?.catch(() => end.current()); }, AD_LEAD);
+    const watch = setInterval(() => {   // the connection broke: never stay on a frozen picture
+      const at = video.current?.currentTime ?? 0;
+      stuck = at === last ? stuck + 1 : 0; last = at;
+      if (stuck >= 15) end.current();
+    }, 1000);
+    return () => { clearTimeout(start); clearInterval(watch); };
+  }, []);
+  return (
+    <div className={`scAd${waiting ? " waiting" : ""}${ad.leaving ? " leaving" : ""}`}>
+      <video ref={video} src={ad.src} preload="auto" playsInline muted={muted} onEnded={() => end.current()} onError={() => end.current()} />
+      <span className="scAdTag">WERBUNG · {ad.label}</span>
+    </div>
+  );
+}
+
 export function StreamControlOverlay() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const sample = params.get("sample") === "1";
@@ -75,7 +100,8 @@ export function StreamControlOverlay() {
   const stops = useRef(new Map());
   const timers = useRef([]);
   const sounds = useRef(new Map());   // sound id -> playing <audio>
-  const voice = useRef({ queue: [], playing: null, volume: 0.8 });   // texts read aloud, one after the other
+  const adOn = useRef(null);   // id of the advert while everything else has to be silent
+  const voice = useRef({ queue: [], playing: null, now: "", volume: 0.8 });   // texts read aloud, one after the other
   const lastId = useRef(null);
   const audio = useMemo(() => new StreamAudio(), []);
 
@@ -107,12 +133,13 @@ export function StreamControlOverlay() {
   }, []);
 
   const speak = useCallback((id) => {
-    if (muted || !/^[0-9a-f]{32}$/.test(id || "")) return;
+    if (muted || (id && !/^[0-9a-f]{32}$/.test(id))) return;
     const v = voice.current;
-    v.queue.push(id);
+    if (id) v.queue.push(id);
     const next = () => {
-      if (v.playing || !v.queue.length) return;
-      const el = v.playing = new Audio(`/api/stream-control/tts/${v.queue.shift()}`);
+      if (v.playing || adOn.current || !v.queue.length) return;
+      v.now = v.queue.shift();
+      const el = v.playing = new Audio(`/api/stream-control/tts/${v.now}`);
       const done = () => { if (v.playing === el) { v.playing = null; next(); } };
       el.volume = v.volume;
       el.onended = done; el.onerror = done;
@@ -123,7 +150,7 @@ export function StreamControlOverlay() {
 
   // Different sounds may overlap; firing the same one again restarts it.
   const playSound = useCallback((id) => {
-    if (muted || !/^[a-z0-9-]+$/.test(id || "")) return;
+    if (muted || adOn.current || !/^[a-z0-9-]+$/.test(id || "")) return;
     sounds.current.get(id)?.pause();
     const el = new Audio(soundFile(id));
     const done = () => { if (sounds.current.get(id) === el) sounds.current.delete(id); };
@@ -132,20 +159,45 @@ export function StreamControlOverlay() {
     el.play()?.catch(done);
   }, [muted]);
 
+  // An advert has the stream for itself: running sounds end, texts and shared videos wait until it is over,
+  // and effects go on without sound.
+  const startAd = useCallback((id, video) => {
+    adOn.current = id;
+    audio.setSfx(false); audio.setMusic(false);
+    for (const s of sounds.current.values()) s.pause();
+    sounds.current.clear();
+    const v = voice.current, speaking = v.playing;
+    if (speaking) { v.playing = null; v.queue.unshift(v.now); speaking.pause(); }
+    setAd({ key: id, src: video.file, label: video.label });
+  }, [audio]);
+
+  const endAd = useCallback(() => {
+    const id = adOn.current;
+    if (id === null) return;
+    adOn.current = null;
+    if (!muted) {
+      audio.setSfx(true); audio.setMusic(true);
+      fetch(`/api/stream-control?ad_over=${id}`, { cache: "no-store" }).catch(() => {});   // Streamlabs gets its sound back
+    }
+    setAd((a) => (a ? { ...a, leaving: true } : a));
+    later(900, () => setAd((a) => (a?.key === id ? null : a)));
+    speak();
+  }, [audio, muted, speak]);
+
   const stopAll = useCallback(() => {
     stopSounds();
+    endAd();
     engine.current?.stop();
     for (const stop of stops.current.values()) stop?.();
     stops.current.clear();
     setLayers((all) => all.map((l) => ({ ...l, leaving: true })));
     later(900, () => setLayers([]));
-    setAd((a) => (a ? { ...a, leaving: true } : a));
-    later(900, () => setAd(null));
-  }, [stopSounds]);
+  }, [endAd, stopSounds]);
 
   const play = useCallback((event) => {
     const meta = BY_ID[event.effect];
     if (event.effect === "stop") { stopAll(); return; }
+    if (event.effect === "ad-stop") { endAd(); return; }
     if (event.effect === "sound-stop") { stopSounds(); return; }
     if (event.effect === "sound") { playSound(event.sound); return; }
     if (event.effect === "youtube") {
@@ -153,12 +205,12 @@ export function StreamControlOverlay() {
       if (clip && !muted) setClips((all) => [...all, { ...clip, key: event.id, seconds: event.duration }]);
       return;
     }
-    if (event.effect === "tts") { speak(event.sound); return; }
+    if (event.effect === "tts") { if (event.sound) speak(event.sound); return; }
     if (!meta) return;
     audio.ensure();
     if (event.effect === "ad") {
       const video = VIDEOS.find((v) => v.id === event.video);
-      if (video) setAd({ key: event.id, src: video.file, label: video.label });
+      if (video) startAd(event.id, video);
       return;
     }
     const dur = event.duration || meta.dur;
@@ -169,7 +221,7 @@ export function StreamControlOverlay() {
     setLayers((all) => [...all, { key, id: event.effect, dur }]);
     later(dur * 1000, () => { stops.current.get(key)?.(); stops.current.delete(key); setLayers((all) => all.map((l) => (l.key === key ? { ...l, leaving: true } : l))); });
     later(dur * 1000 + 900, () => setLayers((all) => all.filter((l) => l.key !== key)));
-  }, [audio, muted, playSound, speak, stopAll, stopSounds]);
+  }, [audio, endAd, muted, playSound, speak, startAd, stopAll, stopSounds]);
 
   useEffect(() => {
     let timer = 0, alive = true;
@@ -177,7 +229,7 @@ export function StreamControlOverlay() {
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const abort = setTimeout(() => ctrl?.abort(), 4000);
       try {
-        const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
+        const response = await fetch(`/api/stream-control${adOn.current !== null && !muted ? `?ad=${adOn.current}` : ""}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
           const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
@@ -200,7 +252,7 @@ export function StreamControlOverlay() {
     };
     poll();
     return () => { alive = false; clearTimeout(timer); };
-  }, [play, sample]);
+  }, [muted, play, sample]);
 
   // YouTube refuses most music videos on a page without a real name (error 150), so a browser source
   // that was set up with the server's number moves to the domain by itself.
@@ -292,16 +344,11 @@ export function StreamControlOverlay() {
         onWinner={() => { play({ id: `${drawing.id}-a`, effect: "confetti-cannon" }); play({ id: `${drawing.id}-b`, effect: "applause" }); }} />}
       {sample && moved.part === "draw" && <RaffleDraw raffle={SAMPLE_DRAW} size={size("draw")} onWinner={() => {}} onDone={() => {}} />}
       {sample && moved.part === "video" && <div className={`scClip sample play ${board.clip.small ? "small" : "big"}`} style={{ "--k": size("video") }}>🎬 Video</div>}
-      {clips[0] && (
+      {clips[0] && !ad && (
         <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small} size={size("video")}
           onDone={() => setClips((all) => all.filter((c) => c.key !== clips[0].key))} />
       )}
-      {ad && (
-        <div className={`scAd${ad.leaving ? " leaving" : ""}`} key={ad.key}>
-          <video src={ad.src} autoPlay playsInline muted={muted} onEnded={() => { setAd((a) => (a ? { ...a, leaving: true } : a)); later(900, () => setAd(null)); }} onError={() => setAd(null)} />
-          <span className="scAdTag">WERBUNG · {ad.label}</span>
-        </div>
-      )}
+      {ad && <Ad key={ad.key} ad={ad} muted={muted} onEnd={() => { if (adOn.current === ad.key) endAd(); }} />}
     </div>
   );
 }

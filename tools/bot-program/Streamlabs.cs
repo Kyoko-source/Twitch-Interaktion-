@@ -1,7 +1,6 @@
 // Talks to Streamlabs Desktop on this PC through its named pipe "slobs" (on by default, no password).
-// The page may only look at the scenes and switch between them, nothing else.
+// The page may only look at the scenes and switch between them, nothing else. AdMute.cs uses the same way in.
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -12,7 +11,7 @@ using System.Web.Script.Serialization;
 static class Streamlabs
 {
     const int Patience = 4000;   // milliseconds for one answer
-    static readonly object one = new object();
+    public static readonly object One = new object();   // one conversation at a time
 
     /// <summary>Answers a message of the page: {"deck":"look","list":true} or {"deck":"switch","id":"scene_..."}.
     /// Returns null if the message is not meant for the deck.</summary>
@@ -26,13 +25,12 @@ static class Streamlabs
             Dictionary<string, object> ask = json.DeserializeObject(message) as Dictionary<string, object>;
             string what = Text(ask, "deck");
             if (what != "look" && what != "switch") return null;
-            lock (one)
-                using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", "slobs", PipeDirection.InOut, PipeOptions.Asynchronous))
+            lock (One)
+                using (NamedPipeClientStream pipe = Connect())
                 {
-                    pipe.Connect(300);
-                    if (what == "switch") Call(pipe, json, "makeSceneActive", Text(ask, "id"));
-                    answer["active"] = Call(pipe, json, "activeSceneId");
-                    if (ask.ContainsKey("list") && true.Equals(ask["list"])) answer["scenes"] = Scenes(Call(pipe, json, "getScenes"));
+                    if (what == "switch") Call(pipe, json, "ScenesService", "makeSceneActive", Text(ask, "id"));
+                    answer["active"] = Call(pipe, json, "ScenesService", "activeSceneId");
+                    if (ask.ContainsKey("list") && true.Equals(ask["list"])) answer["scenes"] = Scenes(Call(pipe, json, "ScenesService", "getScenes"));
                 }
         }
         catch (TimeoutException) { answer["problem"] = "closed"; }
@@ -44,11 +42,9 @@ static class Streamlabs
     static List<object> Scenes(object found)
     {
         List<object> scenes = new List<object>();
-        IEnumerable all = found as object[];
-        if (all == null) throw new IOException("no scenes");
-        foreach (object item in all)
+        foreach (Dictionary<string, object> scene in List(found))
         {
-            Dictionary<string, object> scene = item as Dictionary<string, object>, small = new Dictionary<string, object>();
+            Dictionary<string, object> small = new Dictionary<string, object>();
             small["id"] = Text(scene, "id");
             small["name"] = Text(scene, "name");
             scenes.Add(small);
@@ -56,17 +52,40 @@ static class Streamlabs
         return scenes;
     }
 
-    static string Text(Dictionary<string, object> from, string key)
+    public class Refused : IOException { public Refused() : base("refused") { } }
+
+    public static bool Open()
+    {
+        return Directory.GetFiles(@"\\.\pipe\", "slobs").Length > 0;
+    }
+
+    public static NamedPipeClientStream Connect()
+    {
+        NamedPipeClientStream pipe = new NamedPipeClientStream(".", "slobs", PipeDirection.InOut, PipeOptions.Asynchronous);
+        try { pipe.Connect(300); } catch (Exception) { pipe.Dispose(); throw; }
+        return pipe;
+    }
+
+    public static List<Dictionary<string, object>> List(object found)
+    {
+        object[] all = found as object[];
+        if (all == null) throw new IOException("no list");
+        List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+        foreach (object item in all) if (item is Dictionary<string, object>) list.Add((Dictionary<string, object>)item);
+        return list;
+    }
+
+    public static string Text(Dictionary<string, object> from, string key)
     {
         object value;
         return from != null && from.TryGetValue(key, out value) ? value as string ?? "" : "";
     }
 
     /// <summary>One question, one line as answer (JSON-RPC 2.0).</summary>
-    static object Call(Stream pipe, JavaScriptSerializer json, string method, params object[] args)
+    public static object Call(Stream pipe, JavaScriptSerializer json, string resource, string method, params object[] args)
     {
         Dictionary<string, object> parameters = new Dictionary<string, object>(), ask = new Dictionary<string, object>();
-        parameters["resource"] = "ScenesService"; parameters["args"] = args;
+        parameters["resource"] = resource; parameters["args"] = args;
         ask["jsonrpc"] = "2.0"; ask["id"] = 1; ask["method"] = method; ask["params"] = parameters;
         byte[] line = Encoding.UTF8.GetBytes(json.Serialize(ask) + "\n");
         if (!pipe.WriteAsync(line, 0, line.Length).Wait(Patience)) throw new IOException("no answer");
@@ -84,7 +103,7 @@ static class Streamlabs
         }
         Dictionary<string, object> answer = json.DeserializeObject(Encoding.UTF8.GetString(got.ToArray())) as Dictionary<string, object>;
         object result;
-        if (answer == null || answer.ContainsKey("error")) throw new IOException("refused");
+        if (answer == null || answer.ContainsKey("error")) throw new Refused();
         return answer.TryGetValue("result", out result) ? result : null;
     }
 }

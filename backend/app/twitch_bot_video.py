@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 from . import stream_control
+from .twitch_bot_ads import ad_now
 from .twitch_bot_client import NotReady, Twitch, log
 from .twitch_bot_store import Store
 from .twitch_bot_tts import forbidden
@@ -89,6 +90,8 @@ def settle_clips(twitch: Twitch) -> None:
     YouTube refused, or the overlay was not open. Waiting for the turn to pass (instead of believing a
     reported failure) means nobody can get a free video by reporting one."""
     store, now = twitch.store, time.time()
+    if ad_now(store):   # videos wait until the advert is over
+        store.edit("clips", lambda clips: [c.update(due=max(c["due"], now + MAX_QUEUE + PATIENCE)) for c in clips.values()])
     for event, clip in store.get("clips").items():
         played = bool(clip.get("played"))
         if not played and now < clip["due"]:

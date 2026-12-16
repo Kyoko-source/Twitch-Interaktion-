@@ -69,6 +69,13 @@ class CommandTests(unittest.TestCase):
         self.chat("!werbung After Play", level=3)
         self.chat("!stopp", level=3)
         self.assertEqual(self.fired, [("ad", "after-play"), ("stop",)])
+        self.fired.clear()
+        self.chat("!werbung trailer", level=3)
+        self.chat("!werbung stopp", level=3)
+        self.chat("!werbung quatsch", level=3)
+        self.assertEqual(self.fired, [("ad", "kanaltrailer"), ("ad-stop",)])
+        self.assertIn("!werbung trailer", self.said[-1])
+        self.fired[:] = [("ad",), ("stop",)]
         self.chat("!bot subs", level=3)
         self.chat("!konfetti", level=0)
         self.assertEqual(len(self.fired), 2)
