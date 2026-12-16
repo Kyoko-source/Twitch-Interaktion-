@@ -162,18 +162,20 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scCombo.over { animation: scComboEnd 7s ease both; }
 @keyframes scComboEnd { 0% { transform: rotate(-5deg) scale(1); } 5% { transform: rotate(4deg) scale(1.25); } 12%, 85% { opacity: 1; transform: rotate(-5deg) scale(1); } 100% { opacity: 0; transform: rotate(-5deg) scale(0.6); } }
 
-/* Clip cinema, below everything else of the overlay */
-.scCinema { position: absolute; inset: 0; z-index: 0; background: #0b0912; animation: scIn 0.6s ease both; }
-.scCinema iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; animation: scIn 0.5s ease both, scOut 0.4s ease forwards; }
-.scCinemaWait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; color: #fff; background: radial-gradient(circle at 50% 45%, #43246b, #0b0912 65%); }
+/* Clip cinema. The screen (80 % of the width) lies above everything: Twitch does not start a player that is covered. */
+.scCinema { position: absolute; inset: 0; z-index: 0; background: radial-gradient(circle at 50% 40%, #43246b, #0b0912 70%); color: #fff; animation: scIn 0.6s ease both; }
+.scCinemaScreen { position: absolute; left: 10vw; top: 1vw; z-index: 5; width: 80vw; height: 45vw; border: 0; background: #000; animation: scOut 0.4s ease forwards; }
+.scCinemaWait { position: absolute; left: 10vw; top: 1vw; width: 80vw; height: 45vw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; border-radius: 1vw; background: rgba(0, 0, 0, 0.35); }
 .scCinemaWait i { font: normal 9vw / 1 sans-serif; animation: scPop 1s ease-in-out infinite alternate; }
 .scCinemaWait b { font-size: 3.4vw; font-weight: 900; letter-spacing: 0.18em; }
-.scCinemaCard { position: absolute; left: 2vw; bottom: 2vw; max-width: 46vw; padding: 0.9vw 1.4vw; border-left: 0.4vw solid #a970ff; border-radius: 0.6vw; background: rgba(15, 12, 24, 0.84); color: #fff; animation: scCardIn 9s ease both; }
-.scCinemaCard b { display: block; overflow: hidden; font-size: 1.6vw; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
-.scCinemaCard span { color: #cdb8f2; font-size: 1.15vw; font-weight: 600; }
-@keyframes scCardIn { 0%, 12% { opacity: 0; transform: translateX(-4vw); } 18%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-2vw); } }
-.scCinemaEnd { position: absolute; top: 2vw; left: 50%; transform: translateX(-50%); padding: 0.6vw 1.4vw; border-radius: 2vw; background: rgba(15, 12, 24, 0.8); color: #fff; font-size: 1.3vw; font-weight: 600; white-space: nowrap; }
-.scCinemaEnd.low { top: auto; bottom: 2vw; }
+.scCinemaRow { position: absolute; left: 10vw; right: 10vw; top: 47vw; display: flex; align-items: flex-start; gap: 2vw; }
+.scCinemaTitle, .scCinemaEnd { flex: 1; min-width: 0; }
+.scCinemaTitle div { animation: scIn 0.6s ease both; }
+.scCinemaTitle b { display: block; overflow: hidden; font-size: 1.7vw; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.scCinemaTitle span { color: #cdb8f2; font-size: 1.2vw; font-weight: 600; }
+.scCinemaMore { display: flex; align-items: flex-start; gap: 1vw; }
+.scCinemaMore .scClock b { font-size: 2.2vw; }
+.scCinemaEnd { font-size: 1.5vw; font-weight: 600; line-height: 1.5; text-align: right; white-space: nowrap; }
 .scCinemaEnd b { color: #ffd84a; font-variant-numeric: tabular-nums; }
 
 /* Timer */

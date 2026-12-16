@@ -347,18 +347,25 @@ export function StreamControlOverlay() {
   const counters = sample && !board.counters.length ? SAMPLE.counters : board.counters;
   const song = board.song || (sample && SAMPLE.song), goal = board.goal || (sample && SAMPLE.goal);
   const raffle = board.raffle && !board.raffle.winner ? board.raffle : sample && SAMPLE.raffle;
+  // During the clip cinema only the timer and the raffle are shown, below the screen.
+  const cinema = !sample && window.location.hostname !== OLD_HOST && board.cinema;
   const clock = board.clock || (sample && SAMPLE_CLOCK), clockAt = clock && clock.place;
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
-      {board.cinema && !sample && window.location.hostname !== OLD_HOST && <Cinema cinema={board.cinema} serverNow={serverNow} low={goal?.place === "oben" || (raffle && (goal?.place || "oben") === "oben")} quiet={Boolean(ad) || clips.length > 0} muted={muted} />}
+      {cinema && (
+        <Cinema cinema={cinema} serverNow={serverNow} muted={muted} quiet={Boolean(ad || clips.length || drawing || credits)}>
+          {clock && <Clock clock={clock} serverNow={serverNow} size={1} />}
+          {raffle && <RaffleCall raffle={raffle} size={0.8} />}
+        </Cinema>
+      )}
       {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}
       {sample && moved.part === "combo" && <Combo combo={SAMPLE_COMBO} size={size("combo")} onEnd={() => {}} />}
-      {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt || c === clockAt).map((corner) => (
+      {!cinema && ["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt || c === clockAt).map((corner) => (
         <div className={`scCorner at-${corner}`} key={corner}>
           {corner === clockAt && <Clock clock={clock} serverNow={serverNow} size={size("clock")} />}
           {corner === counterAt && (
@@ -369,8 +376,8 @@ export function StreamControlOverlay() {
           {corner === songAt && <Song song={song} size={size("song")} />}
         </div>
       ))}
-      {clockAt === "mitte" && <div className="scClockMid"><Clock clock={clock} serverNow={serverNow} size={Math.min(1.5, size("clock"))} /></div>}
-      {(goal || raffle) && (
+      {!cinema && clockAt === "mitte" && <div className="scClockMid"><Clock clock={clock} serverNow={serverNow} size={Math.min(1.5, size("clock"))} /></div>}
+      {!cinema && (goal || raffle) && (
         <div className={`scMiddle at-${place}`}>
           {goal && <Goal goal={goal} size={size("goal")} />}
           {raffle && <RaffleCall raffle={raffle} size={size("raffle")} />}

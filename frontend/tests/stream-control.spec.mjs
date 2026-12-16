@@ -349,16 +349,27 @@ test.describe("breaks", () => {
     await page.goto("/stream/control");
     await expect(page.getByText("CLIP-KINO")).toBeVisible();
     fire.board({ cinema: { id: "c1", until: now() + 300, clip } });
-    const frame = page.locator(".scCinema iframe");
+    const frame = page.locator(".scCinemaScreen");
     await expect(frame).toHaveAttribute("src", /embed\?clip=Slug-1_a&parent=127\.0\.0\.1&autoplay=true&muted=false/);
     await page.waitForTimeout(2500);
-    await expect(page.locator(".scCinemaCard")).toContainText("Das <i>war</i> knapp");
-    await expect(page.locator(".scCinemaCard")).toContainText("Clip von Mia");
+    await expect(page.locator(".scCinemaTitle")).toContainText("Das <i>war</i> knapp");
+    await expect(page.locator(".scCinemaTitle")).toContainText("Clip von Mia");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema.png` });
     expect(asked).toContain("?cinema=c1");
-    await expect(page.locator(".scCinemaEnd.low")).toHaveCount(0);
-    fire.board({ cinema: { id: "c1", until: now() + 300, clip }, goal: { n: 45, target: 3000, label: "Chat Ziel", place: "oben", rounds: 0 } });
-    await expect(page.locator(".scCinemaEnd.low")).toHaveCount(1);
+    fire.board({ cinema: { id: "c1", until: now() + 300, clip }, goal: { n: 45, target: 3000, label: "Chat Ziel", place: "oben", rounds: 0 }, corner: "oben-links", counters: [{ name: "a", label: "Tode", emoji: "💀", value: 7 }],
+      clock: { id: "t", mode: "down", label: "Pause", place: "oben-links", zero: now() + 100, value: null }, raffle: { id: "r", prize: "Key", count: 3 }, flock: { birds: [{ name: "Mia", hats: [], sleeps: false, cup: false, act: "", acted: 0 }] } });
+    await expect(page.locator(".scCinemaMore .scClock")).toBeVisible();
+    await expect(page.locator(".scCinemaMore .scRaffle")).toBeVisible();
+    await expect(page.locator(".scGoal, .scBoard")).toHaveCount(0);
+    // Twitch does not start a player that is covered or faded: ask the browser in the same way.
+    const free = () => page.evaluate(() => new Promise((done) => {
+      const watch = new IntersectionObserver(([e]) => { watch.disconnect(); done(e.isVisible && e.intersectionRatio === 1); }, { trackVisibility: true, delay: 100 });
+      watch.observe(document.querySelector(".scCinemaScreen"));
+    }));
+    expect(await free()).toBe(true);
+    fire("confetti-cannon"); fire("gg");
+    await expect(page.locator(".scEffect")).toHaveCount(2, { timeout: 4000 });
+    expect(await free()).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema-goal.png` });
     fire("ad", { video: "after-play" });
     await expect(page.locator(".scAd")).toHaveCount(1, { timeout: 4000 });

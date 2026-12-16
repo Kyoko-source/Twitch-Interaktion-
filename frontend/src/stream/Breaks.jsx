@@ -35,20 +35,27 @@ export function Clock({ clock, serverNow, size }) {
   );
 }
 
-/** Twitch's own clip player. quiet: an advert or a shared video has the sound. low: the top of the picture is taken. */
-export function Cinema({ cinema, serverNow, quiet, muted, low }) {
+/** Twitch's own clip player on a screen of its own, everything else in the row below. Twitch only starts a clip if the
+    player is completely visible: nothing may lie above it, not even something transparent, and it must not be faded in.
+    quiet: something else has the stream for a moment. children: what else has to be seen during a break. */
+export function Cinema({ cinema, serverNow, quiet, muted, children }) {
   useTicking(cinema.until > 0);
   const { clip, until } = cinema, left = until - serverNow();
   return (
-    <div className="scCinema">
-      <div className="scCinemaWait"><i>🍿</i><b>CLIP-KINO</b></div>
+    <>
+      <div className="scCinema">
+        <div className="scCinemaWait"><i>🍿</i><b>CLIP-KINO</b></div>
+        <div className="scCinemaRow">
+          <div className="scCinemaTitle">{clip && <div key={clip.key}><b>🎬 {clip.title}</b>{clip.by && <span>Clip von {clip.by}</span>}</div>}</div>
+          <div className="scCinemaMore">{children}</div>
+          <div className="scCinemaEnd">{until > 0 && (left > 0 ? <>Weiter geht es in <b>{clockText(Math.ceil(left))}</b></> : "Gleich geht es weiter")}</div>
+        </div>
+      </div>
       {clip && !quiet && (
-        <iframe key={clip.key} title="Clip" allow="autoplay; encrypted-media" style={{ animationDelay: `0.7s, ${clip.seconds + 0.7}s` }}
+        <iframe className="scCinemaScreen" key={clip.key} title="Clip" allow="autoplay; encrypted-media" style={{ animationDelay: `${clip.seconds + 0.8}s` }}
           src={`https://clips.twitch.tv/embed?${new URLSearchParams({ clip: clip.id, parent: window.location.hostname, autoplay: "true", muted: String(muted), preload: "auto" })}`} />
       )}
-      {clip && <div className="scCinemaCard" key={`card-${clip.key}`}><b>🎬 {clip.title}</b>{clip.by && <span>Clip von {clip.by}</span>}</div>}
-      {until > 0 && <div className={`scCinemaEnd${low ? " low" : ""}`}>{left > 0 ? <>Weiter geht es in <b>{clockText(Math.ceil(left))}</b></> : "Gleich geht es weiter"}</div>}
-    </div>
+    </>
   );
 }
 
