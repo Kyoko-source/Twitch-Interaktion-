@@ -7,3 +7,4 @@ passlib[bcrypt]==1.7.4
 python-multipart==0.0.32
 tzdata==2025.2
 anthropic==2.21.0
+emoji==2.15.0

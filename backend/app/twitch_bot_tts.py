@@ -13,15 +13,17 @@ import unicodedata
 import wave
 from pathlib import Path
 
+import emoji
 import requests
 
 from . import stream_control
 from .twitch_bot_extras import foreign_link
 from .twitch_bot_store import Store, plain
 
+emoji.config.load_language("de")
 URL = os.getenv("TTS_URL", "http://tts:5000")
-VOICES = ("kerstin", "thorsten")
 MAX_CHARS, MAX_SECONDS, MAX_QUEUE = 200, 30, 60
+MAX_EMOJI = 10   # spoken per text; the same one several times in a row counts once
 KEEP = 600   # seconds a spoken text stays on the server
 # Never read aloud, on top of the channel's own list. Compared without spaces, accents and number tricks.
 NEVER = ("neger", "nigger", "nigga", "schwuchtel", "kanake", "hurensohn", "hurentochter", "missgeburt", "fotze", "spasti",
@@ -54,11 +56,30 @@ def forbidden(text: str, own: list[str]) -> bool:
     return any(w.startswith(bad) for bad in mine if bad for w in map(plain, text.split()))
 
 
+def name_emoji(text: str) -> str:
+    """"Hi 😂😂" -> "Hi , Gesicht mit Freudentränen, "."""
+    spoken: list[str] = []
+
+    def name(char: str, data: dict[str, str]) -> str:
+        word = data.get("de", data["en"]).strip(":").replace("_", " ")
+        # skin tones and the like say nothing when read aloud
+        word = re.sub(r"( und)? (helle|mittelhelle|mittlere|mitteldunkle|dunkle) hautfarbe", "", word, flags=re.I)
+        spoken.append(word)
+        return f", {word}, " if len(spoken) <= MAX_EMOJI else " "
+    text = re.sub(r"[\U0001F3FB-\U0001F3FF]", "", text)
+    seen = [e["emoji"] for e in emoji.emoji_list(text)]
+    for char in sorted(set(seen), key=len, reverse=True):
+        text = re.sub(rf"(?:{re.escape(char)}\s*){{2,}}", f"{char} ", text)
+    return emoji.replace_emoji(text, name)
+
+
 def clean(text: str) -> str:
-    """Only what can be spoken: no emoji, no control characters, no endless repetitions."""
+    """Only what can be spoken: emoji by name, no control characters, no endless repetitions."""
+    text = name_emoji(text[:MAX_CHARS])
     text = "".join(c if unicodedata.category(c)[0] in "LNP" or c in "+€$%=" else " " for c in text)
     text = re.sub(r"(.)\1{3,}", r"\1\1\1", re.sub(r"\d{7,}", lambda m: " ".join(m[0][:20]), text))
-    return " ".join(text.split())[:MAX_CHARS].strip()
+    text = re.sub(r"\s*,(\s*,)+", ",", " ".join(text.split()))
+    return re.sub(r",?\s+([.!?])", r"\1", re.sub(r"\s+,", ",", text)).strip(" ,")
 
 
 def folder(store: Store) -> Path:

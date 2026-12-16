@@ -38,8 +38,8 @@ class TtsTests(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def test_speaks_and_tidies_up(self):
-        speak(self.store, "Hallo 😂 Marelleeeeeeee!")
-        self.assertEqual(self.sent, [("kerstin", "Hallo Marelleee!")])
+        speak(self.store, "Hallo Marelleeeeeeee!")
+        self.assertEqual(self.sent, [("thorsten", "Hallo Marelleee!")])
         effect, seconds, name = self.events[0]
         self.assertEqual((effect, seconds), ("tts", 4))
         file = self.store.folder / "tts" / f"{name}.wav"
@@ -55,7 +55,7 @@ class TtsTests(unittest.TestCase):
         self.assertFalse(file.exists())
 
     def test_refuses(self):
-        for text in ("", "😂😂", "schau auf boese.example/x", "https://twitch.tv/mia", "du N3ger", "n e g e r", "HUUURENSOHN", "huren sohn", "Sieg  Heil", "niiiggger", "n!gga"):
+        for text in ("", "\u200b", "schau auf boese.example/x", "https://twitch.tv/mia", "du N3ger", "n e g e r", "HUUURENSOHN", "huren sohn", "Sieg  Heil", "niiiggger", "n!gga"):
             with self.assertRaises(TtsProblem, msg=text):
                 speak(self.store, text)
         self.seconds = 31
@@ -74,6 +74,10 @@ class TtsTests(unittest.TestCase):
         for text in ("Meine Gerda kommt weniger gern", "Das Wasser ist nass", "Wie geht es dir? 3 zu 1!", "Ich hab 100 % Glück", "Wir haben heute gewonnen, sieg!", "Ihr vergaßt das, vergiss es nicht", "Nigeria spielt gegen die Mongolei", "Wie kann er so rennen, Egon?"):
             self.assertFalse(forbidden(text, ["ass", "kaese"]), text)
             self.assertEqual(clean(text), text)
+        for text, words in (("Hi 😂😂 😂", "Hi, gesicht mit freudentränen"), ("🐔", "huhn"), ("Ich ❤️ dich 👋🏽!", "Ich, rotes herz, dich, winkende hand!"),
+                            ("👍👍🍕", "daumen hoch, pizza")):
+            self.assertEqual(clean(text).lower(), words.lower())
+        self.assertEqual(clean("🐔🍕" * 30).count("Pizza") + clean("🐔🍕" * 30).count("pizza"), 5)
         self.assertTrue(forbidden("So ein Käsebrot", ["kaese"]))
         self.assertEqual(len(clean("wort " * 100)), 199)
 
@@ -81,16 +85,16 @@ class TtsTests(unittest.TestCase):
         said, clock = [], [1000.0]
         bot = twitch_bot.Commands(self.store, lambda *a, **k: None, said.append, lambda: [], lambda: clock[0])
 
-        def chat(text, level=0, words=None):
+        def chat(text, level=0):
             clock[0] += 11
-            bot.message({"id": "m", "user": "u", "login": "u", "name": "Mia", "level": level, "text": text, "words": words or text})
+            bot.message({"id": "m", "user": "u", "login": "u", "name": "Mia", "level": level, "text": text})
         chat("!tts Hallo")
         self.assertEqual(self.sent, [], "only mods at first")
-        chat("!tts Hallo Kappa", 3, "!tts Hallo ")
-        self.assertEqual(self.sent[-1][1], "Hallo")
-        self.store.change(lambda s: s["tts"].update(who="alle", voice="thorsten"))
+        chat("!tts Hallo Kappa", 3)
+        self.assertEqual(self.sent[-1][1], "Hallo Kappa")
+        self.store.change(lambda s: s["tts"].update(who="alle", voice="kerstin"))
         chat("!tts eins"); chat("!tts zwei")
-        self.assertEqual(self.sent[-1], ("thorsten", "eins"))
+        self.assertEqual(self.sent[-1], ("kerstin", "eins"))
         self.assertIn("Sekunden", said[-1])
         clock[0] += 30
         chat("!tts www.boese.example")

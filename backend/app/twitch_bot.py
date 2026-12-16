@@ -124,10 +124,7 @@ class Commands:
             return
         self.extras.arrive(settings, message)
         if message["text"].startswith("!"):
-            text = message["text"]
-            if text.lower().startswith("!tts "):   # emotes are not read aloud
-                text = message.get("words") or text
-            self.handle(message["user"], text, message["level"], message["name"])
+            self.handle(message["user"], message["text"], message["level"], message["name"])
 
     def play(self, word: str, who: str, sign: str = "") -> bool:
         """An effect or sound that did not come from a command: greeting, entrance, channel points."""
