@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from . import ratelimit
 from .auth import require_admin
 from .economy import economy
+from .twitch_bot_party import party_stop
 from .twitch_bot_show import overlay
 from .twitch_bot_store import Store
 
@@ -65,6 +66,11 @@ def board() -> dict[str, Any]:
 
 def add_event(effect: str, duration: int, video: str | None = None, sound: str | None = None) -> dict[str, Any]:
     """Puts an effect on stream; used by the admin area and the Twitch chat bot."""
+    if effect == "stop":
+        try:
+            party_stop(Store())
+        except sqlite3.Error:
+            pass   # stopping the effects matters more
     with economy().connection(write=True) as db:
         ensure_table(db)
         cur = db.execute("INSERT INTO stream_events(effect, duration, video, sound, created) VALUES (?, ?, ?, ?, ?)",

@@ -9,6 +9,7 @@ import time
 from typing import Any, Callable
 
 from .twitch_bot_client import log
+from .twitch_bot_party import on_stream
 from .twitch_bot_spotify import SongProblem, Spotify, uris
 from .twitch_bot_store import Store
 
@@ -182,8 +183,8 @@ def overlay(store: Store) -> dict[str, Any]:
     now = time.time()
     with store.db() as db:
         s = store._settings(db)
-        song, goal, raffle = (store._get(db, key) for key in ("song", "goal", "raffle"))
-    answer: dict[str, Any] = {"song": None, "goal": None, "raffle": None}
+        song, goal, raffle, party = (store._get(db, key) for key in ("song", "goal", "raffle", "party"))
+    answer: dict[str, Any] = {"song": None, "goal": None, "raffle": None, "party": on_stream(party, s["party"])}
     if s["songs"]["show"] and song and now - song["at"] < FRESH:
         answer["song"] = {**{k: song[k] for k in ("title", "artist", "cover", "by")}, "corner": s["songs"]["corner"]}
     if s["goal"]["on"]:

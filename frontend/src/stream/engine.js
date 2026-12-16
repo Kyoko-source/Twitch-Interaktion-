@@ -652,6 +652,8 @@ export class StreamFx {
     if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.frame); }
   }
 
+  end(key) { for (const fx of this.active) if (fx.key === key) fx.dur = Math.min(fx.dur, fx.t); }
+
   stop() { for (const fx of this.active) fx.dur = Math.min(fx.dur, fx.t); }
 
   frame(now) {

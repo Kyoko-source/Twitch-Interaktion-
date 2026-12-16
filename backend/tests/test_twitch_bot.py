@@ -136,10 +136,10 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.fired, [("pizza",)])
         self.chat("!effekte")
         self.assertNotIn("!konfetti ", " ".join(self.said) + " ")
-        self.chat("!befehl neu party !konfetti", level=3)
-        self.chat("!party")
+        self.chat("!befehl neu fete !konfetti", level=3)
+        self.chat("!fete")
         self.assertEqual(self.fired[-1], ("confetti-cannon",), "still usable inside own commands")
-        self.assertEqual([r["text"] for r in self.store.recent()], ["!party", "!pizza"])
+        self.assertEqual([r["text"] for r in self.store.recent()], ["!fete", "!pizza"])
 
     def test_counters_quotes_and_shoutouts(self):
         for text in ("!tode", "!tode", "!tode -", "!tode 7", "!zitat neu Das  war Absicht", "!so @Mia", "!so", "!zitat weg 9"):

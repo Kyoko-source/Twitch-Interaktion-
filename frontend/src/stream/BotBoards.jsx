@@ -4,6 +4,16 @@ import React, { useEffect, useRef, useState } from "react";
 
 const DRAW = 7000, SHOW = 14000, TOO_OLD = 15;   // ms, ms, seconds
 
+/** Colours that flow over the whole picture. Slow on purpose: fast flashing can trigger seizures. */
+export function PartyLight({ filter, seconds }) {
+  return (
+    <div className={`scParty ${filter}`} style={{ animationDuration: `${seconds}s` }}>
+      {filter !== "aus" && <i />}
+      <b>🪩 PARTY! 🪩</b>
+    </div>
+  );
+}
+
 export function Song({ song, size }) {
   return (
     <div className="scSong" key={`${song.title}${song.artist}`} style={{ zoom: size }}>

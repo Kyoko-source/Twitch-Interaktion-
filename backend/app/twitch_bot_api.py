@@ -22,6 +22,7 @@ from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
+from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -274,6 +275,17 @@ class Sizes(BaseModel):
     effects: int = Field(ge=50, le=250)
 
 
+class Party(BaseModel):
+    who: Who
+    seconds: int = Field(ge=SHORTEST, le=LONGEST)
+    volume: int = Field(ge=30, le=100)
+    filter: Literal["aus", "leicht", "mittel", "stark"]
+
+
+class PartyStep(BaseModel):
+    on: bool
+
+
 class RaffleStep(BaseModel):
     do: Literal["start", "draw", "stop"]
     prize: str = Field(default="", max_length=200)
@@ -352,6 +364,7 @@ def state(session: str) -> dict[str, Any]:
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT,
                   "seesQueue": "user-read-playback-state" in spotify.get("scope", "")},
         "sizes": settings["sizes"],
+        "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
                    "names": list(raffle.get("entries", {}).values()), "winner": raffle.get("winner", "")},
@@ -538,6 +551,20 @@ def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
 @router.put("/sizes")
 def save_sizes(body: Sizes, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s["sizes"].update(body.model_dump()))
+
+
+@router.put("/party")
+def save_party(body: Party, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["party"].update(body.model_dump()))
+
+
+@router.post("/party")
+def lead_party(body: PartyStep, session: str = Depends(token)) -> dict[str, Any]:
+    if body.on:
+        party_start(store(), store().settings()["party"]["seconds"])
+    else:
+        party_stop(store())
+    return state(session)
 
 
 @router.put("/goal")

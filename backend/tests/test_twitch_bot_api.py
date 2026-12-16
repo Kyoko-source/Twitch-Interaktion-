@@ -63,6 +63,15 @@ class BotApiTests(unittest.TestCase):
         foreign = {"Authorization": f"Bearer {self.store.open_session('ehemalig')}"}
         self.assertEqual(self.client.get("/api/bot/state", headers=foreign).status_code, 401)
 
+    def test_party(self):
+        rules = {"who": "subs", "seconds": 120, "volume": 100, "filter": "stark"}
+        self.assertEqual(self.client.put("/api/bot/party", headers=self.auth, json=rules).json()["party"], {**rules, "left": 0, "problem": ""})
+        self.assertEqual(self.client.put("/api/bot/party", headers=self.auth, json={**rules, "seconds": 9999}).status_code, 422)
+        self.assertGreater(self.client.post("/api/bot/party", headers=self.auth, json={"on": True}).json()["party"]["left"], 115)
+        with patch.object(stream_control, "Store", lambda: self.store):
+            self.client.post("/api/bot/fire", headers=self.auth, json={"name": "stopp"})
+        self.assertEqual(self.client.get("/api/bot/state", headers=self.auth).json()["party"]["left"], 0, "stopping everything also ends the party")
+
     def test_sizes(self):
         sizes = self.client.get("/api/bot/state", headers=self.auth).json()["sizes"]
         self.assertEqual(set(sizes.values()), {100})

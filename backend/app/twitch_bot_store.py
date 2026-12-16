@@ -19,13 +19,14 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "entrances": {}, "guard": {"links": False, "spam": False, "allowed": ["twitch.tv", "my-aviary.de"]},
                             "rewards": {}, "songs": {"on": True, "who": "alle", "pause": 120, "show": False, "corner": "unten-links"},
                             "goal": {"on": False, "target": 300, "label": "Gemeinsames Ziel", "action": "feuerwerk", "place": "oben"}, "raffle": {"who": "alle"},
+                            "party": {"who": "mods", "seconds": 60, "volume": 80, "filter": "mittel"},
                             # percent of the normal size on stream
                             "sizes": {"counters": 100, "song": 100, "goal": 100, "raffle": 100, "draw": 100, "video": 100, "words": 100, "effects": 100},
                             "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []},
                             "video": {"on": True, "seconds": 30, "volume": 50, "small": False},
                             # how viewers fire effects and sounds; cooldowns: seconds per reward (twitch_bot_rewards.py)
                             "fx": {"chat": True, "points": False, "cooldowns": {}}, "stats": {"summary": True}, "people": []}   # people: former bot accounts, may still use the program
-GROUPS = ("sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats")   # fixed fields inside, so new ones get their default
+GROUPS = ("party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 

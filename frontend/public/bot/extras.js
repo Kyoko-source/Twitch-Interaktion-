@@ -10,6 +10,7 @@ const EXTRAS = {
   welcome: ["👋", "Begrüßung", "Neue begrüßen, Stammgäste mit Sound", () => `${state.welcome.on ? "An" : "Aus"}${state.entrances.length ? ` · Auftritte: ${state.entrances.length}` : ""}`],
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
+  party: ["🪩", "Partymodus", "Disco, bunte Farben und laute Musik", () => (state.party.left ? `Läuft noch ${state.party.left} Sek.` : "!party")],
   goal: ["🎯", "Gemeinsames Ziel", "Der Chat füllt zusammen einen Balken", () => (state.goal.on ? `${state.goal.n} von ${state.goal.target}` : "Aus")],
   raffle: ["🎟️", "Verlosung", "Mitmachen mit !los, der Bot zieht live", () => (state.raffle.open ? `Läuft: ${state.raffle.names.length} dabei` : state.raffle.winner ? `Gewonnen: ${state.raffle.winner}` : "Keine")],
   tts: ["🗣️", "Vorlesen", "Eine Stimme liest Texte aus dem Chat vor", () => (state.tts.on ? "An" : "Aus")],
@@ -159,6 +160,21 @@ const SUBPAGES = {
       el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Spotify-Konto"), el("p", { className: "soft" }, `Verbunden mit ${s.account}. Spotify verlangt alle 6 Monate eine neue Anmeldung.`)),
         el("button", { className: "btn", onclick: () => connectSpotify(s.clientId) }, "Neu verbinden"),
         el("button", { className: "btn danger", onclick: () => { if (confirm("Spotify wirklich trennen?")) act("DELETE", "spotify", undefined, "Getrennt"); } }, "Trennen")),
+    ];
+  },
+  party: () => {
+    const p = state.party, save = (change) => submit("PUT", "party", { who: p.who, seconds: p.seconds, volume: p.volume, filter: p.filter, ...change });
+    const choices = (title, key, options) => pick(title, p[key], options.some(([v]) => v === p[key]) ? options : [...options, [p[key], String(p[key])]], (v) => save({ [key]: v }));
+    return [
+      el("p", { className: "soft" }, "Disco im ganzen Bild, wechselnde Farben und laute Spotify-Musik. Danach ist die Musik wieder so laut wie vorher."),
+      el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", { className: "flat" }, p.left ? `🪩 Party läuft, noch ${p.left} Sekunden` : "🪩 Party starten"),
+        el("p", { className: "soft" }, p.problem || (state.songs.connected ? "Im Chat: !party, !party 90, !party 2m und !party stopp." : "Spotify ist nicht verbunden. Die Disco bringt dann ihre eigene Musik mit."))),
+        p.left ? el("button", { className: "btn danger", onclick: () => act("POST", "party", { on: false }, "Party vorbei") }, "Beenden") : el("button", { className: "btn main", onclick: () => act("POST", "party", { on: true }, "PARTY! 🎉") }, "Party!")),
+      choices("Wie lange, wenn nichts dabeisteht?", "seconds", [[30, "30 Sekunden"], [60, "1 Minute"], [120, "2 Minuten"], [300, "5 Minuten"]]),
+      choices("Wie laut wird Spotify?", "volume", [[60, "60 %"], [80, "80 %"], [100, "100 %, volle Lautstärke"]]),
+      choices("Wie kräftig sind die Farben?", "filter", [["aus", "Nur Disco"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["stark", "Stark"]]),
+      pick("Wer darf !party schreiben?", p.who, PEOPLE, (who) => save({ who })),
+      el("p", { className: "soft" }, "Für Zuschauer liegen 5 Minuten zwischen zwei Partys. Mods dürfen jederzeit."),
     ];
   },
   goal: () => {

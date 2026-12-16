@@ -27,9 +27,10 @@ from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_rewards import RewardSync
+from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
 from .twitch_bot_spotify import SongProblem, Spotify, title
-from .twitch_bot_stats import BOTS, Stats, on_follow, on_moderation, on_notice
+from .twitch_bot_stats import BOTS, Stats, on_follow, on_moderation, on_notice, some
 from .twitch_bot_tts import TtsProblem, speak
 from .twitch_bot_video import VideoProblem, settle_clips, share
 from .twitch_bot_store import Store, plain, put_command
@@ -67,7 +68,7 @@ SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
-            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung"}
+            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -193,6 +194,8 @@ class Commands:
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
         elif word == "los":
             self.enter_raffle(user_id, level, name)
+        elif word == "party":
+            self.party(user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
         elif word == "stats":
@@ -382,6 +385,35 @@ class Commands:
             self.say("Wer verlost, macht nicht mit. 😄")
         elif self.may(user_id, level, self.settings["raffle"]["who"]):
             self.raffle.join(user_id, name)
+
+    def party(self, user_id: str, rest: str, level: int) -> None:
+        """!party, !party 90, !party 2m, !party stopp"""
+        rules = self.settings["party"]
+        if not self.may(user_id, level, rules["who"]):
+            return
+        left = party_left(self.store)
+        if rest.lower() in ("stopp", "stop", "aus"):
+            if level >= 3 and left > 0:
+                party_stop(self.store)
+                self.say("Party vorbei. 😴")
+            return
+        if level < 3:
+            wait = left if left > 0 else self.store.get("party_last").get("end", 0) + REST - time.time()
+            if wait > 0:
+                self.info("party-wait", 0, lambda: ["Die Party läuft doch schon! 🪩" if left > 0 else f"Alle müssen kurz verschnaufen. Die nächste Party geht in {some(int(wait // 60) + 1, 'Minute', 'Minuten')}."])
+                return
+        seconds = seconds_of(rest) if rest else rules["seconds"]
+        if not seconds:
+            self.info("party-help", level, lambda: ["So geht's: !party 60 (Sekunden) oder !party 2m, höchstens 10 Minuten · !party stopp"])
+            return
+        party_start(self.store, seconds)
+        self.stats.add("effect", "🪩 Party")
+        self.stats.did(user_id, self.login, self.who)
+        self.store.add_log(self.who, f"🪩 !party {seconds}")
+        if level >= 3:
+            self.stats.mod(self.who, "Befehl", detail=f"!party {rest}")
+        length = some(seconds // 60, "Minute", "Minuten") if seconds % 60 == 0 else some(seconds, "Sekunde", "Sekunden")
+        self.say(f"🪩 PARTY! {length} lang! 🎉 Alle tanzen! 💃🕺")
 
     def goal_lines(self) -> list[str]:
         goal = self.settings["goal"]
@@ -733,5 +765,6 @@ if __name__ == "__main__":
         log("Kanal gespeichert.")
     else:
         threading.Thread(target=keep, args=("channel",), daemon=True).start()
+        threading.Thread(target=watch_party, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")

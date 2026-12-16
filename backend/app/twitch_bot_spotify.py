@@ -123,6 +123,8 @@ class Spotify:
                 return {}
         if r.status_code == 404 and path.startswith("me/player"):
             raise SongProblem("Auf Spotify läuft gerade nichts. Erst ein Lied starten, dann gehen Wünsche.")
+        if r.status_code == 403 and path.endswith("volume"):
+            raise SongProblem("Auf diesem Gerät geht das nicht.")
         if r.status_code == 403:
             raise SongProblem("Spotify erlaubt das nicht. Das Konto braucht Premium.")
         if r.status_code in (400, 404):

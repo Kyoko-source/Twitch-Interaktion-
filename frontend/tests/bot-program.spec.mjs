@@ -30,6 +30,7 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
+    party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", left: 0, problem: "" },
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100 },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
@@ -55,6 +56,7 @@ async function server(page) {
     }
     if (path === "stats" && request.method() === "GET") return route.fulfill({ json: numbers(new URL(request.url()).searchParams) });
     if (path === "stats") state.stats = body;
+    if (path === "party") Object.assign(state.party, "on" in body ? { left: body.on ? 60 : 0 } : body);
     if (path === "sizes") state.sizes = body;
     if (path === "goal") Object.assign(state.goal, body);
     if (path === "raffle" && body.do === "start") Object.assign(state.raffle, { id: "r", open: true, prize: body.prize, names: ["Mia<b>", "Ben"] });
@@ -478,4 +480,20 @@ test("sizes: the sliders move the real overlay in the preview and stay on the sc
   await page.waitForTimeout(2500);
   if (SHOTS) await page.locator("iframe.preview").screenshot({ path: `${SHOTS}/sizes-effects.png` });
   expect(errors).toEqual([]);
+});
+
+test("party mode in the program", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state } = await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Extras" }).click();
+  await page.locator("#extra-party").click();
+  await page.getByRole("button", { name: "Party!", exact: true }).click();
+  await expect(page.getByText("Party läuft, noch 60 Sekunden")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/party.png` });
+  await page.getByRole("button", { name: "Beenden" }).click();
+  await page.getByRole("button", { name: /100 %/ }).click();
+  await page.getByRole("button", { name: "Stark" }).click();
+  await page.getByRole("button", { name: "2 Minuten" }).click();
+  await expect.poll(() => state.party).toMatchObject({ volume: 100, filter: "stark", seconds: 120, left: 0 });
 });

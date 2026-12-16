@@ -92,6 +92,29 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("party mode: disco and changing colours for exactly as long as it lasts", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), end = Date.now() + 9000, light = page.locator(".scParty i");
+    fire.board({ party: { id: "p1", left: 8, beat: false, filter: "mittel" } });
+    await page.goto("/stream/control");
+    await expect(light).toHaveCount(1);
+    await page.waitForTimeout(1500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/party-1.png` });
+    const color = () => light.evaluate((n) => getComputedStyle(n).backgroundColor), first = await color();
+    const pixels = () => page.locator(".scCanvas").evaluate((c) => { const d = c.getContext("2d").getImageData(c.width / 2 - 50, 60, 100, 100).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return n; });
+    expect(await pixels()).toBeGreaterThan(0);
+    fire.board({ party: { id: "p1", left: 5, beat: false, filter: "mittel" } });   // counting down does not restart it
+    await page.waitForTimeout(3500);
+    expect(await color()).not.toBe(first);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/party-2.png` });
+    await page.waitForTimeout(Math.max(0, end - Date.now()));
+    fire.board({ party: null });
+    await expect(light).toHaveCount(0);
+    await expect.poll(pixels, { timeout: 5000 }).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test("reads texts aloud one after the other and stops on command", async ({ page }) => {
     const fire = feed(page), asked = [], id = (c) => c.repeat(32);
     const wav = Buffer.alloc(44 + 8000 * 4);   // 2 s of silence, 8 kHz, 16 bit

@@ -7,7 +7,7 @@ import { StreamAudio } from "./audio.js";
 import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
-import { Goal, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
+import { Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
@@ -173,9 +173,12 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
-          setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+          setBoard((old) => {
+            if (next.party && old.party?.id === next.party.id) next.party = old.party;   // "left" counts down, that is not news
+            return JSON.stringify(old) === JSON.stringify(next) ? old : next;
+          });
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
           for (const event of sample ? [] : data.events || []) {
             if (event.id <= lastId.current) continue;
@@ -201,6 +204,19 @@ export function StreamControlOverlay() {
   // OBS keeps a browser source open for weeks: load the new version after a website update, but
   // never while something is playing.
   const busy = useRef(false);
+  // Party mode: lasts as long as the server says, so it also survives a reload of the browser source.
+  const [party, setParty] = useState(null);
+  const partyId = board.party?.id || "";
+  useEffect(() => {
+    if (!partyId || sample) return undefined;
+    const { left, beat, filter } = board.party, key = `party-${partyId}`;
+    audio.ensure();
+    engine.current?.add("disco", left, key);
+    const stop = beat ? audio.start("disco", left) : null;
+    setParty({ id: partyId, seconds: left, filter });
+    return () => { stop?.(); engine.current?.end(key); setParty(null); };
+  }, [partyId]);   // eslint-disable-line react-hooks/exhaustive-deps -- one start per party
+
   const [drawing, endDrawing] = useDrawing(board.raffle);
   // The bot program shows this page as a preview and says which slider is being moved.
   const [moved, setMoved] = useState({ sizes: null, part: "", n: 0 });
@@ -219,7 +235,7 @@ export function StreamControlOverlay() {
     setLayers([]);
     play({ id: `sample-${moved.n}`, effect, duration: 5 });
   }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -240,6 +256,7 @@ export function StreamControlOverlay() {
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
+      {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt).map((corner) => (

@@ -292,7 +292,7 @@ function pageSettings() {
 async function refresh() {
   if (!session) return;
   // On the settings page only what is shown there counts, or a busy chat would reload the preview all the time.
-  const shown = () => JSON.stringify([{ ...state, now: 0, ...(page === "settings" && { recent: 0, goal: 0, raffle: 0, counters: 0, quotes: 0 }) }, offline]);
+  const shown = () => JSON.stringify([{ ...state, now: 0, ...(page === "settings" && { recent: 0, goal: 0, raffle: 0, party: 0, counters: 0, quotes: 0 }) }, offline]);
   const before = shown();
   try { state = await call("GET", "state"); offline = false; }
   catch (error) {
