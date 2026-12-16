@@ -526,6 +526,13 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await expect(page.locator("#scene-s2")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#scene-s1")).toHaveAttribute("aria-pressed", "false");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck.png` });
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.locator("#scene-s3").click();
+  await page.getByRole("button", { name: "Pink" }).click();
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await page.getByRole("button", { name: "Fertig" }).click();
+  expect(await page.evaluate(() => window.fake.active)).toBe("s2");   // editing does not switch
+  await expect(page.locator("#scene-s3")).toHaveClass(/c-pink/);
   await page.evaluate(() => { window.fake.active = "s3"; });   // switched in Streamlabs itself
   await expect(page.locator("#scene-s3")).toHaveAttribute("aria-pressed", "true");
   await page.reload();   // stays connected
@@ -533,4 +540,51 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
   await page.getByRole("button", { name: "Trennen" }).click();
   await expect(page.locator("#deck-connect")).toBeVisible();
+  await expect(page.getByText("dafür gibt es ein neues Programm")).toBeVisible();   // version 1 has no own buttons
+});
+
+test("streamdeck: own buttons for links and programs", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.addInitScript(() => {   // what the Windows program does
+    const heard = [], fake = window.fake = { asked: [], buttons: [] };
+    window.streamdeck = 2;
+    Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      fake.asked.push(ask);
+      const data = { deck: true, buttons: fake.buttons };
+      if (ask.deck === "press") return;
+      if (ask.deck === "file") { delete data.buttons; data.picked = "C:\\Spiele\\Mein Spiel.lnk"; }
+      if (ask.deck === "save" && !ask.target) { delete data.buttons; data.error = "Trag einen Link oder einen Pfad ein."; }
+      else if (ask.deck === "save") { data.saved = ask.id || `b${fake.buttons.length}`; fake.buttons = data.buttons = [...fake.buttons.filter((b) => b.id !== ask.id), { id: ask.id || `b${fake.buttons.length}`, name: ask.name, target: ask.target, kind: ask.target[1] === ":" ? "file" : "link" }]; }
+      if (ask.deck === "remove") { data.saved = true; fake.buttons = data.buttons = fake.buttons.filter((b) => b.id !== ask.id); }
+      heard.forEach((f) => f({ data: structuredClone(data) }));
+    }, 20) } } });
+  });
+  await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Streamdeck" }).click();
+  await page.locator("#deck-add").click();
+  await page.locator("#deck-save").click();
+  await expect(page.getByText("Trag einen Link oder einen Pfad ein.")).toBeVisible();
+  await page.locator("#deck-target").fill("twitch.tv/einsmarello");
+  await page.locator("#deck-name").fill("Mein <b>Kanal</b>");
+  await page.waitForTimeout(5500);   // the regular refresh must not eat what was typed
+  await expect(page.locator("#deck-name")).toHaveValue("Mein <b>Kanal</b>");
+  await page.keyboard.press("Enter");
+  await page.locator("#deck-add").click();
+  await page.getByRole("button", { name: "Programm oder Datei suchen" }).click();
+  await expect(page.locator("#deck-name")).toHaveValue("Mein Spiel");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-form.png` });
+  await page.getByRole("button", { name: "Blau" }).click();
+  await expect(page.locator("#deck-name")).toHaveValue("Mein Spiel");
+  await page.locator("#deck-save").click();
+  await page.getByRole("button", { name: "Mein Spiel" }).click();
+  await expect.poll(() => page.evaluate(() => window.fake.asked.at(-1))).toEqual({ deck: "press", id: "b1" });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-own.png` });
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.getByRole("button", { name: "Mein <b>Kanal</b>" }).click();
+  await page.getByRole("button", { name: "Löschen" }).click();
+  await expect(page.locator(".scene.c-blau")).toHaveCount(1);
+  await expect(page.locator(".scene.edit")).toHaveCount(1);
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await expect(page.locator(".scene.edit")).toHaveCount(0);
 });

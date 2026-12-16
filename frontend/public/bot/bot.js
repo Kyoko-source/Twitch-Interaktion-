@@ -134,7 +134,7 @@ function leave() {
 
 function go(id) {
   if (!leave()) return;
-  page = id; search = ""; sub = ""; link = null;
+  page = id; search = ""; sub = ""; link = null; deck.form = null; deck.edit = false;
   if (id === "stats") loadNumbers();
   if (id === "deck") lookAtDeck(true);
   render();

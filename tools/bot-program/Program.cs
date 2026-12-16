@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Fyokos Handlanger")]
 [assembly: AssemblyProduct("Fyokos Handlanger")]
 [assembly: AssemblyDescription("Steuerung für den Twitch-Bot")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 static class Program
 {
@@ -143,13 +143,16 @@ class BotWindow : Form
         {
             if (!a.IsSuccess && a.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Offline();
         };
-        // The page "Streamdeck" asks for the scenes of Streamlabs on this PC.
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 1;");
+        // The page "Streamdeck": scenes of Streamlabs on this PC and the user's own buttons.
+        DeckButtons buttons = new DeckButtons(this, Path.GetDirectoryName(data));
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 2;");
         web.WebMessageReceived += async delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
         {
             if (!a.Source.StartsWith(Home, StringComparison.Ordinal)) return;
             string ask = a.WebMessageAsJson;
             string answer = await Task.Run(delegate { return Streamlabs.Answer(ask); });
+            if (IsDisposed) return;
+            if (answer == null) answer = buttons.Answer(ask);   // back on the window's thread, it may open dialogs
             if (answer != null && !IsDisposed) web.PostWebMessageAsJson(answer);
         };
         web.Navigate(Home);

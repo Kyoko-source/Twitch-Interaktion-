@@ -161,3 +161,17 @@ input[type=number] { width: 130px; padding: 11px 14px; border: 1px solid var(--l
 .scene.soon { border-color: var(--main); opacity: .7; }
 .steps { margin: 0 0 18px; padding-left: 22px; }
 a.btn { display: inline-block; text-decoration: none; }
+.scene img { width: 40px; height: 40px; }
+.scene .sign { font-size: 30px; line-height: 1; }
+.c-rot { --tint: #9c2836; } .c-orange { --tint: #a04a12; } .c-gelb { --tint: #806000; } .c-gruen { --tint: #24703f; } .c-tuerkis { --tint: #0f6b70; }
+.c-blau { --tint: #2455a8; } .c-lila { --tint: #6b35b5; } .c-pink { --tint: #a82a74; } .c-grau { --tint: #565168; }
+.scene[class*=" c-"] { border-color: var(--tint); background: var(--tint); }
+.scene[class*=" c-"]:hover { border-color: #fff9; }
+.scene[class*=" c-"][aria-pressed=true] { border-color: var(--good); box-shadow: 0 0 0 3px var(--good); }
+.scene[class*=" c-"][aria-pressed=true] small { color: #fff; }
+.colors { display: flex; gap: 10px; flex-wrap: wrap; }
+.color { width: 44px; height: 44px; border: 2px solid var(--line); border-radius: 12px; background: var(--tint, var(--card)); }
+.color[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 2px var(--main); }
+.scene.add { border-style: dashed; background: none; color: var(--soft); }
+.scene.edit { border-color: #6b57a5; }
+.pickers { margin-top: 12px; }
