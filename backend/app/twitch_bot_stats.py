@@ -24,6 +24,7 @@ AGAIN = 900                # back on air within this time: still the same broadc
 KEEP_MODS = 180            # days
 # Counted names that are shown as "most popular" lists.
 LISTS = ("effect", "sound", "song", "reward", "command", "video", "raid")
+NAMED = ("follow", "sub", "gift", "duel")   # counted with the name of the viewer, for the credits
 TOTALS = {"message": "messages", "new": "new", "effect": "effects", "sound": "sounds", "song": "songs", "tts": "tts", "video": "videos",
           "reward": "rewards", "command": "commands", "mod": "mods", "follow": "follows", "sub": "subs", "gift": "gifts", "bits": "bits", "raid": "raids"}
 TABLES = """
@@ -126,9 +127,21 @@ class Stats:
         self.counts.clear()
         self.people.clear()
 
-    def forget(self, user: str) -> None:
-        self.people.pop(user, None)
+    def public(self, user: str, name: str) -> str:
+        """The name as it may be shown on stream; nothing for whoever does not want to be counted."""
         with self.db() as db:
+            return "" if db.execute("SELECT 1 FROM forgotten WHERE user=?", (user,)).fetchone() else name
+
+    def forget(self, user: str) -> None:
+        self.flush()
+        with self.db() as db:
+            known = db.execute("SELECT name FROM person_name WHERE user=?", (user,)).fetchone()
+            if known:   # still counts as a follower, but without the name
+                args = (known[0], *NAMED)
+                rows = db.execute("SELECT day, stream, kind, n FROM stat WHERE name=? AND kind IN (?, ?, ?, ?)", args).fetchall()
+                db.execute("DELETE FROM stat WHERE name=? AND kind IN (?, ?, ?, ?)", args)
+                for day, stream, kind, n in rows:
+                    db.execute("INSERT INTO stat VALUES (?, ?, ?, '', ?) ON CONFLICT DO UPDATE SET n = n + excluded.n", (day, stream, kind, n))
             db.execute("DELETE FROM person WHERE user=?", (user,))
             db.execute("DELETE FROM person_name WHERE user=?", (user,))
             db.execute("INSERT OR IGNORE INTO forgotten VALUES (?)", (user,))
@@ -287,18 +300,19 @@ class Stats:
 # ---- What Twitch reports besides the chat ----
 
 def on_follow(event: dict[str, Any], stats: Stats) -> None:
-    stats.add("follow")
+    stats.add("follow", stats.public(event.get("user_id") or "", event.get("user_name") or ""))
 
 
 def on_notice(event: dict[str, Any], stats: Stats) -> None:
     """Subs, gifts and raids. Notices of the other channels in a shared chat have their own names and are left out."""
     kind = event.get("notice_type")
+    name = "" if event.get("chatter_is_anonymous") else stats.public(event.get("chatter_user_id") or "", event.get("chatter_user_name") or "")
     if kind in ("sub", "resub"):
-        stats.add("sub")
+        stats.add("sub", name)
     elif kind == "community_sub_gift":
-        stats.add("gift", n=int(event[kind].get("total") or 1))
+        stats.add("gift", name, n=int(event[kind].get("total") or 1))
     elif kind == "sub_gift" and not event[kind].get("community_gift_id"):   # otherwise already part of the bundle
-        stats.add("gift")
+        stats.add("gift", name)
     elif kind == "raid":
         stats.add("raid", event[kind].get("user_name") or "")
 

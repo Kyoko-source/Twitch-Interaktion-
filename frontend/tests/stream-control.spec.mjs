@@ -304,6 +304,71 @@ test.describe("overlay", () => {
   });
 });
 
+test.describe("breaks", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const now = () => Date.now() / 1000;
+
+  test("timer counts down, stands still while paused, and up", async ({ page }) => {
+    const fire = feed(page), clock = { id: "a", label: "Pause <b>", place: "oben-rechts", mode: "down", zero: now() + 63, value: null };
+    fire.board({ clock });
+    await page.goto("/stream/control");
+    const text = page.locator(".scClock b");
+    await expect(text).toHaveText(/^(1:0[0-3]|0:59)$/);
+    await expect(page.locator(".scClock span")).toHaveText("Pause <b>");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/clock.png` });
+    fire.board({ clock: { ...clock, zero: now() + 2 } });
+    await expect(page.locator(".scClock.soon")).toBeVisible();
+    await expect(page.locator(".scClock.done b")).toHaveText("0:00", { timeout: 6000 });
+    fire.board({ clock: { ...clock, zero: null, value: 125.2 } });
+    await expect(text).toHaveText("⏸ 2:06");
+    fire.board({ clock: { ...clock, mode: "up", place: "mitte", zero: now() - 3700 } });
+    await expect(page.locator(".scClockMid b")).toHaveText(/^1:01:4\d$/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/clock-mid.png` });
+    fire.board({ clock: null });
+    await expect(page.locator(".scClock")).toHaveCount(0);
+  });
+
+  test("clip cinema plays what the server says, reports it, and gives way to adverts", async ({ page }) => {
+    const fire = feed(page), asked = [];
+    page.on("request", (r) => { if (r.url().includes("/api/stream-control?")) asked.push(new URL(r.url()).search); });
+    await page.route("https://clips.twitch.tv/**", (route) => route.fulfill({ contentType: "text/html", body: "<body style='background:#264'>" }));
+    const clip = { key: "k1", id: "Slug-1_a", title: "Das <i>war</i> knapp", by: "Mia", seconds: 30 };
+    fire.board({ cinema: { id: "c1", until: now() + 300, clip: null } });
+    await page.goto("/stream/control");
+    await expect(page.getByText("CLIP-KINO")).toBeVisible();
+    fire.board({ cinema: { id: "c1", until: now() + 300, clip } });
+    const frame = page.locator(".scCinema iframe");
+    await expect(frame).toHaveAttribute("src", /embed\?clip=Slug-1_a&parent=127\.0\.0\.1&autoplay=true&muted=false/);
+    await page.waitForTimeout(2500);
+    await expect(page.locator(".scCinemaCard")).toContainText("Das <i>war</i> knapp");
+    await expect(page.locator(".scCinemaCard")).toContainText("Clip von Mia");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema.png` });
+    expect(asked).toContain("?cinema=c1");
+    fire("ad", { video: "after-play" });
+    await expect(page.locator(".scAd")).toHaveCount(1, { timeout: 4000 });
+    await expect(frame).toHaveCount(0);
+    fire("ad-stop");
+    await expect(frame).toHaveCount(1, { timeout: 4000 });
+    fire.board({});
+    await expect(page.locator(".scCinema")).toHaveCount(0);
+  });
+
+  test("credits roll and stop on the last words", async ({ page }) => {
+    const fire = feed(page), names = Array.from({ length: 40 }, (_, i) => `Zuschauer_${i}`);
+    const credits = { channel: "einsmarello", title: "Horror <b>", game: "After Play", date: "16.12.2026", ending: "Danke! 💜", speed: "schnell",
+      sections: [{ title: "💜 Neue Follower", names: ["Mia", "Ben<i>"] }, { title: "🏆 Fleißigste im Chat", names: ["Mia · 240 Nachrichten"] }, { title: "🎬 Im Chat dabei", names }], numbers: [{ n: 1284, label: "Nachrichten" }, { n: 41, label: "Leute im Chat" }] };
+    await page.route("**/api/stream-control/credits", (route) => route.fulfill({ json: { credits } }));
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("credits");
+    await expect(page.locator(".scCredits h1")).toHaveText("einsmarello", { timeout: 4000 });
+    for (const [n, wait] of [[1, 6500], [2, 6000]]) { await page.waitForTimeout(wait); if (SHOTS) await page.screenshot({ path: `${SHOTS}/credits-${n}.png` }); }
+    await expect.poll(async () => Math.abs(Math.round((await page.locator(".scRoll footer").boundingBox()).y)), { timeout: 30000 }).toBe(0);
+    fire("credits-stop");
+    await expect(page.locator(".scCredits")).toHaveCount(0, { timeout: 4000 });
+  });
+});
+
 function silence(seconds) {
   const wav = Buffer.alloc(44 + 8000 * 2 * seconds);
   wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);

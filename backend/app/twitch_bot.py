@@ -26,6 +26,9 @@ from websockets.sync.client import connect
 from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
+from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
+from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
+from .twitch_bot_credits import credits_prepare
 from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
@@ -69,7 +72,7 @@ SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
-            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party",
+            "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh"}
 
 
@@ -435,6 +438,8 @@ class Commands:
             if problem:
                 answer = f"@{self.who} {problem}"
                 self.info(f"duell {user_id}", level, lambda: [answer])
+            else:
+                self.stats.add("duel", self.store.get("flock")["duel"]["won"])
         else:
             self.flock.act(user_id, word)
 
@@ -474,6 +479,17 @@ class Commands:
                 self.fire("ad-stop", 10)
             else:
                 self.say("So geht's: !werbung trailer, !werbung marelle oder !werbung afterplay · !werbung stopp")
+        elif word == "kino":
+            self.cinema(plain(rest))
+        elif word == "timer":
+            self.timer(rest)
+        elif word == "abspann":
+            if plain(rest) in ("stopp", "stop", "aus"):
+                self.fire("credits-stop", 10)
+            elif credits_prepare(self.store):
+                self.fire("credits", 10)
+            else:
+                self.say("Für den Abspann muss der Stream erst einmal gelaufen sein.")
         elif word == "skip":
             if self.clock() - self.last_skip < SKIP_AGAIN:
                 return True   # two mods at once, or impatience: only one song
@@ -500,6 +516,38 @@ class Commands:
         else:
             return False
         return True
+
+    def cinema(self, rest: str) -> None:
+        """!kino, !kino 10, !kino weiter, !kino stopp"""
+        if rest in ("stopp", "stop", "aus"):
+            cinema_stop(self.store)
+        elif rest in ("weiter", "skip"):
+            cinema_next(self.store)
+        elif not rest or rest.isdigit():
+            minutes = min(int(rest[:4]), CINEMA_LONGEST) if rest else self.settings["cinema"]["minutes"]
+            cinema_start(self.store, minutes)
+            self.say(f"🍿 Clip-Kino! {f'{minutes} Minuten' if minutes > 1 else 'Eine Minute' if minutes else 'Jetzt laufen'} eure besten Clips.")
+        else:
+            self.say("So geht's: !kino · !kino 10 (Minuten) · !kino weiter · !kino stopp")
+
+    def timer(self, rest: str) -> None:
+        """!timer 10, !timer 5:30 Pause, !timer hoch, !timer +2, !timer pause, !timer weiter, !timer stopp"""
+        first, _, label = rest.strip().partition(" ")
+        word = plain(first)
+        if word in ("stopp", "stop", "aus"):
+            clock_stop(self.store)
+        elif first and word in ("pause", "weiter"):
+            if not clock_pause(self.store, word == "pause"):
+                self.say("Gerade läuft kein Timer." if word == "pause" else "Gerade ist kein Timer angehalten.")
+        elif word == "hoch":
+            clock_start(self.store, "up", 0, label)
+        elif first[:1] in ("+", "-") and (more := length_of(first[1:])):
+            if not clock_add(self.store, more if first[0] == "+" else -more):
+                self.say("Gerade läuft kein Timer.")
+        elif seconds := length_of(first):
+            clock_start(self.store, "down", seconds, label)
+        else:
+            self.say("So geht's: !timer 10 (Minuten) · !timer 5:30 Pause · !timer hoch · !timer +2 · !timer pause · !timer weiter · !timer stopp")
 
     def count(self, name: str, rest: str) -> None:
         """!tode counts up, !tode - down, !tode 5 sets it."""
@@ -744,6 +792,27 @@ def report(twitch: Twitch, connected: bool, reason: str = "") -> None:
         twitch.store.set("points", {"connected": connected, "reason": reason, "at": time.time()})
 
 
+def watch_extras(store: Store) -> None:
+    """Clip cinema and timer, one step a second in their own thread."""
+    cinema, last = Cinema(Twitch(store)), ""
+
+    def fire(action: str) -> None:
+        found = find(plain(action), sound_list())
+        if found:
+            stream_control.add_event(found[0], found[1], sound=found[2])
+    while True:
+        problem = ""
+        for step in (cinema.step, lambda: clock_step(store, fire)):
+            try:
+                step()
+            except Exception as error:   # never let an extra end the bot
+                problem = f"{type(error).__name__}: {error}"
+        if problem and problem != last:
+            log(f"Kino oder Timer: {problem}")
+        last = problem
+        time.sleep(1)
+
+
 def keep(who: str) -> None:
     """Keeps one connection alive forever."""
     twitch, last, wait = Twitch(Store(), who), "", 5
@@ -796,5 +865,6 @@ if __name__ == "__main__":
         threading.Thread(target=keep, args=("channel",), daemon=True).start()
         threading.Thread(target=watch_party, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_flock, args=(Store(),), daemon=True).start()
+        threading.Thread(target=watch_extras, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")

@@ -4,7 +4,7 @@
 const SIZES = [
   ["counters", "💀 Zähler", 250], ["song", "🎵 Aktuelles Lied", 200], ["goal", "🎯 Gemeinsames Ziel", 200], ["raffle", "🎟️ Verlosung: Aufruf", 200],
   ["draw", "🎉 Verlosung: Ziehung", 150], ["video", "🎬 Videos", 150], ["words", "🏆 Große Wörter (GG, HYPE …)", 120], ["effects", "💖 Effekte (Herzen, Konfetti …)", 250],
-  ["flock", "🐔 Hühner", 200], ["combo", "🔥 Kombo-Zähler", 150],
+  ["flock", "🐔 Hühner", 200], ["combo", "🔥 Kombo-Zähler", 150], ["clock", "⏱️ Timer", 250],
 ];
 
 function sizeCard() {

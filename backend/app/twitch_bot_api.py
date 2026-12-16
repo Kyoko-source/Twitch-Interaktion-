@@ -21,6 +21,9 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, TIMEOUT, N
 from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_ads import ad_now
+from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_next, cinema_on_stream, cinema_start, cinema_stop
+from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
+from .twitch_bot_credits import credits_prepare
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
@@ -281,6 +284,7 @@ class Sizes(BaseModel):
     effects: int = Field(ge=50, le=250)
     combo: int = Field(default=100, ge=50, le=150)
     flock: int = Field(default=100, ge=50, le=200)
+    clock: int = Field(default=100, ge=50, le=250)
 
 
 class ComboRules(BaseModel):
@@ -299,6 +303,33 @@ class FlockRules(BaseModel):
 
 class FlockTest(BaseModel):
     what: Literal["fox", "bus"]
+
+
+class CinemaRules(BaseModel):
+    minutes: int = Field(ge=0, le=CINEMA_LONGEST)   # 0: until stopped
+    mute: bool
+
+
+class CinemaStep(BaseModel):
+    do: Literal["start", "stop", "next", "hide"]
+
+
+class Clock(BaseModel):
+    mode: Literal["down", "up"]
+    seconds: int = Field(ge=1, le=CLOCK_LONGEST)
+    label: str = Field(default="", max_length=40)
+    place: Literal["oben-links", "oben-rechts", "unten-links", "unten-rechts", "mitte"]
+    action: str = Field(default="", max_length=60)
+
+
+class ClockStep(BaseModel):
+    do: Literal["start", "pause", "resume", "stop", "add"]
+    seconds: int = Field(default=0, ge=-CLOCK_LONGEST, le=CLOCK_LONGEST)
+
+
+class CreditsRules(BaseModel):
+    ending: str = Field(max_length=120)
+    speed: Literal["langsam", "normal", "schnell"]
 
 
 class Party(BaseModel):
@@ -401,6 +432,9 @@ def state(session: str) -> dict[str, Any]:
         "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
                "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
         "ad": ad_now(s), "ads": [{"id": k, "label": v, "seconds": stream_control.LENGTHS[k]} for k, v in stream_control.VIDEOS.items()],
+        "cinema": {**settings["cinema"], "hidden": [{"id": k, "title": v} for k, v in settings["cinema"]["hidden"].items()],
+                   "run": cinema_on_stream(s.get("cinema")), "problem": s.get("cinema").get("problem", "")},
+        "clock": {**settings["clock"], "run": clock_on_stream(s.get("clock"), settings["clock"], time.time())}, "credits": settings["credits"],
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -621,6 +655,59 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         bus(store(), "Testkanal", 12)
     elif not fox_start(store(), rules, time.time(), test=True):
         raise HTTPException(400, "Es ist gerade schon ein Fuchs da.")
+    return state(session)
+
+
+@router.put("/cinema")
+def save_cinema(body: CinemaRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["cinema"].update(body.model_dump()))
+
+
+@router.post("/cinema")
+def lead_cinema(body: CinemaStep, session: str = Depends(token)) -> dict[str, Any]:
+    s = store()
+    if body.do == "start":
+        cinema_start(s, s.settings()["cinema"]["minutes"])
+    else:
+        {"stop": cinema_stop, "next": cinema_next, "hide": cinema_hide}[body.do](s)
+    return state(session)
+
+
+@router.delete("/cinema/hidden/{clip}")
+def show_clip_again(clip: str, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["cinema"]["hidden"].pop(clip, None))
+
+
+@router.put("/clock")
+def save_clock(body: Clock, session: str = Depends(token)) -> dict[str, Any]:
+    new = {**body.model_dump(), "label": " ".join(body.label.split()), "action": known_action(body.action) if body.action else ""}
+    return edit(session, lambda s: s["clock"].update(new))
+
+
+@router.post("/clock")
+def lead_clock(body: ClockStep, session: str = Depends(token)) -> dict[str, Any]:
+    s = store()
+    rules = s.settings()["clock"]
+    if body.do == "start":
+        clock_start(s, rules["mode"], rules["seconds"], rules["label"])
+    elif body.do == "stop":
+        clock_stop(s)
+    elif not (clock_add(s, body.seconds) if body.do == "add" else clock_pause(s, body.do == "pause")):
+        raise HTTPException(400, "Der Timer läuft gerade nicht.")
+    return state(session)
+
+
+@router.put("/credits")
+def save_credits(body: CreditsRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["credits"].update(body.model_dump()))
+
+
+@router.post("/credits")
+def roll_credits(body: PartyStep, request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-credits", 20, 60)
+    if body.on and not credits_prepare(store()):
+        raise HTTPException(400, "Es gibt noch keine Zahlen. Der Bot muss einen Stream lang dabei gewesen sein.")
+    stream_control.add_event("credits" if body.on else "credits-stop", 10)
     return state(session)
 
 

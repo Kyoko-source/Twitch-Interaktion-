@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from . import ratelimit
 from .auth import require_admin
 from .economy import economy
-from .twitch_bot_ads import ad_now, ad_report, ad_start, ad_stop
+from .twitch_bot_ads import ad_report, ad_start, ad_stop
+from .twitch_bot_cinema import cinema_report, cinema_stop, silence
+from .twitch_bot_credits import credits_now
 from .twitch_bot_party import party_stop
 from .twitch_bot_show import overlay
 from .twitch_bot_store import Store
@@ -71,6 +73,7 @@ def add_event(effect: str, duration: int, video: str | None = None, sound: str |
     if effect == "stop":
         try:
             party_stop(Store())
+            cinema_stop(Store())
         except sqlite3.Error:
             pass   # stopping the effects matters more
     if effect in ("stop", "ad-stop"):
@@ -102,13 +105,18 @@ def clip_played(event: int) -> None:
 
 
 @router.get("/api/stream-control")
-def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0) -> dict[str, Any]:
+def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0, cinema: str = "") -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     if played:
         clip_played(played)
     if ad or ad_over:
         try:
             ad_report(Store(), ad_over or ad, over=bool(ad_over))
+        except sqlite3.Error:
+            pass
+    if cinema:
+        try:
+            cinema_report(Store(), cinema)
         except sqlite3.Error:
             pass
     now = time.time()
@@ -123,7 +131,13 @@ def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0) -> 
 def running_ad(response: Response) -> dict[str, Any]:
     """Asked every second by the control program, which mutes Streamlabs meanwhile."""
     response.headers["Cache-Control"] = "no-store"
-    return {"ad": ad_now(Store())}
+    return {"ad": silence(Store())}
+
+
+@router.get("/api/stream-control/credits")
+def rolling_credits(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"credits": credits_now(Store())}
 
 
 @router.get("/api/stream-control/tts/{name}")

@@ -12,6 +12,8 @@ from .twitch_bot_client import log
 from .twitch_bot_flock import combo_on_stream, flock_on_stream
 from .twitch_bot_party import on_stream
 from .twitch_bot_spotify import SongProblem, Spotify, uris
+from .twitch_bot_cinema import cinema_on_stream
+from .twitch_bot_clock import clock_on_stream
 from .twitch_bot_store import Store
 
 SAME_PERSON = 3     # seconds until another message of the same person counts for the goal
@@ -185,8 +187,10 @@ def overlay(store: Store) -> dict[str, Any]:
     with store.db() as db:
         s = store._settings(db)
         song, goal, raffle, party, combo, flock = (store._get(db, key) for key in ("song", "goal", "raffle", "party", "combo", "flock"))
+        cinema, clock = store._get(db, "cinema"), store._get(db, "clock")
     answer: dict[str, Any] = {"song": None, "goal": None, "raffle": None, "party": on_stream(party, s["party"]),
-                              "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now)}
+                              "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now),
+                              "cinema": cinema_on_stream(cinema), "clock": clock_on_stream(clock, s["clock"], now)}
     if s["songs"]["show"] and song and now - song["at"] < FRESH:
         answer["song"] = {**{k: song[k] for k in ("title", "artist", "cover", "by")}, "corner": s["songs"]["corner"]}
     if s["goal"]["on"]:

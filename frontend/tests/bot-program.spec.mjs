@@ -40,6 +40,8 @@ async function server(page) {
     video: { on: true, seconds: 30, volume: 50, small: false },
     fx: { chat: true, points: false, cooldowns: { pizza: 300 }, problem: "", shown: 0 },
     ad: null, ads: [{ id: "kanaltrailer", label: "Kanaltrailer", seconds: 137 }, { id: "after-play", label: "After Play Trailer", seconds: 103 }],
+    cinema: { minutes: 10, mute: true, hidden: [], run: null, problem: "" }, credits: { ending: "Danke!", speed: "normal" },
+    clock: { mode: "down", seconds: 600, label: "", place: "oben-rechts", action: "konfetti", run: null },
     rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
@@ -61,6 +63,14 @@ async function server(page) {
     if (path === "stats") state.stats = body;
     if (path === "party") Object.assign(state.party, "on" in body ? { left: body.on ? 60 : 0 } : body);
     if (path === "ad") state.ad = body.video ? { id: 1, label: "Kanaltrailer", left: 160 } : null;
+    if (path === "clock" && !body.do) Object.assign(state.clock, body);
+    if (path === "clock" && body.do === "start") state.clock.run = { id: "a", mode: state.clock.mode, label: state.clock.label, zero: state.now + state.clock.seconds, value: null };
+    if (path === "clock" && body.do === "pause") Object.assign(state.clock.run, { zero: null, value: 100 });
+    if (path === "clock" && body.do === "stop") state.clock.run = null;
+    if (path === "cinema" && !body.do) Object.assign(state.cinema, body);
+    if (path === "cinema" && body.do) state.cinema.run = body.do === "stop" ? null : { id: "c", until: 0, clip: { key: "k", id: "Slug", title: "Das <i>war</i> knapp", by: "Mia", seconds: 30 } };
+    if (path === "cinema" && body.do === "hide") state.cinema.hidden = [{ id: "Slug", title: "Das <i>war</i> knapp" }];
+    if (path === "credits" && "ending" in body) state.credits = body;
     if (path === "sizes") state.sizes = body;
     if (path === "flock" || path === "combo") Object.assign(state[path], body);
     if (path === "combo/reset") state.combo.best = {};
@@ -547,6 +557,52 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await page.getByRole("button", { name: "Trennen" }).click();
   await expect(page.locator("#deck-connect")).toBeVisible();
   await expect(page.getByText("dafür gibt es ein neues Programm")).toBeVisible();   // version 1 has no own buttons
+});
+
+test("timer, clip cinema and credits", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state, calls } = await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Extras" }).click();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/extras-new.png`, fullPage: true });
+  await page.locator("#extra-clock").click();
+  await page.locator("#length").fill("bald");
+  await page.locator("#clock-start").click();
+  await expect(page.getByText("Schreib die Zeit so")).toBeVisible();
+  await page.locator("#length").fill("5:30");
+  await page.locator("#label").fill("Pause");
+  await page.locator("#clock-start").click();
+  await expect(page.locator("#clock-now")).toHaveText(/5:(30|2\d)/);
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#clock-now")).toHaveText(/5:2\d/);
+  expect(state.clock).toMatchObject({ seconds: 330, label: "Pause" });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/clock-page.png` });
+  await page.getByRole("button", { name: "Anhalten" }).click();
+  await expect(page.locator("#clock-now")).toHaveText("1:40");
+  await page.getByRole("button", { name: "Beenden" }).click();
+  await page.getByRole("button", { name: "Hochzählen" }).click();
+  await expect(page.locator("#length")).toHaveCount(0);
+  await page.getByRole("button", { name: "Groß in der Mitte" }).click();
+  await expect.poll(() => state.clock).toMatchObject({ mode: "up", place: "mitte", label: "Pause" });
+
+  await page.getByRole("button", { name: "Alle Extras" }).click();
+  await page.locator("#extra-cinema").click();
+  await page.getByRole("button", { name: "Bis ich beende" }).click();
+  await page.getByRole("button", { name: "▶ Starten" }).click();
+  await expect(page.getByText("Jetzt: Das <i>war</i> knapp")).toBeVisible();
+  await page.getByRole("button", { name: "nie mehr zeigen" }).click();
+  await expect(page.getByRole("button", { name: "wieder zeigen" })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema-page.png` });
+  expect(state.cinema.minutes).toBe(0);
+
+  await page.getByRole("button", { name: "Alle Extras" }).click();
+  await page.locator("#extra-credits").click();
+  await page.locator("#ending").fill("Bis morgen!");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => state.credits).toEqual({ ending: "Bis morgen!", speed: "normal" });
+  await page.locator("#credits-start").click();
+  await expect.poll(() => calls.filter(([, path]) => path === "credits").pop()).toEqual(["POST", "credits", { on: true }]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/credits-page.png` });
 });
 
 test("adverts: start, end, and whether Streamlabs can be muted", async ({ page }) => {

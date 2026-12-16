@@ -8,6 +8,7 @@ import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
+import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { Flock } from "./flock.js";
 import "./stream-control.css";
 
@@ -21,6 +22,7 @@ const SAMPLE = {
   goal: { n: 180, target: 300, label: "Gemeinsames Ziel", place: "oben", rounds: 0 },
   raffle: { id: "a", prize: "Steam-Key", count: 12 },
 };
+const SAMPLE_CLOCK = { id: "a", mode: "down", label: "Pause", place: "oben-rechts", zero: null, value: 300 };
 const SAMPLE_FLOCK = { birds: [["Mia", ["brille"]], ["Ben", ["schal"]], ["Kyoko", ["krone"]], ["Lena", [], true], ["Tom", [], false, true]]
   .map(([name, hats, sleeps = false, cup = false]) => ({ name, hats, sleeps, cup, act: "", acted: 0 })) };
 const SAMPLE_COMBO = { id: "a", n: 25, emote: { id: "", name: "😂" }, record: false, over: false };
@@ -102,6 +104,10 @@ export function StreamControlOverlay() {
   const sounds = useRef(new Map());   // sound id -> playing <audio>
   const adOn = useRef(null);   // id of the advert while everything else has to be silent
   const voice = useRef({ queue: [], playing: null, now: "", volume: 0.8 });   // texts read aloud, one after the other
+  const [credits, setCredits] = useState(null);
+  const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
+  const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
+  const cinemaOn = useRef("");   // id of the clip cinema on stream
   const lastId = useRef(null);
   const audio = useMemo(() => new StreamAudio(), []);
 
@@ -184,7 +190,13 @@ export function StreamControlOverlay() {
     speak();
   }, [audio, muted, speak]);
 
+  const endCredits = useCallback(() => {
+    setCredits((c) => (c ? { ...c, leaving: true } : c));
+    later(800, () => setCredits((c) => (c?.leaving ? null : c)));
+  }, []);
+
   const stopAll = useCallback(() => {
+    endCredits();
     stopSounds();
     endAd();
     engine.current?.stop();
@@ -192,12 +204,17 @@ export function StreamControlOverlay() {
     stops.current.clear();
     setLayers((all) => all.map((l) => ({ ...l, leaving: true })));
     later(900, () => setLayers([]));
-  }, [endAd, stopSounds]);
+  }, [endAd, endCredits, stopSounds]);
 
   const play = useCallback((event) => {
     const meta = BY_ID[event.effect];
     if (event.effect === "stop") { stopAll(); return; }
     if (event.effect === "ad-stop") { endAd(); return; }
+    if (event.effect === "credits-stop") { endCredits(); return; }
+    if (event.effect === "credits") {
+      fetch("/api/stream-control/credits", { cache: "no-store" }).then((r) => r.json()).then(({ credits: data }) => { if (data) setCredits({ key: event.id, data }); }).catch(() => {});
+      return;
+    }
     if (event.effect === "sound-stop") { stopSounds(); return; }
     if (event.effect === "sound") { playSound(event.sound); return; }
     if (event.effect === "youtube") {
@@ -221,7 +238,7 @@ export function StreamControlOverlay() {
     setLayers((all) => [...all, { key, id: event.effect, dur }]);
     later(dur * 1000, () => { stops.current.get(key)?.(); stops.current.delete(key); setLayers((all) => all.map((l) => (l.key === key ? { ...l, leaving: true } : l))); });
     later(dur * 1000 + 900, () => setLayers((all) => all.filter((l) => l.key !== key)));
-  }, [audio, endAd, muted, playSound, speak, startAd, stopAll, stopSounds]);
+  }, [audio, endAd, endCredits, muted, playSound, speak, startAd, stopAll, stopSounds]);
 
   useEffect(() => {
     let timer = 0, alive = true;
@@ -229,10 +246,16 @@ export function StreamControlOverlay() {
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const abort = setTimeout(() => ctrl?.abort(), 4000);
       try {
-        const response = await fetch(`/api/stream-control${adOn.current !== null && !muted ? `?ad=${adOn.current}` : ""}`, { cache: "no-store", signal: ctrl?.signal });
+        const report = new URLSearchParams();   // what has the stream for itself, so that Streamlabs stays muted
+        if (!muted && adOn.current !== null) report.set("ad", adOn.current);
+        if (!muted && cinemaOn.current) report.set("cinema", cinemaOn.current);
+        const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, clock: data.clock, cinema: data.cinema, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
+          const ahead = Date.now() / 1000 - data.server_time;
+          if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
+          cinemaOn.current = data.cinema?.id || "";
           flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => {
@@ -297,7 +320,7 @@ export function StreamControlOverlay() {
     setLayers([]);
     play({ id: `sample-${moved.n}`, effect, duration: 5 });
   }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -315,17 +338,20 @@ export function StreamControlOverlay() {
   const counters = sample && !board.counters.length ? SAMPLE.counters : board.counters;
   const song = board.song || (sample && SAMPLE.song), goal = board.goal || (sample && SAMPLE.goal);
   const raffle = board.raffle && !board.raffle.winner ? board.raffle : sample && SAMPLE.raffle;
+  const clock = board.clock || (sample && SAMPLE_CLOCK), clockAt = clock && clock.place;
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
+      {board.cinema && !sample && <Cinema cinema={board.cinema} serverNow={serverNow} quiet={Boolean(ad) || clips.length > 0} muted={muted} />}
       {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}
       {sample && moved.part === "combo" && <Combo combo={SAMPLE_COMBO} size={size("combo")} onEnd={() => {}} />}
-      {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt).map((corner) => (
+      {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt || c === clockAt).map((corner) => (
         <div className={`scCorner at-${corner}`} key={corner}>
+          {corner === clockAt && <Clock clock={clock} serverNow={serverNow} size={size("clock")} />}
           {corner === counterAt && (
             <div className="scBoard" style={{ zoom: size("counters") }}>
               {counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
@@ -334,6 +360,7 @@ export function StreamControlOverlay() {
           {corner === songAt && <Song song={song} size={size("song")} />}
         </div>
       ))}
+      {clockAt === "mitte" && <div className="scClockMid"><Clock clock={clock} serverNow={serverNow} size={Math.min(1.5, size("clock"))} /></div>}
       {(goal || raffle) && (
         <div className={`scMiddle at-${place}`}>
           {goal && <Goal goal={goal} size={size("goal")} />}
@@ -348,6 +375,7 @@ export function StreamControlOverlay() {
         <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small} size={size("video")}
           onDone={() => setClips((all) => all.filter((c) => c.key !== clips[0].key))} />
       )}
+      {credits && <Credits key={credits.key} data={credits.data} leaving={credits.leaving} onDone={endCredits} />}
       {ad && <Ad key={ad.key} ad={ad} muted={muted} onEnd={() => { if (adOn.current === ad.key) endAd(); }} />}
     </div>
   );

@@ -20,6 +20,13 @@ const EXTRAS = {
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
 };
 
+// breaks.js
+Object.assign(EXTRAS, {
+  clock: ["⏱️", "Timer", "Runter- oder hochzählen, live im Stream", () => (state.clock.run ? (state.clock.run.zero === null ? "Angehalten" : "Läuft") : "Aus")],
+  cinema: ["🍿", "Clip-Kino", "Zeigt in der Pause Clips vom Kanal", () => (state.cinema.run ? "Läuft" : "Aus")],
+  credits: ["🎞️", "Abspann", "Alle Namen vom Stream, wie im Kino", () => "!abspann"],
+});
+
 const openExtra = (id) => { if (!leave()) return; sub = id; render(); app.querySelector("main").scrollTop = 0; };
 const NEEDS_TEXT = { tts: { emoji: "🗣️", label: "Text vorlesen" }, video: { emoji: "🎬", label: "YouTube-Video zeigen" } };
 const actionOf = (name) => all().find((x) => x.name === name) || NEEDS_TEXT[name] || { emoji: "❔", label: name };
