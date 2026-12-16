@@ -56,6 +56,7 @@ export function StreamControlOverlay() {
   const stops = useRef(new Map());
   const timers = useRef([]);
   const sounds = useRef(new Map());   // sound id -> playing <audio>
+  const voice = useRef({ queue: [], playing: null, volume: 0.8 });   // texts read aloud, one after the other
   const lastId = useRef(null);
   const audio = useMemo(() => new StreamAudio(), []);
 
@@ -68,6 +69,7 @@ export function StreamControlOverlay() {
       engine.current?.dispose(); timers.current.forEach(clearTimeout);
       for (const stop of stops.current.values()) stop?.();
       for (const s of sounds.current.values()) s.pause();
+      voice.current.queue = []; voice.current.playing?.pause();
       audio.music(null); audio.dispose?.();
     };
   }, [audio, muted]);
@@ -77,7 +79,25 @@ export function StreamControlOverlay() {
   const stopSounds = useCallback(() => {
     for (const s of sounds.current.values()) s.pause();
     sounds.current.clear();
+    const v = voice.current, speaking = v.playing;
+    v.queue = []; v.playing = null;
+    speaking?.pause();
   }, []);
+
+  const speak = useCallback((id) => {
+    if (muted || !/^[0-9a-f]{32}$/.test(id || "")) return;
+    const v = voice.current;
+    v.queue.push(id);
+    const next = () => {
+      if (v.playing || !v.queue.length) return;
+      const el = v.playing = new Audio(`/api/stream-control/tts/${v.queue.shift()}`);
+      const done = () => { if (v.playing === el) { v.playing = null; next(); } };
+      el.volume = v.volume;
+      el.onended = done; el.onerror = done;
+      el.play()?.catch(done);
+    };
+    next();
+  }, [muted]);
 
   // Different sounds may overlap; firing the same one again restarts it.
   const playSound = useCallback((id) => {
@@ -106,6 +126,7 @@ export function StreamControlOverlay() {
     if (event.effect === "stop") { stopAll(); return; }
     if (event.effect === "sound-stop") { stopSounds(); return; }
     if (event.effect === "sound") { playSound(event.sound); return; }
+    if (event.effect === "tts") { speak(event.sound); return; }
     if (!meta) return;
     audio.ensure();
     if (event.effect === "ad") {
@@ -121,7 +142,7 @@ export function StreamControlOverlay() {
     setLayers((all) => [...all, { key, id: event.effect, dur }]);
     later(dur * 1000, () => { stops.current.get(key)?.(); stops.current.delete(key); setLayers((all) => all.map((l) => (l.key === key ? { ...l, leaving: true } : l))); });
     later(dur * 1000 + 900, () => setLayers((all) => all.filter((l) => l.key !== key)));
-  }, [audio, playSound, stopAll, stopSounds]);
+  }, [audio, playSound, speak, stopAll, stopSounds]);
 
   useEffect(() => {
     let timer = 0, alive = true;
@@ -133,6 +154,7 @@ export function StreamControlOverlay() {
         if (response.ok) {
           const data = await response.json();
           const next = { counters: data.counters || [], corner: data.corner || "oben-links" };
+          if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
           for (const event of data.events || []) {
@@ -161,7 +183,7 @@ export function StreamControlOverlay() {
       try {
         const response = await fetch(window.location.href, { cache: "no-store" });
         const latest = response.ok && bundle(await response.text());
-        if (latest && latest !== mine && !busy.current && !sounds.current.size) window.location.reload();
+        if (latest && latest !== mine && !busy.current && !sounds.current.size && !voice.current.playing) window.location.reload();
       } catch { /* server restarting */ }
     }, 30000);
     return () => clearInterval(timer);

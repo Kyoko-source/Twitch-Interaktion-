@@ -180,8 +180,10 @@ class Twitch:
 
     # ---- Channel points (channel) ----
 
-    def add_reward(self, title: str, cost: int) -> str:
-        answer = self.call("POST", REWARDS, params={"broadcaster_id": self.channel_id}, json={"title": title, "cost": cost})
+    def add_reward(self, title: str, cost: int, ask: str = "") -> str:
+        """ask: what viewers have to write when they redeem it."""
+        more = {"is_user_input_required": True, "prompt": ask} if ask else {}
+        answer = self.call("POST", REWARDS, params={"broadcaster_id": self.channel_id}, json={"title": title, "cost": cost, **more})
         return answer["data"][0]["id"]
 
     def remove_reward(self, reward: str) -> None:

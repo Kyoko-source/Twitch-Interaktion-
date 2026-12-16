@@ -7,7 +7,8 @@ import sqlite3
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import ratelimit
@@ -55,8 +56,8 @@ def board() -> dict[str, Any]:
     try:
         s = Store().settings()
     except (sqlite3.Error, ValueError):
-        return {"counters": [], "corner": ""}
-    return {"corner": s["corner"], "counters": [
+        return {"counters": [], "corner": "", "voice": 0.8}
+    return {"corner": s["corner"], "voice": s["tts"]["volume"] / 100, "counters": [
         {"name": name, "label": c["label"], "emoji": c["emoji"], "value": c["value"]} for name, c in s["counters"].items() if c["show"] and c["value"]]}
 
 
@@ -78,6 +79,15 @@ def feed(response: Response) -> dict[str, Any]:
         rows = db.execute("SELECT * FROM stream_events WHERE created >= ? ORDER BY id DESC LIMIT 40", (now - FEED_WINDOW,)).fetchall()
         last = db.execute("SELECT COALESCE(MAX(id), 0) FROM stream_events").fetchone()[0]
     return {"server_time": now, "last_id": last, "events": [row(r) for r in reversed(rows)], **board()}
+
+
+@router.get("/api/stream-control/tts/{name}")
+def spoken(name: str = Path(pattern=r"^[0-9a-f]{32}$")) -> FileResponse:
+    """A text of the chat bot, read aloud (twitch_bot_tts.py)."""
+    file = Store().folder / "tts" / f"{name}.wav"
+    if not file.is_file():
+        raise HTTPException(404, "Nicht mehr da.")
+    return FileResponse(file, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/api/admin/stream-control", dependencies=[Depends(require_admin)])

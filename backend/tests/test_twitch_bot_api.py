@@ -129,6 +129,23 @@ class BotApiTests(unittest.TestCase):
         self.assertEqual(call("PUT", "guard", {"links": True, "spam": False, "allowed": ["https://www.YouTube.com/x", ""]})["guard"]["allowed"], ["youtube.com"])
         self.assertEqual(call("PUT", "guard", {"links": True, "spam": False, "allowed": ["quatsch"]}), 400)
 
+    def test_reading_aloud(self):
+        body = {"on": True, "who": "subs", "voice": "thorsten", "volume": 40, "blocked": ["Käse!", "ab", "kaese"]}
+        saved = self.client.put("/api/bot/tts", headers=self.auth, json=body).json()["tts"]
+        self.assertEqual(saved, {**body, "blocked": ["kaese"]})
+        self.assertEqual(self.client.put("/api/bot/tts", headers=self.auth, json={**body, "voice": "../x"}).status_code, 422)
+        self.assertEqual(self.client.post("/api/bot/tts/say", json={"text": "x"}).status_code, 401)
+        self.assertEqual(self.client.post("/api/bot/tts/say", headers=self.auth, json={"text": "Käsebrot"}).json()["detail"], "Das lese ich nicht vor.")
+        sent = []
+
+        def call(client, method, path, **kwargs):
+            sent.append(kwargs.get("json"))
+            return {"data": [{"id": "r9"}]}
+        with patch.object(twitch_bot_api.Twitch, "call", call):
+            rewards = self.client.post("/api/bot/rewards", headers=self.auth, json={"title": "Vorlesen", "cost": 500, "action": "tts"}).json()["rewards"]
+        self.assertEqual(rewards[0]["action"], "tts")
+        self.assertTrue(sent[-1]["is_user_input_required"])
+
     def test_rewards(self):
         post = lambda: self.client.post("/api/bot/rewards", headers=self.auth, json={"title": "Pizza!", "cost": 500, "action": "pizza"})
         self.assertIn("noch nicht verbunden", post().json()["detail"])

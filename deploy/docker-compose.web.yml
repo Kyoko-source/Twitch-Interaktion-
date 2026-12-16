@@ -8,6 +8,7 @@ services:
       - .env
     expose:
       - "8000"
+    networks: [default, voice]
     volumes:
       - backend_data:/data
     healthcheck:
@@ -24,12 +25,24 @@ services:
       dockerfile: Dockerfile
     command: ["python", "-m", "app.twitch_bot"]
     restart: unless-stopped
+    networks: [default, voice]
     volumes:
       - backend_data:/data
     logging:
       options:
         max-size: "5m"
         max-file: "2"
+
+  # Reads chat texts aloud (Piper). Only reachable by the two services above, without internet.
+  tts:
+    build:
+      context: ./tts
+    restart: unless-stopped
+    networks: [voice]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 800m
 
   frontend:
     build:
@@ -67,6 +80,10 @@ services:
       - ./Caddyfile.web:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+
+networks:
+  voice:
+    internal: true
 
 volumes:
   caddy_data:

@@ -12,6 +12,7 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
+    tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
     rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
@@ -29,6 +30,7 @@ async function server(page) {
       Object.assign(state.songs, { connected: true, account: "Marelle", since: 5 });
       return route.fulfill({ json: { url: "https://accounts.spotify.com/authorize?x=1" } });
     }
+    if (path === "tts") state.tts = body;
     if (path === "songs") Object.assign(state.songs, body);
     if (path === "counters/tode") state.counters[0].value += body.add || 0;
     if (path === "timers") state.timers = [{ ...body, id: "a" }];
@@ -43,7 +45,7 @@ async function server(page) {
       state.commands = [...state.commands.filter((c) => c.name !== body.old), { name: body.name, text: body.text }];
     }
     if (path.startsWith("commands/")) state.commands = state.commands.filter((c) => c.name !== path.slice(9));
-    return route.fulfill({ json: path === "fire" || path === "logout" ? { ok: true } : state });
+    return route.fulfill({ json: path === "fire" || path === "tts/say" || path === "logout" ? { ok: true } : state });
   });
   return { calls, state };
 }
@@ -250,4 +252,23 @@ test("bot program: song requests with Spotify", async ({ page, context }) => {
   await expect(page.getByRole("button", { name: "Alle 5 Minuten" })).toHaveAttribute("aria-pressed", "true");
   await shot("15-songs");
   expect(calls.at(-1)).toEqual(["PUT", "songs", { on: true, who: "alle", pause: 300 }]);
+});
+
+test("bot program: reading aloud", async ({ page }) => {
+  const { calls } = await server(page);
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click();
+  await page.locator("#extra-tts").click();
+  await page.locator("#say").fill("Hallo Marelle");
+  await page.getByRole("button", { name: "Vorlesen", exact: true }).click();
+  await expect(page.locator("#toast")).toHaveText("Wird im Stream vorgelesen");
+  await expect(page.locator("#say")).toHaveValue("");
+  await page.getByRole("button", { name: "Thorsten" }).click();
+  await page.locator("#word").fill("käse");
+  await page.getByRole("button", { name: "Sperren", exact: true }).click();
+  await expect(page.locator(".chip")).toHaveCount(1);
+  if (SHOTS) { await page.setViewportSize({ width: 1080, height: 1250 }); await page.screenshot({ path: `${SHOTS}/16-tts.png` }); }
+  const tts = { on: true, who: "mods", voice: "thorsten", volume: 80 };
+  expect(calls).toEqual([["POST", "tts/say", { text: "Hallo Marelle" }], ["PUT", "tts", { ...tts, blocked: [] }], ["PUT", "tts", { ...tts, blocked: ["käse"] }]]);
 });

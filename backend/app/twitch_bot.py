@@ -27,6 +27,7 @@ from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_spotify import SongProblem, Spotify, title
+from .twitch_bot_tts import TtsProblem, speak
 from .twitch_bot_store import Store, plain, put_command
 
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
@@ -57,8 +58,9 @@ WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 SONG_MINUTES = 10   # longer songs are not accepted
 SONG_AGAIN = 1800   # seconds until the same song may be wished for again
+TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
-RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip"}
+RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -109,6 +111,7 @@ class Commands:
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock)
         self.songs = songs
         self.last_song: dict[str, float] = {}     # user -> when the next wish is allowed
+        self.last_tts: dict[str, float] = {}
         self.wished: dict[str, float] = {}        # song -> when it was wished for
         self.last_effect = float("-inf")
         self.last_by_user: dict[str, float] = {}
@@ -121,7 +124,10 @@ class Commands:
             return
         self.extras.arrive(settings, message)
         if message["text"].startswith("!"):
-            self.handle(message["user"], message["text"], message["level"], message["name"])
+            text = message["text"]
+            if text.lower().startswith("!tts "):   # emotes are not read aloud
+                text = message.get("words") or text
+            self.handle(message["user"], text, message["level"], message["name"])
 
     def play(self, word: str, who: str, sign: str = "") -> bool:
         """An effect or sound that did not come from a command: greeting, entrance, channel points."""
@@ -151,6 +157,8 @@ class Commands:
             self.sound(user_id, rest, level)
         elif word == "zitat":
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word == "tts":
+            self.tts(user_id, rest, level)
         elif word == "song":
             self.song(user_id, rest, level)
         elif word in self.settings["counters"]:
@@ -234,6 +242,27 @@ class Commands:
             self.info("unknown", level, lambda: ["Den Sound kenne ich nicht. Alle Sounds: !sounds"])
         elif self.allowed(user_id, level):
             self.fire("sound", 10, label=plain(hits[0]["label"]), sound=hits[0]["id"])
+
+    def read_aloud(self, who: str, text: str) -> None:
+        speak(self.store, text)
+        self.store.add_log(who, f"🗣️ {' '.join(text.split())}")
+
+    def tts(self, user_id: str, text: str, level: int) -> None:
+        """!tts TEXT is read aloud on stream."""
+        now = self.clock()
+        if level < 3:
+            if level < WHO[self.settings["tts"]["who"]]:
+                return
+            wait = self.last_tts.get(user_id, float("-inf")) + TTS_PAUSE - now
+            if wait > 0:
+                self.info("tts-wait", 0, lambda: [f"@{self.who} ich lese dir in {int(wait) + 1} Sekunden wieder etwas vor."])
+                return
+            self.last_tts = {**{u: t for u, t in self.last_tts.items() if now - t < TTS_PAUSE}, user_id: now}
+        try:
+            self.read_aloud(self.who, text)
+        except TtsProblem as problem:
+            answer = f"@{self.who} {problem}"
+            self.info(f"tts {problem}", level, lambda: [answer])
 
     def song(self, user_id: str, wanted: str, level: int) -> None:
         """!song NAME puts a song into the Spotify queue, !song alone says what is playing."""
@@ -417,7 +446,15 @@ def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> 
     settings, reward = commands.store.settings(), event["reward"]["id"]
     mine = settings["rewards"].get(reward)
     if mine:
-        done = settings["on"] and commands.play(mine["action"], event.get("user_name") or "", "🎁 ")
+        who, done = event.get("user_name") or "", False
+        if settings["on"] and mine["action"] == "tts":
+            try:
+                commands.read_aloud(who, event.get("user_input") or "")
+                done = True
+            except TtsProblem as problem:
+                log(f"Nicht vorgelesen, Punkte zurück: {problem}")
+        elif settings["on"]:
+            done = commands.play(mine["action"], who, "🎁 ")
         twitch.settle(reward, event["id"], done)
 
 

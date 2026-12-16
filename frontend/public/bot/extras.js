@@ -10,22 +10,23 @@ const EXTRAS = {
   welcome: ["👋", "Begrüßung", "Neue begrüßen, Stammgäste mit Sound", () => `${state.welcome.on ? "An" : "Aus"}${state.entrances.length ? ` · Auftritte: ${state.entrances.length}` : ""}`],
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
+  tts: ["🗣️", "Vorlesen", "Eine Stimme liest Texte aus dem Chat vor", () => (state.tts.on ? "An" : "Aus")],
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
 };
 
 const openExtra = (id) => { if (!leave()) return; sub = id; render(); app.querySelector("main").scrollTop = 0; };
-const actionOf = (name) => all().find((x) => x.name === name) || { emoji: "❔", label: name };
+const actionOf = (name) => all().find((x) => x.name === name) || (name === "tts" && { emoji: "🗣️", label: "Text vorlesen" }) || { emoji: "❔", label: name };
 
 // Form fields keep their text in `draft`, so a redraw never loses anything.
 const value = (key, start = "") => draft?.[key] ?? start;
 const put = (key, v) => { const first = !draft; draft = { ...draft, [key]: v, dirty: true }; if (first) render(); };   // shows "Abbrechen"
 const field = (id, label, props = {}, start = "") => el("div", { className: props.small ? "" : "grow" }, el("label", { htmlFor: id }, label),
   el(props.area ? "textarea" : "input", { id, ...(!props.area && { type: props.type || "text" }), autocomplete: "off", maxLength: props.max || 400, placeholder: props.hint || "", value: value(id, start), oninput: (e) => put(id, e.target.value) }));
-const actionField = (id, label, start = "", empty = "Auswählen …") => {
+const actionField = (id, label, start = "", empty = "Auswählen …", more = []) => {
   const chosen = value(id, start);
   const group = (name, items) => el("optgroup", { label: name }, items.map((x) => el("option", { value: x.name, selected: x.name === chosen }, `${x.emoji} ${x.label}`)));
   return el("div", {}, el("label", { htmlFor: id }, label), el("select", { id, onchange: (e) => { put(id, e.target.value); e.target.blur(); } },
-    el("option", { value: "", selected: !chosen }, empty), group("Effekte", state.effects), group("Sounds", state.sounds)));
+    el("option", { value: "", selected: !chosen }, empty), more.map((name) => el("option", { value: name, selected: name === chosen }, `${actionOf(name).emoji} ${actionOf(name).label}`)), group("Effekte", state.effects), group("Sounds", state.sounds)));
 };
 
 /** Saves a form: empties it on success, keeps the text if something was wrong. */
@@ -145,6 +146,25 @@ const SUBPAGES = {
         el("button", { className: "btn danger", onclick: () => { if (confirm("Spotify wirklich trennen?")) act("DELETE", "spotify", undefined, "Getrennt"); } }, "Trennen")),
     ];
   },
+  tts: () => {
+    const t = state.tts, save = (change) => submit("PUT", "tts", { ...t, ...change });
+    const choices = (title, key, options) => el("div", { className: "card" }, el("h2", {}, title), el("div", { className: "choices" },
+      options.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(t[key] === id), onclick: () => save({ [key]: id }) }, label))));
+    const add = () => { if (value("word").trim()) save({ blocked: [...t.blocked, value("word")] }); };
+    return [
+      el("p", { className: "soft" }, "Wer darf, schreibt !tts und den Text. Für Zuschauer mit Kanalpunkten: unter „Kanalpunkte“ eine Belohnung „Text vorlesen“ anlegen. !stopp bricht sofort ab."),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(t.on, "Vorlesen", () => save({ on: !t.on })), el("h2", { className: "flat" }, "Vorlesen erlauben")),
+        el("div", { className: "row end" }, field("say", "Ausprobieren, läuft direkt im Stream", { max: 200, hint: "Hallo zusammen!" }),
+          el("button", { className: "btn main", disabled: !t.on, onclick: () => submit("POST", "tts/say", { text: value("say") || "Hallo zusammen!" }, "Wird im Stream vorgelesen") }, "Vorlesen")),
+        el("p", { className: "soft below" }, "Höchstens 200 Zeichen. Links und schlimme Schimpfwörter liest der Bot nie vor.")),
+      choices("Wer darf !tts benutzen?", "who", [["mods", "Nur Mods"], ["vips", "VIPs und Mods"], ["subs", "Subs, VIPs, Mods"], ["alle", "Alle"]]),
+      choices("Stimme", "voice", [["kerstin", "Kerstin"], ["thorsten", "Thorsten"]]),
+      choices("Lautstärke", "volume", [[40, "Leise"], [80, "Normal"], [100, "Laut"]]),
+      el("div", { className: "card" }, el("h2", {}, "Eigene gesperrte Wörter"), el("p", { className: "soft" }, "Steht so ein Wort im Text, oder fängt ein Wort so an, wird er nicht vorgelesen."),
+        el("div", { className: "chips below" }, t.blocked.map((w) => el("span", { className: "chip" }, w, el("button", { "aria-label": `${w} entfernen`, onclick: () => save({ blocked: t.blocked.filter((x) => x !== w) }) }, "×")))),
+        el("div", { className: "row end" }, field("word", "Wort sperren", { max: 40 }), el("button", { className: "btn", onclick: add }, "Sperren"))),
+    ];
+  },
   points: () => [
     el("p", { className: "soft" }, "Zuschauer lösen Belohnungen ein und der Effekt läuft sofort. Ist der Bot aus, bekommen sie ihre Punkte zurück."),
     !state.points.connected && el("div", { className: "card warn" }, el("h2", {}, "Einmal verbinden"),
@@ -152,7 +172,7 @@ const SUBPAGES = {
       el("div", { className: "row below" }, el("button", { className: "btn main", onclick: () => connect("channel") }, "Kanalpunkte verbinden"))),
     state.points.connected && el("div", { className: "card form" }, el("h2", {}, "Neue Belohnung"),
       el("div", { className: "row" }, field("title", "Name bei Twitch", { max: 45, hint: "Konfettiregen" }), field("cost", "Punkte", { type: "number", small: true }, "500")),
-      actionField("reward", "Was soll passieren?"),
+      actionField("reward", "Was soll passieren?", "", undefined, ["tts"]),
       saveRow("Anlegen", () => {
         const cost = Number(value("cost", "500"));
         if (!Number.isInteger(cost) || cost < 1 || cost > 1000000) return toast("Bitte 1 bis 1.000.000 Punkte eintragen.");

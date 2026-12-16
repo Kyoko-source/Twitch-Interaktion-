@@ -56,6 +56,28 @@ test.describe("overlay", () => {
     await expect(page.locator(".scBoard")).toHaveCount(0);
   });
 
+  test("reads texts aloud one after the other and stops on command", async ({ page }) => {
+    const fire = feed(page), asked = [], id = (c) => c.repeat(32);
+    const wav = Buffer.alloc(44 + 8000 * 4);   // 2 s of silence, 8 kHz, 16 bit
+    wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+    await page.route("**/api/stream-control/tts/*", (route) => { asked.push([route.request().url().slice(-32)[0], Date.now()]); return route.fulfill({ contentType: "audio/wav", body: wav }); });
+    fire.board({ voice: 0.4 });
+    await page.addInitScript(() => { window.volumes = []; const play = Audio.prototype.play; Audio.prototype.play = function () { window.volumes.push(this.volume); return play.call(this); }; });
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("tts", { sound: id("a") }); fire("tts", { sound: id("b") }); fire("tts", { sound: "../boese" });
+    await expect.poll(() => new Set(asked.map(([c]) => c)).size, { timeout: 6000 }).toBe(2);
+    expect(asked.find(([c]) => c === "b")[1] - asked[0][1]).toBeGreaterThan(1500);
+    expect(await page.evaluate(() => window.volumes)).toEqual([0.4, 0.4]);
+    fire("tts", { sound: id("c") }); fire("stop");
+    await page.waitForTimeout(4000);
+    expect(asked.some(([c]) => c === "c")).toBe(false);
+    fire("tts", { sound: id("d") });
+    await expect.poll(() => asked.some(([c]) => c === "d"), { timeout: 4000 }).toBe(true);
+  });
+
   test("Werbung plays the chosen video full screen and hides when it ends", async ({ page }) => {
     const fire = feed(page);
     await page.goto("/stream/control");

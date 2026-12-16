@@ -9,7 +9,7 @@ import re
 import secrets
 import time
 from threading import Lock
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -20,6 +20,7 @@ from . import ratelimit, stream_control, twitch_bot
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, save_login
 from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
+from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
@@ -246,6 +247,18 @@ class Songs(BaseModel):
     pause: int = Field(ge=0, le=3600)
 
 
+class Tts(BaseModel):
+    on: bool
+    who: Literal["alle", "subs", "vips", "mods"]
+    voice: Literal["kerstin", "thorsten"]
+    volume: int = Field(ge=10, le=100)
+    blocked: list[Annotated[str, Field(max_length=40)]] = Field(max_length=200)
+
+
+class Say(BaseModel):
+    text: str = Field(max_length=500)
+
+
 class Reward(BaseModel):
     title: str = Field(min_length=1, max_length=45)
     cost: int = Field(ge=1, le=1_000_000)
@@ -274,6 +287,7 @@ def state(session: str) -> dict[str, Any]:
         "points": {"connected": fresh(points), "reason": points.get("reason", "")},
         "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT},
+        "tts": settings["tts"],
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -417,6 +431,22 @@ def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s.update(songs=body.model_dump()))
 
 
+@router.put("/tts")
+def save_tts(body: Tts, session: str = Depends(token)) -> dict[str, Any]:
+    words = sorted({w for word in body.blocked if len(w := plain(word)) >= 3})
+    return edit(session, lambda s: s.update(tts={**body.model_dump(), "blocked": words}))
+
+
+@router.post("/tts/say", dependencies=[Depends(token)])
+def say_now(body: Say, request: Request) -> dict[str, bool]:
+    ratelimit.hit(request, "bot-tts", 20, 60)
+    try:
+        speak(store(), body.text)
+    except TtsProblem as problem:
+        raise HTTPException(400, str(problem))
+    return {"ok": True}
+
+
 def channel_client() -> Twitch:
     client = Twitch(store(), "channel")
     client.find_channel(store().settings()["channel"])
@@ -438,11 +468,11 @@ def points_problem(error: Exception) -> HTTPException:
 
 @router.post("/rewards")
 def save_reward(body: Reward, session: str = Depends(token)) -> dict[str, Any]:
-    action, title = known_action(body.action), " ".join(body.title.split())
+    action, title = body.action if body.action == "tts" else known_action(body.action), " ".join(body.title.split())
     if not title:
         raise HTTPException(400, "Die Belohnung braucht einen Namen.")
     try:
-        reward = channel_client().add_reward(title, body.cost)
+        reward = channel_client().add_reward(title, body.cost, f"Was soll vorgelesen werden? Höchstens {MAX_CHARS} Zeichen, keine Links." if action == "tts" else "")
     except (NotReady, requests.RequestException) as error:
         raise points_problem(error)
     return edit(session, lambda s: s["rewards"].update({reward: {"title": title, "cost": body.cost, "action": action}}))
