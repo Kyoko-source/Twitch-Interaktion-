@@ -20,7 +20,7 @@ export class Flock {
   constructor(canvas, sound = () => {}) {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
-    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.onBounty = () => {}; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
+    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.onBounty = () => {}; this.onBeam = () => {}; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
     this.t = 0; this.last = 0; this.raf = 0; this.px = 1;
     this.loop = this.loop.bind(this);
   }
@@ -53,7 +53,7 @@ export class Flock {
     if (bus && bus.id !== this.ids.bus) { this.ids.bus = bus.id; if (bus.age < 12) this.startBus(bus); }
     if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
     if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
-    for (const bird of this.birds.values()) if (!names.has(bird.name) && this.fox?.prey !== bird && !this.wanted.includes(bird) && this.police?.prey !== bird && this.hunt?.prey !== bird) bird.leaves = true;
+    for (const bird of this.birds.values()) if (!names.has(bird.name) && this.fox?.prey !== bird && !this.wanted.includes(bird) && this.police?.prey !== bird && this.hunt?.prey !== bird && this.hunt?.foe !== bird) bird.leaves = true;
     if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = null; this.wanted = []; this.blood = []; this.pools = []; }
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
@@ -208,20 +208,32 @@ export class Flock {
   }
 
   /** "!snipe NAME": a hunter comes, aims and shoots. The chicken flies, with far too much blood. */
-  startHunt({ by, name }) {
+  startHunt({ by, name, shield }) {
     if (this.hunt) return;
+    let foe = null;
+    if (shield) {   // a mod: it will hit whoever sent the hunter
+      foe = this.birds.get(by);
+      if (!foe) { foe = new Chicken(by, Math.random() < 0.5 ? -60 : W + 60); this.birds.set(by, foe); }
+      foe.leaves = false;
+    }
     let prey = this.birds.get(name);
     if (prey && (this.wanted.includes(prey) || this.police?.prey === prey || this.fox?.prey === prey)) return;
     if (!prey) { prey = new Chicken(name, Math.random() < 0.5 ? -60 : W + 60); this.birds.set(name, prey); }
     Object.assign(prey, { held: true, leaves: false, fallen: false });
     const spot = clamp(prey.x, 170, W - 170), dir = spot > W / 2 ? 1 : -1;
-    this.hunt = { by, prey, spot, dir, x: dir > 0 ? -120 : W + 120, stop: clamp(spot - dir * 640, 130, W - 130), phase: "in", at: this.t, lift: 0, step: 0 };
+    this.hunt = { by, foe, guard: 0, prey, spot, dir, x: dir > 0 ? -120 : W + 120, stop: clamp(spot - dir * 640, 130, W - 130), phase: "in", at: this.t, lift: 0, step: 0 };
   }
 
   moveHunt(dt) {
     const h = this.hunt, { prey, dir } = h, s = this.scale, t = this.t - h.at;
     const next = (phase) => { h.phase = phase; h.at = this.t; };
     h.walks = false;
+    if (h.foe && ["in", "aim", "block", "talk", "call"].includes(h.phase)) {   // strolls off, so that the beam does not hit the mod as well
+      const side = h.spot + dir * 380, goal = side > 130 && side < W - 130 ? side : h.spot - dir * 380, way = goal - h.foe.x;
+      Object.assign(h.foe, { held: true, sleeps: false, hop: 0, walking: Math.abs(way) > 3 });
+      if (h.foe.walking) { h.foe.dir = Math.sign(way); h.foe.x += h.foe.dir * Math.min(Math.abs(way), 150 * dt); }
+      else if (h.phase !== "in") h.foe.dir = Math.sign(h.spot - h.foe.x) || 1;
+    }
     if (h.phase === "in" || h.phase === "aim") {   // it has no idea
       const way = h.spot - prey.x;
       prey.leaves = false; prey.walking = Math.abs(way) > 2; prey.hop = 0;
@@ -233,12 +245,14 @@ export class Flock {
     } else if (h.phase === "aim") {
       h.lift = clamp(t / 0.6, 0, 1);
       if (t < 2.4) return;
+      if (h.foe) { next("block"); this.sound("shot"); this.sound("shield"); Object.assign(prey, { sleeps: false, danceUntil: 0, dir: -dir }); return; }
       next("shot"); this.sound("shot"); this.sound("splat"); this.sound("cluck");
       Object.assign(prey, { sleeps: false, danceUntil: 0, walking: false, dir: -dir, spin: 0, hop: 0 });
       Object.assign(h, { vx: dir * 620, vy: 620, spurt: 0, told: false, rests: false });
       this.bleed(prey.x, GROUND - 48 * s, 170, dir);
       this.puff(prey.x, GROUND - 45 * s, 22, [prey.color]);
-    } else if (h.phase === "shot") {
+    } else if (h.foe) this.moveBeam(dt, h, t, next);
+    else if (h.phase === "shot") {
       if (!h.rests) {
         prey.x += h.vx * dt; h.vy -= 1250 * dt; prey.hop = Math.max(0, prey.hop + (h.vy * dt) / s); prey.spin += dir * 13 * dt;
         if (prey.x < 60 || prey.x > W - 60) { prey.x = clamp(prey.x, 60, W - 60); h.vx *= -0.4; this.bleed(prey.x, GROUND - (prey.hop + 40) * s, 40, -dir); this.sound("splat"); }
@@ -254,6 +268,73 @@ export class Flock {
     } else {
       h.walks = true; h.step += dt * 11; h.x -= dir * 340 * dt;
       if (h.x < -130 || h.x > W + 130) this.hunt = null;
+    }
+  }
+
+  /** A mod was the target: the shield holds, then comes a short phone call and a beam from above. */
+  moveBeam(dt, h, t, next) {
+    const { prey, foe, dir } = h, s = this.scale;
+    Object.assign(prey, { sleeps: false, walking: false, hop: 0 });
+    h.guard = h.phase === "end" ? Math.max(0, h.guard - dt * 1.5) : 1;
+    foe.leaves = false;
+    if (["talk", "call", "lock", "beam", "end"].includes(h.phase) && (h.phase !== "talk" || t > 1)) {   // the hunter runs for it
+      h.flees = true; h.lift = 0; h.walks = true; h.step += dt * 19; h.x -= dir * 560 * dt;
+    }
+    if (h.phase === "block") { if (t > 1.3) next("talk"); }
+    else if (h.phase === "talk") { if (t > 2) { next("call"); this.sound("dial"); } }
+    else if (h.phase === "call") {
+      if (t < 2.8) return;
+      next("lock"); this.sound("charge");
+      Object.assign(foe, { held: true, sleeps: false, danceUntil: 0, walking: false, x: clamp(foe.x, 130, W - 130) });
+      this.onBeam({ x: foe.x / W, fire: false });
+    } else if (h.phase === "lock") {
+      foe.hop = Math.abs(Math.sin(this.t * 17)) * 9;
+      prey.dir = Math.sign(foe.x - prey.x) || 1;
+      if (t > 1.3) { next("beam"); this.sound("ion"); this.onBeam({ x: foe.x / W, fire: true }); }
+    } else if (h.phase === "beam") {
+      foe.burnt = true; foe.hop = 18 + Math.sin(this.t * 40) * 5;
+      if (this.feathers.length < 90) this.puff(foe.x + rand(-40, 40), GROUND - 30 * s, 3, ["#2b2b33", "#6fd0ff", foe.color]);
+      if (t > 2.1) { next("end"); this.onBeam(null); this.onBounty({ by: h.by, name: prey.name, shield: true }); foe.hop = 0; h.ash = foe.x; }
+    } else {
+      if (t > 1.5 && !h.crumbled) { h.crumbled = true; this.puff(foe.x, GROUND - 30 * s, 45, ["#1d1d22", "#3a3a42", "#55555e"]); this.sound("pop"); this.birds.delete(foe.name); }
+      if (t > 0.4) prey.hop = Math.abs(Math.sin(this.t * 7)) * 26;   // happy
+      if (t > 3.6) { prey.held = false; prey.hop = 0; this.hunt = null; }
+    }
+  }
+
+  drawBeam(ctx, h) {
+    const { prey, foe } = h, s = this.scale, t = this.t - h.at, y = GROUND - 42 * s - (prey.hop || 0) * s;
+    if (h.guard > 0) {
+      const hit = h.phase === "block" ? Math.max(0, 1 - t / 0.7) : 0, r = (70 + hit * 10 + Math.sin(this.t * 4) * 2) * s, glow = ctx.createRadialGradient(prey.x, y, r * 0.3, prey.x, y, r);
+      ctx.globalAlpha = h.guard * Math.min(1, 0.75 + hit);
+      glow.addColorStop(0, "rgba(80,170,255,0.06)"); glow.addColorStop(0.75, `rgba(70,160,255,${0.22 + hit * 0.3})`); glow.addColorStop(1, "rgba(150,215,255,0.8)");
+      ctx.fillStyle = glow; ctx.strokeStyle = "#9bd8ff"; ctx.lineWidth = 4 + hit * 5; ctx.beginPath(); ctx.arc(prey.x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(prey.x, y, r * 0.82, -2.6, -1.9); ctx.stroke();
+      if (hit) {   // the bullet bounces off
+        const x = prey.x - h.dir * r, far = (1 - hit) * 420;
+        ctx.strokeStyle = "#ffe36e"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x - h.dir * far, y - far * 1.1); ctx.lineTo(x - h.dir * (far + 44), y - (far + 44) * 1.1); ctx.stroke();
+        for (let i = 0; i < 9; i++) { const a = i * 0.7, d = r * 0.3 + (1 - hit) * 80; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * d * 0.6, y + Math.sin(a) * d * 0.6); ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+    const says = h.phase === "talk" && t > 0.15 ? "Was soll das …?" : h.phase === "call" ? (t < 1 ? "📞 Tuut … tuut …" : "Hallo? Einmal Ionenstrahl, bitte.") : "";
+    if (says) this.write(ctx, says, prey.x, GROUND - 176 * s, 42, "#1b1729", "#fff");
+    if (h.phase === "call") {   // a small phone at the ear
+      ctx.save(); ctx.translate(prey.x + prey.dir * 8 * s, GROUND - 58 * s + Math.sin(this.t * 9) * 2); ctx.scale(prey.dir * s * clamp(t * 4, 0, 1), s * clamp(t * 4, 0, 1)); ctx.rotate(0.35);
+      ctx.fillStyle = "#15161c"; ctx.strokeStyle = "#f4f6fb"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.rect(-9, -17, 18, 34); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#57c8ff"; ctx.fillRect(-6, -12, 12, 22); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(6, -17); ctx.lineTo(6, -28); ctx.stroke();
+      ctx.strokeStyle = "#8fe0ff"; for (const r of [8, 15]) { ctx.globalAlpha = (Math.sin(this.t * 8 - r) + 1) / 2; ctx.beginPath(); ctx.arc(6, -30, r, -2.4, -0.7); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (h.phase === "lock") {
+      const r = (120 - t * 55) * s;
+      ctx.strokeStyle = "#57c8ff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(foe.x, GROUND, r, r * 0.16, 0, 0, 7); ctx.ellipse(foe.x, GROUND, r * 0.55, r * 0.09, 0, 0, 7); ctx.stroke();
+      this.emoji(ctx, "❗", foe.x + 44 * s, GROUND - 92 * s, 40 * s);
+    }
+    if (h.ash && h.phase === "end") {
+      ctx.globalAlpha = clamp(3.6 - t, 0, 1); ctx.fillStyle = "rgba(15,12,20,0.75)"; ctx.beginPath(); ctx.ellipse(h.ash, GROUND + 3, 130 * s, 11 * s, 0, 0, 7); ctx.fill();
+      if (h.crumbled) { ctx.fillStyle = "#34343c"; ctx.beginPath(); ctx.ellipse(h.ash, GROUND, 34 * s, 13 * s, 0, Math.PI, 0); ctx.fill(); }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -280,8 +361,8 @@ export class Flock {
   }
 
   drawHunt(ctx, h) {
-    const { prey, dir } = h, s = 1.2 * this.scale, t = this.t - h.at, away = h.phase === "away", face = away ? -dir : dir, kneel = h.lift * 26, swing = h.walks ? Math.sin(h.step) * 13 : 0;
-    const kick = h.phase === "shot" ? Math.max(0, 1 - t * 4) : 0, floor = GROUND + 2, target = GROUND - 48 * this.scale;
+    const { prey, dir } = h, s = 1.2 * this.scale, t = this.t - h.at, away = h.phase === "away" || h.flees, bang = h.phase === "shot" || h.phase === "block", face = away ? -dir : dir, kneel = h.lift * 26, swing = h.walks ? Math.sin(h.step) * 13 : 0;
+    const kick = bang ? Math.max(0, 1 - t * 4) : 0, floor = GROUND + 2, target = GROUND - 48 * this.scale;
     const gunX = h.x + face * 20 * s, gunY = floor - (102 - kneel) * s, angle = h.lift ? Math.atan2(target - gunY, Math.abs(h.spot - gunX)) * h.lift - kick * 0.35 : 0.5;
     const tipX = gunX + face * Math.cos(angle) * 98 * s, tipY = gunY + Math.sin(angle) * 98 * s;
     ctx.save(); ctx.lineCap = ctx.lineJoin = "round";
@@ -317,13 +398,13 @@ export class Flock {
     shape("#3a3f4a", () => ctx.rect(30, -4, 68, 6)); shape("#22262e", () => ctx.rect(2, -15, 30, 8));
     for (const [a, b, c, d] of [[-24, -2, 2, 9], [-16, 2, 38, 9]]) { ctx.strokeStyle = "#1d1a12"; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.strokeStyle = "#4f6b35"; ctx.lineWidth = 9; ctx.stroke(); ctx.fillStyle = "#f0b98d"; ctx.beginPath(); ctx.arc(c, d, 6, 0, 7); ctx.fill(); }
     ctx.restore();
-    if (h.phase === "shot" && t < 0.14) {
+    if (bang && t < 0.14) {
       ctx.fillStyle = "#ffe36e"; ctx.beginPath();
       for (let i = 0; i < 14; i++) { const r = (i % 2 ? 18 : 62) * s, a = (i / 14) * Math.PI * 2; ctx.lineTo(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r); }
       ctx.fill();
       ctx.strokeStyle = "rgba(255,240,180,0.9)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.lineTo(h.spot, target); ctx.stroke();
     }
-    if (h.phase === "shot" && t > 0.1 && t < 2) for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(220,220,225,${0.4 * (1 - t / 2)})`; ctx.beginPath(); ctx.arc(tipX + Math.sin(t * 3 + i) * 12, tipY - t * (28 + i * 14), (8 + i * 2 + t * 12) * s, 0, 7); ctx.fill(); }
+    if (bang && t > 0.1 && t < 2) for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(220,220,225,${0.4 * (1 - t / 2)})`; ctx.beginPath(); ctx.arc(tipX + Math.sin(t * 3 + i) * 12, tipY - t * (28 + i * 14), (8 + i * 2 + t * 12) * s, 0, 7); ctx.fill(); }
     if (h.soul && this.t - h.soul.at < 2.6) { const k = (this.t - h.soul.at) / 2.6; ctx.globalAlpha = 1 - k; this.emoji(ctx, "👻", h.soul.x + Math.sin(k * 12) * 22, GROUND - 50 - k * 300, 64 * this.scale); ctx.globalAlpha = 1; }
   }
 
@@ -407,6 +488,7 @@ export class Flock {
     if (this.fox) this.drawFox(ctx, this.fox);
     if (this.duel) this.drawDuel(ctx, this.duel);
     if (this.hunt) this.drawHunt(ctx, this.hunt);
+    if (this.hunt?.foe) this.drawBeam(ctx, this.hunt);
     this.drawBlood(ctx, dt);
     if (this.party && this.birds.size) this.drawNotes(ctx);
     this.drawFeathers(ctx, dt);
@@ -477,7 +559,7 @@ export class Flock {
       }
     }
     ctx.strokeStyle = "rgba(40,22,10,0.9)"; ctx.lineWidth = 2.5;
-    ctx.fillStyle = bird.color;
+    ctx.fillStyle = bird.burnt ? "#17171c" : bird.color;
     ctx.beginPath();   // tail, body and neck in one shape
     ctx.moveTo(-18, -38 + down); ctx.quadraticCurveTo(-42, -62 + down, -38, -34 + down); ctx.quadraticCurveTo(-34, -12 + down, -4, -13 + down);
     ctx.quadraticCurveTo(26, -13 + down, 27, -38 + down); ctx.lineTo(30, -60 + down); ctx.arc(19, -60 + down, 11, 0, Math.PI, true);
@@ -490,7 +572,7 @@ export class Flock {
     ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill();
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
     else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
-    this.drawHats(ctx, bird, down);
+    if (!bird.burnt) this.drawHats(ctx, bird, down);
     if (rave?.drink) {
       ctx.save();
       if (rave.drinks) { ctx.translate(46, -66); ctx.rotate(-0.75 + Math.sin(t * 14) * 0.06); } else { ctx.translate(36, -30); ctx.rotate(Math.sin(t * 8) * 0.25); }

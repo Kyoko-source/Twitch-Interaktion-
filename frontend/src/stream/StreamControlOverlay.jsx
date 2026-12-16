@@ -126,7 +126,8 @@ const SPLATS = Array.from({ length: 18 }, (_, i) => {
   const runs = [0, 1, 2].map((n) => [36 + n * 12 + odd(i * 3 + n) * 8, 26 + odd(i * 7 + n) * 44, 1.6 + odd(i + n * 9) * 2]);   // runs down the glass
   return { blob, drops, runs, style: { left: `${odd(i + 1) * 100}%`, top: `${odd(i + 40) * 82}%`, width: `${7 + odd(i + 80) * 17}vw`, animationDelay: `${(i % 6) * 0.07}s` } };
 });
-function Bounty({ by, name }) {
+function Bounty({ by, name, shield }) {
+  if (shield) return <div className="scBounty"><p><b>{by}</b> wollte <b>{name}</b> snipen.<br /><i>Keine gute Idee.</i></p></div>;
   return (
     <div className="scBounty">
       {SPLATS.map(({ blob, drops, runs, style }, i) => (
@@ -140,6 +141,9 @@ function Bounty({ by, name }) {
     </div>
   );
 }
+
+/** The ion beam of the mods: from the very top of the picture down to the chicken. x: 0 to 1. */
+const Beam = ({ x, fire }) => <div className={`scBeam${fire ? " fire" : ""}`} style={{ left: `${x * 100}vw` }} aria-hidden="true"><i /><i /><i /><u /></div>;
 
 export function StreamControlOverlay() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -159,6 +163,7 @@ export function StreamControlOverlay() {
   const voice = useRef({ queue: [], playing: null, now: "", volume: 0.8 });   // texts read aloud, one after the other
   const [credits, setCredits] = useState(null);
   const [bounty, setBounty] = useState(null);
+  const [beam, setBeam] = useState(null);
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
@@ -172,6 +177,7 @@ export function StreamControlOverlay() {
     flock.current = new Flock(ground.current, (name) => audio.fx(name));
     let wipe = 0;
     flock.current.onBounty = (news) => { clearTimeout(wipe); setBounty({ ...news, key: Date.now() }); wipe = setTimeout(() => setBounty(null), 6500); };
+    flock.current.onBeam = setBeam;
     return () => {
       clearTimeout(wipe);
       flock.current.dispose();
@@ -412,7 +418,8 @@ export function StreamControlOverlay() {
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
-      {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} />}
+      {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} shield={bounty.shield} />}
+      {beam && !cinema && !ad && <Beam {...beam} />}
       {cinema && (
         <Cinema cinema={cinema} serverNow={serverNow} muted={muted} quiet={Boolean(ad || clips.length || drawing || credits)}>
           {clock && <Clock clock={clock} serverNow={serverNow} size={1} />}

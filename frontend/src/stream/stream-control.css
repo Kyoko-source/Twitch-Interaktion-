@@ -221,3 +221,14 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 @keyframes scRun { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes scBountyIn { from { opacity: 0; scale: 2.6; } to { opacity: 1; scale: 1; } }
 @keyframes scBountyOut { to { opacity: 0; } }
+.scBounty i { font-style: normal; color: #6fd0ff; }
+.scBeam { position: absolute; top: 0; bottom: 0; z-index: 2; width: 0; }
+.scBeam i { position: absolute; top: -2vh; bottom: 1.2vh; left: 0; transform: translateX(-50%); width: 0.25vw; background: #8fe0ff; opacity: 0.75; box-shadow: 0 0 1vw #2fa8ff; }
+.scBeam i + i, .scBeam u { display: none; }
+.scBeam.fire i, .scBeam.fire u { display: block; opacity: 1; transform-origin: center; animation: scBeamOn 2.15s ease both; }
+.scBeam.fire i:nth-child(1) { width: 30vw; box-shadow: none; background: linear-gradient(90deg, transparent, rgba(40, 140, 255, 0.5) 35%, rgba(90, 190, 255, 0.7) 50%, rgba(40, 140, 255, 0.5) 65%, transparent); }
+.scBeam.fire i:nth-child(2) { width: 13vw; box-shadow: 0 0 5vw #2fa8ff; background: linear-gradient(90deg, #1f86ff, #7fdcff 22%, #e9fbff 50%, #7fdcff 78%, #1f86ff); }
+.scBeam.fire i:nth-child(3) { width: 6vw; box-shadow: 0 0 2vw #fff; background: repeating-linear-gradient(180deg, #fff 0 9vh, #d3f4ff 13vh 18vh, #fff 22vh); background-size: 100% 22vh; animation: scBeamOn 2.15s ease both, scBeamRun 0.28s linear infinite; }
+.scBeam.fire u { position: absolute; bottom: -3vw; left: 0; width: 46vw; height: 9vw; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(120, 215, 255, 0.85) 35%, rgba(40, 140, 255, 0.4) 65%, transparent); }
+@keyframes scBeamOn { 0% { scale: 0.02 1; } 9% { scale: 1.2 1; } 16% { scale: 1 1; } 50% { scale: 1.07 1; } 82% { scale: 1 1; opacity: 1; } 100% { scale: 0 1; opacity: 0.6; } }
+@keyframes scBeamRun { to { background-position: 0 22vh; } }

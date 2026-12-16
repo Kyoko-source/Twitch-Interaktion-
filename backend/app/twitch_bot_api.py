@@ -303,7 +303,7 @@ class FlockRules(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe"]
+    what: Literal["fox", "bus", "police", "snipe", "ion"]
 
 
 class CinemaRules(BaseModel):
@@ -656,6 +656,8 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         bus(store(), "Testkanal", 12)
     elif body.what == "snipe":
         store().edit("flock", lambda flock: send_hunter(flock, "Testjäger", "Testhuhn", time.time()))
+    elif body.what == "ion":
+        store().edit("flock", lambda flock: send_hunter(flock, "Testjäger", "Testmod", time.time(), shield=True))
     elif body.what == "police":
         store().edit("flock", lambda flock: call_police(flock, "Testhuhn", time.time()))
     elif not fox_start(store(), rules, time.time(), told=False):

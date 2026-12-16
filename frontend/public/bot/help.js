@@ -19,7 +19,7 @@ function commandList() {
       ["!tts TEXT", "Eine Stimme liest den Text im Stream vor.", s.tts.who, !s.tts.on && "Vorlesen ist aus"]]],
     ["🐔 Hühner", [
       ["!tanz", "Dein Huhn tanzt.", "alle", chickens], ["!spring", "Dein Huhn springt.", "alle", chickens],
-      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout.", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
+      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
     ["🎉 Mitmachen", [
       ["!los", "Macht bei der Verlosung mit.", s.raffle.who, !s.raffle.open && "Gerade läuft keine Verlosung"], ["!ziel", "Zeigt, wie weit das gemeinsame Ziel ist.", "alle", !s.goal.on && "Das Ziel ist aus"],
       ["!zitat", "Zeigt ein Zitat. Mit Nummer ein bestimmtes: !zitat 3", "alle", !s.quotes.length && "Noch keine Zitate"],

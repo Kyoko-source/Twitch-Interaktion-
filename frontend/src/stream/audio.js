@@ -76,6 +76,10 @@ export class StreamAudio extends DerbyAudio {
       case "siren": for (let i = 0; i < 6; i++) this.sweep(i % 2 ? 587 : 440, i % 2 ? 587 : 440, 0.42, { type: "square", gain: 0.05, delay: i * 0.4 }); break;
       case "cock": this.burst({ freq: 2600, gain: 0.35, dur: 0.04 }); this.burst({ freq: 1500, gain: 0.45, dur: 0.06, delay: 0.16 }); break;
       case "shot": this.burst({ freq: 2500, type: "highpass", gain: 0.7, dur: 0.12 }); this.burst({ freq: 180, type: "lowpass", gain: 1, dur: 0.9 }); this.sweep(160, 40, 0.35, { gain: 0.7 }); this.burst({ freq: 700, type: "bandpass", gain: 0.2, dur: 1.4, delay: 0.12 }); break;
+      case "shield": this.sweep(1900, 700, 0.5, { type: "triangle", gain: 0.3 }); this.sweep(2900, 2500, 0.7, { gain: 0.12 }); break;
+      case "dial": for (const [i, f] of [697, 852, 770, 941].entries()) { this.sweep(f, f, 0.11, { gain: 0.14, delay: i * 0.16 }); this.sweep(f * 1.7, f * 1.7, 0.11, { gain: 0.1, delay: i * 0.16 }); } break;
+      case "charge": this.sweep(90, 1300, 1.25, { type: "sawtooth", gain: 0.09 }); this.sweep(140, 1900, 1.25, { gain: 0.14 }); break;
+      case "ion": this.sweep(130, 32, 2.1, { gain: 0.9 }); this.sweep(900, 70, 1.9, { type: "sawtooth", gain: 0.16 }); this.burst({ freq: 240, type: "lowpass", gain: 1, dur: 2.2 }); this.burst({ freq: 3200, type: "highpass", gain: 0.16, dur: 1.6 }); break;
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }

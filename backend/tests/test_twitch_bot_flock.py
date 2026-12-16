@@ -196,7 +196,7 @@ class FlockTests(unittest.TestCase):
         with patch.object(flock.secrets, "choice", lambda pair: pair[0]):
             self.write("mia", "!duell ben")
         self.write("tom", "!snipe ben")
-        self.assertIn("kämpft gerade", self.said[-1])
+        self.assertIn("ein Duell", self.said[-1])
 
     def test_shot_people_get_ten_seconds(self):
         self.write("mia"); self.write("ben"); self.write("mod", level=3)
@@ -209,12 +209,26 @@ class FlockTests(unittest.TestCase):
         self.assertEqual(self.arrested(), [])
         self.write("ben", wait=30)
         self.assertIn("Ben", self.birds())
-        self.write("mia", "!snipe mod", wait=40)
-        self.look(8)
         self.store.change(lambda s: s["flock"].update(timeout=False))
         self.write("mia", "!snipe ben", wait=70)
         self.look(8)
-        self.assertEqual(len(self.banned), 1, "never a mod, and only if timeouts are on")
+        self.assertEqual(len(self.banned), 1, "only if timeouts are on")
+
+    def test_mods_have_a_shield(self):
+        self.write("mia"); self.write("mod", level=3); self.write("chefin", level=4); self.write("ben")
+        self.write("mia", "!snipe mod")
+        shot = self.picture()["snipe"]
+        self.assertEqual((shot["by"], shot["name"], shot["shield"]), ("Mia", "Mod", True))
+        self.assertEqual(sorted(self.birds()), ["Ben", "Chefin", "Mod"], "it costs the one who sent the hunter")
+        self.look(10)
+        self.assertEqual(self.banned, [], "still on the phone")
+        self.look(4); self.look(1)
+        self.assertEqual([b[:2] for b in self.banned], [("nr-mia", 10)])
+        self.write("ben", "!snipe mia")
+        self.assertIn("kein Huhn", self.said[-1])
+        self.write("chefin", "!snipe mod", level=4, wait=60)
+        self.look(16)
+        self.assertEqual((len(self.banned), "Chefin" in self.birds()), (1, False), "no timeout among mods")
 
     def moderate(self, action, user):
         twitch_bot.on_other("channel.moderate", {"action": action, "moderator_user_name": "Moni", action: {"user_id": f"nr-{user}", "user_name": user.title()}}, SimpleNamespace(user_id="b"), self.bot)

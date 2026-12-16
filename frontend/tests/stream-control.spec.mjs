@@ -176,6 +176,25 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: a mod has a shield, makes a call, and the beam hits who sent the hunter", async ({ page }) => {
+    test.setTimeout(120000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), bird = (name, hats = []) => ({ name, hats, cup: false, sleeps: false, act: "", acted: 0 }), rest = { duel: null, fox: null, bus: null, police: [] };
+    await page.goto("/stream/control");
+    fire.board({ flock: { ...rest, snipe: null, birds: [bird("Mia", ["brille"]), bird("Kyoko", ["krone"])] } });
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board({ flock: { ...rest, birds: [bird("Kyoko", ["krone"])], snipe: { id: "s", age: 0, by: "Mia", name: "Kyoko", shield: true } } });
+    for (let i = 0; i < (SHOTS ? 44 : 0); i++) { await page.waitForTimeout(340); await page.screenshot({ path: `${SHOTS}/ion-${String(i).padStart(2, "0")}.png` }); }
+    if (!SHOTS) {
+      await expect(page.locator(".scBeam.fire")).toHaveCount(1, { timeout: 25000 });
+      await expect(page.locator(".scBounty p")).toContainText("Mia wollte Kyoko snipen.", { timeout: 8000 });
+    }
+    await expect(page.locator(".scBeam, .scBounty")).toHaveCount(0, { timeout: 15000 });
+    expect(errors).toEqual([]);
+  });
+
   test("chickens go wild in party mode, and calm down afterwards", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -211,7 +230,7 @@ test.describe("overlay", () => {
     expect(await color()).not.toBe(first);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/party-2.png` });
     await page.waitForTimeout(Math.max(0, end - Date.now()));
-    fire.board({ flock, party: null });
+    fire.board({ party: null });
     await expect(light).toHaveCount(0);
     await expect.poll(pixels, { timeout: 5000 }).toBe(0);
     expect(errors).toEqual([]);
