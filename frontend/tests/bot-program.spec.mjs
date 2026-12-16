@@ -497,3 +497,40 @@ test("party mode in the program", async ({ page }) => {
   await page.getByRole("button", { name: "2 Minuten" }).click();
   await expect.poll(() => state.party).toMatchObject({ volume: 100, filter: "stark", seconds: 120, left: 0 });
 });
+
+test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Streamdeck" }).click();
+  await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toHaveAttribute("href", "download/FyokosHandlanger.exe");   // old program or browser
+  await page.addInitScript(() => {   // what the Windows program does
+    const heard = [], fake = window.fake = { open: false, active: "s1", asked: [], scenes: [{ id: "s1", name: "Stream startet" }, { id: "s2", name: "Live <b>mit</b> Chat" }, { id: "s3", name: "Werbung" }] };
+    window.streamdeck = 1;
+    Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      fake.asked.push(ask.deck);
+      if (fake.open && ask.deck === "switch") fake.active = ask.id;
+      const data = fake.open ? { deck: true, active: fake.active, ...(ask.list && { scenes: fake.scenes }) } : { deck: true, problem: "closed" };
+      heard.forEach((f) => f({ data }));
+    }, 20) } } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Streamdeck" }).click();
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => window.fake.asked)).toEqual([]);   // nothing before "Verbinden"
+  await page.locator("#deck-connect").click();
+  await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
+  await page.evaluate(() => { window.fake.open = true; });
+  await expect(page.locator(".scene")).toHaveCount(3);
+  await page.getByRole("button", { name: "Live <b>mit</b> Chat" }).click();
+  await expect(page.locator("#scene-s2")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#scene-s1")).toHaveAttribute("aria-pressed", "false");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck.png` });
+  await page.evaluate(() => { window.fake.active = "s3"; });   // switched in Streamlabs itself
+  await expect(page.locator("#scene-s3")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();   // stays connected
+  await page.getByRole("button", { name: "Streamdeck" }).click();
+  await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
+  await page.getByRole("button", { name: "Trennen" }).click();
+  await expect(page.locator("#deck-connect")).toBeVisible();
+});

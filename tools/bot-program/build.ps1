@@ -22,9 +22,9 @@ foreach ($f in "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebVi
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 & "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$out\FyokosHandlanger.exe" `
     "/win32icon:$PSScriptRoot\bot.ico" "/r:$lib\Microsoft.Web.WebView2.Core.dll" "/r:$lib\Microsoft.Web.WebView2.WinForms.dll" `
-    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$net\System.Runtime.dll" `
+    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/r:$net\System.Runtime.dll" `
     "/res:$lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll" "/res:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll" `
-    "/res:$loader,WebView2Loader.dll" "$PSScriptRoot\Program.cs"
+    "/res:$loader,WebView2Loader.dll" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Streamlabs.cs"
 if ($LASTEXITCODE) { throw 'Bauen fehlgeschlagen.' }
 Get-Item "$out\FyokosHandlanger.exe" | Select-Object Name, Length
 if ($Upload) {
