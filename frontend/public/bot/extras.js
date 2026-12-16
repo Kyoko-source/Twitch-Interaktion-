@@ -9,6 +9,7 @@ const EXTRAS = {
   timers: ["⏰", "Auto-Nachrichten", "Schreibt alle paar Minuten, z. B. deinen Discord", () => { const n = state.timers.filter((t) => t.on).length; return n ? `${n} aktiv` : "Aus"; }],
   welcome: ["👋", "Begrüßung", "Neue begrüßen, Stammgäste mit Sound", () => `${state.welcome.on ? "An" : "Aus"}${state.entrances.length ? ` · Auftritte: ${state.entrances.length}` : ""}`],
   guard: ["🛡️", "Schutz", "Löscht fremde Links und Spam", () => [state.guard.links && "Links", state.guard.spam && "Spam"].filter(Boolean).join(" und ") || "Aus"],
+  songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
   points: ["🎁", "Kanalpunkte", "Effekte und Sounds gegen Punkte", () => (state.points.connected ? `Belohnungen: ${state.rewards.length}` : "Nicht verbunden")],
 };
 
@@ -122,6 +123,28 @@ const SUBPAGES = {
         el("p", { className: "soft below" }, "Immer wieder dieselbe Nachricht, lange Buchstabenreihen und langes GESCHREI.")),
     ];
   },
+  songs: () => {
+    const s = state.songs, save = (change) => submit("PUT", "songs", { on: s.on, who: s.who, pause: s.pause, ...change });
+    const choice = (on, label, change) => el("button", { className: "choice", "aria-pressed": String(on), onclick: () => save(change) }, label);
+    if (!s.connected) return [
+      el("p", { className: "soft" }, "Einmal einrichten, das dauert etwa 5 Minuten. Nimm das Spotify-Konto, auf dem im Stream die Musik läuft. Es braucht Premium."),
+      el("div", { className: "card" }, el("h2", {}, "1. Bei Spotify eine App anlegen"), el("p", {}, "Öffne diese Seite im Browser, melde dich an und klick auf „Create app“:"), copyRow("https://developer.spotify.com/dashboard")),
+      el("div", { className: "card" }, el("h2", {}, "2. Das Formular ausfüllen"), el("p", {}, "Name und Beschreibung sind egal, zum Beispiel „Songbot“. Bei „Redirect URI“ kommt genau das hinein, danach auf „Add“ klicken:"), copyRow(s.redirect),
+        el("p", { className: "below" }, "Darunter „Web API“ ankreuzen, den Regeln zustimmen und speichern.")),
+      el("div", { className: "card form" }, el("h2", {}, "3. Verbinden"), field("clientId", "Client ID (steht danach bei Spotify in der App)", { max: 100 }, s.clientId),
+        saveRow("Verbinden", () => connectSpotify(value("clientId", s.clientId)))),
+    ];
+    return [
+      el("p", { className: "soft" }, "Zuschauer schreiben !song und den Titel, das Lied kommt in die Warteschlange. !song allein zeigt, was gerade läuft. Mods überspringen mit !skip."),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(s.on, "Songwünsche", () => save({ on: !s.on })), el("h2", { className: "flat" }, "Songwünsche erlauben")),
+        el("p", { className: "soft below" }, "Spotify muss dafür gerade laufen. Lieder über 10 Minuten nimmt der Bot nicht an, und dasselbe Lied nur alle 30 Minuten.")),
+      el("div", { className: "card" }, el("h2", {}, "Wer darf wünschen?"), el("div", { className: "choices" }, [["alle", "Alle"], ["subs", "Subs, VIPs, Mods"], ["vips", "VIPs und Mods"], ["mods", "Nur Mods"]].map(([id, label]) => choice(s.who === id, label, { who: id })))),
+      el("div", { className: "card" }, el("h2", {}, "Wie oft pro Person?"), el("div", { className: "choices" }, [[0, "Ohne Pause"], [120, "Alle 2 Minuten"], [300, "Alle 5 Minuten"], [900, "Alle 15 Minuten"]].map(([n, label]) => choice(s.pause === n, label, { pause: n })))),
+      el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Spotify-Konto"), el("p", { className: "soft" }, `Verbunden mit ${s.account}. Spotify verlangt alle 6 Monate eine neue Anmeldung.`)),
+        el("button", { className: "btn", onclick: () => connectSpotify(s.clientId) }, "Neu verbinden"),
+        el("button", { className: "btn danger", onclick: () => { if (confirm("Spotify wirklich trennen?")) act("DELETE", "spotify", undefined, "Getrennt"); } }, "Trennen")),
+    ];
+  },
   points: () => [
     el("p", { className: "soft" }, "Zuschauer lösen Belohnungen ein und der Effekt läuft sofort. Ist der Bot aus, bekommen sie ihre Punkte zurück."),
     !state.points.connected && el("div", { className: "card warn" }, el("h2", {}, "Einmal verbinden"),
@@ -143,6 +166,25 @@ const SUBPAGES = {
 
 // ---- Connecting accounts ----
 
+const copy = (text) => navigator.clipboard.writeText(text).then(() => toast("Kopiert"), () => toast("Kopieren ging nicht. Bitte von Hand markieren."));
+const copyRow = (text) => el("div", { className: "row below" }, el("code", { className: "grow copy" }, text), el("button", { className: "btn", "aria-label": `${text} kopieren`, onclick: () => copy(text) }, "Kopieren"));
+
+async function connectSpotify(clientId) {
+  const before = state.songs.since, kept = draft;
+  draft = null;
+  try {
+    const mine = { who: "Spotify", spotify: true, ...(await call("POST", "spotify/connect", { client_id: clientId })) };
+    link = mine;
+    render();
+    while (link === mine) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (link !== mine) return;
+      await refresh();
+      if (link === mine && state && state.songs.since !== before) { link = null; toast("Spotify ist verbunden"); render(); }
+    }
+  } catch (error) { if (session) { draft = kept; render(); toast(error.message); } }
+}
+
 async function connect(purpose) {
   if (!leave()) return;
   const mine = link = { who: { bot: state.bot || "das Bot-Konto", "new-bot": "das neue Bot-Konto", channel: state.channel }[purpose] };
@@ -162,7 +204,13 @@ async function connect(purpose) {
 function pageConnect() {
   const close = el("button", { className: "btn", onclick: () => { link = null; render(); } }, "Zurück");
   if (link.error) return [el("h1", {}, "Das hat nicht geklappt"), el("div", { className: "card" }, el("p", { className: "error", role: "alert" }, link.error)), close];
-  if (!link.code) return [el("h1", {}, "Einen Moment …"), close];
+  if (!link.code && !link.spotify) return [el("h1", {}, "Einen Moment …"), close];
+  if (link.spotify) return [
+    el("h1", {}, "Spotify verbinden"),
+    el("div", { className: "card" }, el("p", {}, "Kopiere diesen Link, öffne ihn im Browser und stimme zu. Dort muss das Spotify-Konto mit der Musik angemeldet sein."),
+      el("div", { className: "row below" }, el("button", { className: "btn main", onclick: () => copy(link.url) }, "Link kopieren"), close),
+      el("p", { className: "soft below" }, "Danach geht es hier von allein weiter.")),
+  ];
   return [
     el("h1", {}, `${link.who[0].toUpperCase()}${link.who.slice(1)} verbinden`),
     el("div", { className: "card warn" }, "Wichtig: Im Browser muss ", el("b", {}, link.who), " bei Twitch angemeldet sein. Bist du dort mit einem anderen Konto angemeldet, kopiere den Link und öffne ihn in einem privaten Fenster."),

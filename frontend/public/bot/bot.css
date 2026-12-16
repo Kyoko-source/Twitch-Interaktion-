@@ -88,6 +88,7 @@ input[type=number] { width: 130px; padding: 11px 14px; border: 1px solid var(--l
 .emoji { font-size: 24px; }
 .list li.wrap { flex-wrap: wrap; }
 .list li.wrap > .grow { min-width: 130px; }
+.copy { padding: 11px 14px; border-radius: 12px; background: #0f0c18; overflow-wrap: anywhere; user-select: all; }
 .number { min-width: 44px; text-align: center; font-size: 22px; }
 .warn { border-color: #b98a2f; background: #3a2d14; }
 .features { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }

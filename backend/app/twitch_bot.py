@@ -26,6 +26,7 @@ from websockets.sync.client import connect
 from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
+from .twitch_bot_spotify import SongProblem, Spotify, title
 from .twitch_bot_store import Store, plain, put_command
 
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
@@ -54,8 +55,10 @@ EFFECTS: dict[str, tuple[str, int, str]] = {
 ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
 WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
+SONG_MINUTES = 10   # longer songs are not accepted
+SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 GAP = 10   # seconds between two effects, whoever fires them
-RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben"}
+RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -99,10 +102,14 @@ class Commands:
 
     def __init__(self, store: Store, fire: Callable[..., Any], say: Callable[[str], None],
                  sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic,
-                 delete: Callable[[str], bool] = lambda _: False, shoutout: Callable[[str], str] = lambda _: ""):
+                 delete: Callable[[str], bool] = lambda _: False, shoutout: Callable[[str], str] = lambda _: "",
+                 songs: Spotify | None = None):
         self.store, self.fire_event, self.say, self.sounds, self.clock = store, fire, say, sounds, clock
         self.settings, self.who = store.settings(), ""
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock)
+        self.songs = songs
+        self.last_song: dict[str, float] = {}     # user -> when the next wish is allowed
+        self.wished: dict[str, float] = {}        # song -> when it was wished for
         self.last_effect = float("-inf")
         self.last_by_user: dict[str, float] = {}
         self.last_info: dict[str, float] = {}
@@ -144,6 +151,8 @@ class Commands:
             self.sound(user_id, rest, level)
         elif word == "zitat":
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word == "song":
+            self.song(user_id, rest, level)
         elif word in self.settings["counters"]:
             self.info(word, level, lambda: [self.counter_text(self.settings["counters"][word])])
         elif word in self.settings["off"]:
@@ -180,6 +189,7 @@ class Commands:
         s = self.settings
         own = [f"!{name}" for name in [*sorted(s["commands"]), *s["counters"], *(["zitat"] if s["quotes"] else [])]]
         return split_lines("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds"
+                           + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -225,6 +235,43 @@ class Commands:
         elif self.allowed(user_id, level):
             self.fire("sound", 10, label=plain(hits[0]["label"]), sound=hits[0]["id"])
 
+    def song(self, user_id: str, wanted: str, level: int) -> None:
+        """!song NAME puts a song into the Spotify queue, !song alone says what is playing."""
+        rules, now = self.settings["songs"], self.clock()
+        if not self.songs or not rules["on"] or not self.songs.connected():
+            self.info("song-off", level, lambda: ["Songwünsche sind gerade aus."])
+            return
+        try:
+            if not wanted:
+                self.info("song", level, self.playing)
+                return
+            if level < 3:
+                if level < WHO[rules["who"]]:
+                    return
+                wait = self.last_song.get(user_id, float("-inf")) - now
+                if wait > 0:
+                    self.info("song-wait", 0, lambda: [f"@{self.who} dein nächster Songwunsch geht in {int(wait) + 1} Sekunden."])
+                    return
+                self.last_song[user_id] = now + 5   # a song that was not found does not cost the whole pause
+            track = self.songs.find(wanted)
+            if track["duration_ms"] > SONG_MINUTES * 60000:
+                raise SongProblem(f"Das ist zu lang, höchstens {SONG_MINUTES} Minuten.")
+            self.wished = {uri: at for uri, at in self.wished.items() if now - at < SONG_AGAIN}
+            if track["uri"] in self.wished and level < 3:
+                raise SongProblem(f"{title(track)} wurde gerade erst gewünscht.")
+            self.songs.add(track)
+            self.wished[track["uri"]] = now
+            self.last_song = {**{u: t for u, t in self.last_song.items() if t > now}, user_id: now + rules["pause"]}
+            self.store.add_log(self.who, f"🎵 {title(track)}")
+            self.say(f"🎵 {title(track)} ist in der Warteschlange, {self.who}!")
+        except SongProblem as problem:
+            text = f"@{self.who} {problem}"
+            self.info(f"song {problem}", level, lambda: [text])
+
+    def playing(self) -> list[str]:
+        song = self.songs.now()
+        return [f"🎵 Gerade läuft: {song}" if song else "Gerade läuft nichts."]
+
     def moderate(self, word: str, rest: str) -> bool:
         """Moderator commands; True if the message was one."""
         if word in ("stopp", "stop"):
@@ -235,6 +282,13 @@ class Commands:
                 self.fire("ad", 10, video=video)
             else:
                 self.say("So geht's: !werbung marelle oder !werbung afterplay")
+        elif word == "skip":
+            try:
+                if not self.songs or not self.songs.connected():
+                    raise SongProblem("Spotify ist noch nicht verbunden.")
+                self.songs.skip()
+            except SongProblem as problem:
+                self.say(str(problem))
         elif word == "befehl":
             self.edit_command(rest)
         elif word == "bot":
@@ -376,7 +430,7 @@ def serve(twitch: Twitch) -> None:
     twitch.find_channel(channel)
     if not chat and twitch.user_id != twitch.channel_id:
         raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
-    commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout)
+    commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store))
     handle = on_chat if chat else on_redemption
     url, first = EVENTSUB, True
     seen: deque[str] = deque(maxlen=200)

@@ -11,6 +11,7 @@ async function server(page) {
     sounds: [{ name: "tuturu", label: "Tuturu", emoji: "🎀", dur: 1 }, { name: "kgf", label: "KGF", emoji: "😈", dur: 21 }],
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
+    songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
     rewards: [], points: { connected: false, reason: "" },
     recent: [{ at: 990, name: "Mia<b>", text: "!pizza" }], now: 1000,
   };
@@ -23,6 +24,12 @@ async function server(page) {
     if (path !== "state") calls.push([request.method(), path, body]);
     if (path.startsWith("connect/")) return route.fulfill({ json: { key: "c", url: "https://www.twitch.tv/activate?device-code=WXYZ", code: "WXYZ", interval: 1 } });
     if (path === "login/c") { state.points.connected = true; return route.fulfill({ json: { connected: "x" } }); }
+    if (path === "spotify/connect") {
+      if (body.client_id !== "abc") return route.fulfill({ status: 400, json: { detail: "Das ist keine Client ID." } });
+      Object.assign(state.songs, { connected: true, account: "Marelle", since: 5 });
+      return route.fulfill({ json: { url: "https://accounts.spotify.com/authorize?x=1" } });
+    }
+    if (path === "songs") Object.assign(state.songs, body);
     if (path === "counters/tode") state.counters[0].value += body.add || 0;
     if (path === "timers") state.timers = [{ ...body, id: "a" }];
     if (path === "quotes") return route.fulfill({ status: 400, json: { detail: "Zu lang." } });
@@ -218,4 +225,29 @@ test("bot program: loads a new version by itself, but not while typing", async (
   await page.getByRole("button", { name: "Abbrechen" }).click();
   await page.clock.runFor(125000);
   await page.waitForFunction(() => !window.old, null, { polling: 100 });
+});
+
+test("bot program: song requests with Spotify", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { calls } = await server(page);
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click();
+  await page.locator("#extra-songs").click();
+  await page.getByRole("button", { name: "callback kopieren" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://my-aviary.de/api/bot/spotify/callback");
+  await shot("14-spotify");
+  await page.locator("#clientId").fill("falsch");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await expect(page.locator("#toast")).toHaveText("Das ist keine Client ID.");
+  await page.locator("#clientId").fill("abc");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://accounts.spotify.com/authorize?x=1");
+  await expect(page.getByText("Verbunden mit Marelle")).toBeVisible();
+  await page.getByRole("button", { name: "Alle 5 Minuten" }).click();
+  await expect(page.getByRole("button", { name: "Alle 5 Minuten" })).toHaveAttribute("aria-pressed", "true");
+  await shot("15-songs");
+  expect(calls.at(-1)).toEqual(["PUT", "songs", { on: true, who: "alle", pause: 300 }]);
 });

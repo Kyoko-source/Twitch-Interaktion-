@@ -118,7 +118,8 @@ class Extras:
         if message["level"] >= 2:
             return False
         reason = ""
-        if guard["links"] and self.permits.get(login, 0) < self.clock() and foreign_link(message["text"], guard["allowed"]):
+        if guard["links"] and self.permits.get(login, 0) < self.clock() and foreign_link(
+                message["text"], [*guard["allowed"], *(["open.spotify.com"] if message["text"].lower().startswith("!song ") else [])]):
             reason = "bitte keine Links. Ein Mod kann dir das mit !erlauben freigeben."
         elif guard["spam"] and self.spam(message):
             reason = "bitte nicht spammen."

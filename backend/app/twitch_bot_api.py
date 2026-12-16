@@ -5,6 +5,7 @@ channel itself and the bot account get in.
 """
 from __future__ import annotations
 
+import re
 import secrets
 import time
 from threading import Lock
@@ -12,16 +13,19 @@ from typing import Any, Literal
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from . import ratelimit, stream_control, twitch_bot
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, save_login
+from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
 ALIVE = 45   # seconds without a sign of life until the bot counts as offline
 _logins: dict[str, dict[str, Any]] = {}
+_spotify: dict[str, dict[str, Any]] = {}   # the same for Spotify
 _lock = Lock()
 
 
@@ -122,6 +126,50 @@ def connect(purpose: Literal["bot", "new-bot", "channel"], request: Request) -> 
     return start_device(request, purpose)
 
 
+class SpotifyApp(BaseModel):
+    client_id: str = Field(max_length=100)
+
+
+@router.post("/spotify/connect", dependencies=[Depends(token)])
+def connect_spotify(body: SpotifyApp, request: Request) -> dict[str, str]:
+    ratelimit.hit(request, "bot-login", 10, 600)
+    client_id = body.client_id.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", client_id):
+        raise HTTPException(400, "Das ist keine Client ID. Sie hat 32 Zeichen, nur Zahlen und die Buchstaben a bis f.")
+    key, verifier, now = secrets.token_urlsafe(24), secrets.token_urlsafe(64), time.monotonic()
+    with _lock:
+        for old in [k for k, v in _spotify.items() if v["end"] < now]:
+            del _spotify[old]
+        _spotify[key] = {"client_id": client_id, "verifier": verifier, "end": now + 1800}
+    return {"url": authorize_url(client_id, key, verifier)}
+
+
+@router.get("/spotify/callback", response_class=HTMLResponse)
+def spotify_callback(request: Request, state: str = "", code: str = "") -> HTMLResponse:
+    """Spotify sends the browser here after the streamer agreed. Only fixed texts are shown."""
+    ratelimit.hit(request, "bot-spotify", 20, 600)
+    with _lock:
+        login = _spotify.pop(state, None)
+    head, text = "Das hat nicht geklappt", "Bitte im Programm nochmal auf „Verbinden“ klicken."
+    if login and login["end"] > time.monotonic() and code:
+        try:
+            Spotify(store()).connect(login["client_id"], code, login["verifier"])
+            head, text = "Spotify ist verbunden 🎵", "Du kannst dieses Fenster schließen. Im Programm geht es weiter."
+        except SongProblem as problem:
+            text = text if str(problem) == "expired" else str(problem)
+        except (requests.RequestException, ValueError, KeyError):
+            text = "Spotify antwortet gerade nicht richtig. Bitte im Programm nochmal versuchen."
+    return HTMLResponse(f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{head}</title><body style="display:grid;place-content:center;min-height:90vh;background:#14111f;color:#f3f0fb;font:18px system-ui;text-align:center">
+<h1>{head}</h1><p>{text}</p></body></html>""", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@router.delete("/spotify")
+def disconnect_spotify(session: str = Depends(token)) -> dict[str, Any]:
+    Spotify(store()).disconnect()
+    return state(session)
+
+
 @router.post("/logout")
 def logout(session: str = Depends(token)) -> dict[str, bool]:
     store().close_session(session)
@@ -192,6 +240,12 @@ class Guard(BaseModel):
     allowed: list[str] = Field(max_length=50)
 
 
+class Songs(BaseModel):
+    on: bool
+    who: Literal["alle", "subs", "vips", "mods"]
+    pause: int = Field(ge=0, le=3600)
+
+
 class Reward(BaseModel):
     title: str = Field(min_length=1, max_length=45)
     cost: int = Field(ge=1, le=1_000_000)
@@ -203,6 +257,7 @@ def state(session: str) -> dict[str, Any]:
     settings, status = s.settings(), s.status()
     fresh = lambda x: bool(x.get("connected")) and time.time() - x.get("at", 0) < ALIVE
     alive, points = fresh(status), s.get("points")
+    spotify = Spotify(s).saved()
     missing = set(SCOPES["bot"].split()) - set(status.get("scopes", []))
     return {
         "me": s.session(session), "channel": settings["channel"], "bot": status.get("login", ""),
@@ -217,6 +272,8 @@ def state(session: str) -> dict[str, Any]:
         "guard": settings["guard"], "guardProblem": s.get("guard_problem").get("text", ""), "needsRights": bool(missing),
         "rewards": [{"id": k, **v} for k, v in settings["rewards"].items()],
         "points": {"connected": fresh(points), "reason": points.get("reason", "")},
+        "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
+                  "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT},
         "recent": s.recent(), "now": time.time(),
     }
 
@@ -353,6 +410,11 @@ def delete_entrance(login: str, session: str = Depends(token)) -> dict[str, Any]
 def save_guard(body: Guard, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s.update(guard={
         "links": body.links, "spam": body.spam, "allowed": sorted({clean_domain(d) for d in body.allowed if d.strip()})}))
+
+
+@router.put("/songs")
+def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s.update(songs=body.model_dump()))
 
 
 def channel_client() -> Twitch:
