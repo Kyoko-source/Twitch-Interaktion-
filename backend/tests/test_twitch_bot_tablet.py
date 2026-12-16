@@ -52,6 +52,19 @@ class TabletTests(unittest.TestCase):
         self.assertEqual(self.pc().json()["presses"], [{"kind": "scene", "id": "s2"}, {"kind": "own", "id": "b1"}])
         self.assertEqual(self.pc().json()["presses"], [])
 
+    def test_faders_and_buttons_of_the_bot(self):
+        board = {**BOARD, "buttons": [{"id": "bot:party", "name": "Party", "kind": "bot", "emoji": "🪩", "on": True}],
+                 "faders": [{"id": "fader0", "name": "Spiel", "level": 40}], "note": "PARTY!", "noted": 1}
+        self.assertEqual(self.pc(board=board).status_code, 200)
+        seen = self.look()["board"]
+        self.assertEqual((seen["buttons"][0]["on"], seen["faders"][0]["level"], seen["note"]), (True, 40, "PARTY!"))
+
+        def send(kind, id, value=None):
+            return self.client.post("/api/bot/tablet/press", json={"kind": kind, "id": id, "value": value}, headers=self.tab).status_code
+        self.assertEqual([send("level", "fader0", v) for v in range(40, 60)] + [send("mute", "fader0", 1), send("own", "bot:party")], [200] * 22)
+        self.assertEqual([send("level", "fader1", 5), send("level", "fader0"), send("level", "fader0", 101)], [404, 422, 422])
+        self.assertEqual(self.pc().json()["presses"], [{"kind": "level", "id": "fader0", "value": 59}, {"kind": "mute", "id": "fader0", "value": 1}, {"kind": "own", "id": "bot:party"}])
+
     def test_press_wakes_the_waiting_pc(self):
         self.pc(board=BOARD)
         with patch.object(tablet, "WAIT", (10, 10)):

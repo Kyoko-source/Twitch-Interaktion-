@@ -1,5 +1,6 @@
 "use strict";
-// "Streamdeck": the scenes of Streamlabs on this PC and own links and programs as big buttons. Only works inside the Windows
+// "Streamdeck": the scenes of Streamlabs on this PC and own links and programs as big buttons, with things of the
+// bot (deckbot.js) and faders for the sound (deckmix.js). Only works inside the Windows
 // program, which does the talking (tools/bot-program/Streamlabs.cs). Uses el, toast, render, page from bot.js.
 const deck = { on: localStorage.getItem("bot.deck") === "1", scenes: null, active: "", problem: "", wanted: "", ticks: 0, buttons: null, form: null, edit: false, colors: {} };
 try { deck.colors = JSON.parse(localStorage.getItem("bot.deck.colors")) || {}; } catch { /* broken: start without colours */ }
@@ -13,14 +14,18 @@ function paint(id, color) {
 
 const colorPick = (now, choose) => [el("label", {}, "Farbe"), el("div", { className: "colors", role: "group", "aria-label": "Farbe" },
   Object.entries(COLORS).map(([id, label]) => el("button", { id: `color-${id}`, className: `color c-${id || "keine"}`, title: label, "aria-label": label, "aria-pressed": String(id === now), onclick: () => { choose(id); render(); } })))];
-// 1: scenes, 2: also own buttons, 3: also mutes Streamlabs during an advert
+// 1: scenes, 2: also own buttons, 3: also mutes Streamlabs during an advert, 4: also volumes
 const deckReady = (version = 1) => window.streamdeck >= version && Boolean(window.chrome?.webview);
 const tellDeck = (message) => window.chrome.webview.postMessage(message);
+const closeForm = () => { deck.form = null; render(); };
+/** After news from outside: not while somebody holds a fader, the next news draws it. */
+const drawDeck = () => { if (page === "deck" && state && !mix.drag) render(); };
 
 /** Asks for the live scene; the whole list is bigger, so only now and then. */
 function lookAtDeck(list = false) {
   if (!deck.buttons && deckReady(2)) tellDeck({ deck: "buttons" });
   if (deck.on && deckReady()) tellDeck({ deck: "look", list: list || !deck.scenes });
+  lookAtSounds();
 }
 
 function connectDeck(on) {
@@ -40,6 +45,7 @@ window.chrome?.webview?.addEventListener("message", ({ data }) => {
   if (!data?.deck) return;
   queueMicrotask(() => remote.heard?.());   // after the lines below
   if ("mute" in data) { hearMute(data); return; }
+  if ("sounds" in data || "leveled" in data) { hearSounds(data); return; }
   if ("buttons" in data || "picked" in data || "error" in data) { hearButtons(data); return; }
   if (!deck.on || !("active" in data || "problem" in data)) return;
   const before = JSON.stringify(deck);
@@ -53,7 +59,7 @@ window.chrome?.webview?.addEventListener("message", ({ data }) => {
     if (data.scenes) deck.scenes = data.scenes;
     if (deck.wanted === deck.active) deck.wanted = "";
   }
-  if (page === "deck" && state && before !== JSON.stringify(deck)) render();
+  if (before !== JSON.stringify(deck)) drawDeck();
   if (!deck.problem && !deck.scenes) lookAtDeck(true);
 });
 
@@ -71,13 +77,13 @@ function hearButtons(data) {
   if (data.saved) { if (typeof data.saved === "string" && deck.form) paint(data.saved, deck.form.color); deck.form = null; }
   if (data.picked && deck.form) Object.assign(deck.form, { target: data.picked, error: "", name: deck.form.name || data.picked.split("\\").filter(Boolean).pop().replace(/\.[a-z0-9]{1,5}$/i, "") });
   if (data.error) { if (deck.form) deck.form.error = data.error; else toast(data.error); }
-  if (page === "deck" && state) render();
+  drawDeck();
 }
 
 function openForm(button) {
-  deck.form = { id: button?.id || "", name: button?.name || "", target: button?.target || "", color: deck.colors[button?.id] || "", error: "" };
+  deck.form = { id: button?.id || "", name: button?.name || "", target: button?.target || "", color: deck.colors[button?.id] || "", error: "", tab: button ? "" : "bot", search: "" };
   render();
-  document.getElementById("deck-target").focus();
+  document.getElementById(button ? "deck-target" : "deck-search").focus();
 }
 
 function deckForm() {
@@ -89,17 +95,27 @@ function deckForm() {
     el("label", { htmlFor: "deck-name" }, "Name auf dem Knopf"), field("deck-name", "name", { placeholder: "Darf leer bleiben", maxLength: 40 }),
     colorPick(form.color, (color) => { form.color = color; }),
     el("p", { className: "error", role: "alert" }, form.error),
-    el("div", { className: "row pickers" }, el("button", { className: "btn main", id: "deck-save", onclick: () => send("save") }, "Speichern"), el("button", { className: "btn", onclick: () => { deck.form = null; render(); } }, "Abbrechen"),
+    el("div", { className: "row pickers" }, el("button", { className: "btn main", id: "deck-save", onclick: () => send("save") }, "Speichern"), el("button", { className: "btn", onclick: closeForm }, "Abbrechen"),
       form.id && el("span", { className: "grow" }), form.id && el("button", { className: "btn", onclick: () => send("first") }, "Ganz nach vorne"), form.id && el("button", { className: "btn danger", onclick: () => { paint(form.id, ""); send("remove"); } }, "Löschen")));
 }
 
+/** A new button: something of the bot, or a link or program. */
+function newButton() {
+  const { form } = deck, tab = (id, label) => el("button", { className: "choice", "aria-pressed": String(form.tab === id), onclick: () => { form.tab = id; render(); } }, label);
+  return [el("div", { className: "choices tabs" }, tab("bot", "🤖 Etwas vom Bot"), tab("link", "🔗 Link oder Programm")),
+    form.tab === "bot" ? botPicker() : deckReady(2) ? deckForm() : newProgram("Eigene Links und Programme: dafür gibt es ein neues Programm")];
+}
+
+function openedForm() {
+  const { form } = deck;
+  return form.scene ? [sceneForm()] : form.fader !== undefined ? [faderForm()] : form.bot ? [botForm()] : form.tab ? newButton() : [deckForm()];
+}
+
 function ownButtons() {
-  if (!deck.buttons) return [];
-  if (deck.form) return deck.form.scene ? [] : [deckForm()];
   const sign = { link: "🔗", folder: "📁", file: "📄" };
   return [el("h2", {}, "Eigene Knöpfe"),
-  el("div", { className: "deck" }, deck.buttons.map((b) => el("button", { id: `own-${b.id}`, className: `scene${tint(b.id)}${deck.edit ? " edit" : ""}`, title: b.target, onclick: () => (deck.edit ? openForm(b) : tellDeck({ deck: "press", id: b.id })) },
-    b.icon ? el("img", { src: b.icon, alt: "" }) : el("span", { className: "sign", "aria-hidden": "true" }, sign[b.kind]), el("span", {}, b.name), deck.edit && el("small", {}, "✏️ Ändern"))),
+  el("div", { className: "deck" }, (deck.buttons || []).map((b) => el("button", { id: `own-${b.id}`, className: `scene${tint(b.id)}${deck.edit ? " edit" : ""}`, title: b.target, onclick: () => (deck.edit ? openForm(b) : tellDeck({ deck: "press", id: b.id })) },
+    b.icon ? el("img", { src: b.icon, alt: "" }) : el("span", { className: "sign", "aria-hidden": "true" }, sign[b.kind]), el("span", {}, b.name), deck.edit && el("small", {}, "✏️ Ändern"))), botTiles(),
   el("button", { id: "deck-add", className: "scene add", onclick: () => openForm() }, el("span", { className: "sign", "aria-hidden": "true" }, "＋"), el("span", {}, "Knopf hinzufügen")))];
 }
 
@@ -108,12 +124,11 @@ const newProgram = (title) => el("div", { className: "card" }, el("h2", {}, titl
   el("a", { className: "btn main", href: "download/FyokosHandlanger.exe", download: "FyokosHandlanger.exe" }, "Neues Programm herunterladen"));
 
 function pageDeck() {
-  const own = deckReady(2) ? ownButtons() : [newProgram("Eigene Links und Programme: dafür gibt es ein neues Programm")];
-  const any = deck.on && deck.scenes?.length || deck.buttons?.length;
+  const any = deck.on && deck.scenes?.length || deck.buttons?.length || deck.bot.length || mixReady() && mix.slots.some(Boolean);
   return [el("div", { className: "row" }, el("h1", { className: "grow" }, "Streamdeck"),
     deckReady() && any && !deck.form && el("button", { className: "btn small", id: "deck-edit", onclick: () => { deck.edit = !deck.edit; render(); } }, deck.edit ? "Fertig" : "✏️ Bearbeiten")),
-  el("p", { className: "soft" }, deck.edit && any ? "Klick auf die Kachel, die du ändern willst." : "Szenen wechseln, Links und Programme öffnen, alles mit einem Klick."),
-    ...(deckReady() ? [remote.qr && !deck.form && tabletCard(), ...sceneButtons(), ...own, !remote.qr && !deck.form && !deck.edit && tabletCard()] : [newProgram("Dafür brauchst du das neue Programm")])].filter(Boolean);
+  el("p", { className: "soft" }, deck.edit && any ? "Klick auf die Kachel, die du ändern willst." : "Szenen, Party, Sounds, Links, Programme und Lautstärken, alles mit einem Klick."),
+    ...(deckReady() ? deck.form ? openedForm() : [remote.qr && tabletCard(), ...sceneButtons(), ...faderCards(), ...ownButtons(), !remote.qr && !deck.edit && tabletCard()] : [newProgram("Dafür brauchst du das neue Programm")])].filter(Boolean);
 }
 
 function sceneForm() {
@@ -123,7 +138,6 @@ function sceneForm() {
 }
 
 function sceneButtons() {
-  if (deck.form) return deck.form.scene ? [sceneForm()] : [];
   if (!deck.on) {
     return [el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", { className: "flat" }, "Streamlabs verbinden"),
       el("p", { className: "soft" }, "Öffne Streamlabs auf diesem PC und klick auf Verbinden. Ein Passwort brauchst du nicht.")),

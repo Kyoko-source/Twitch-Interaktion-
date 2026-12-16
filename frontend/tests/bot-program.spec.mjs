@@ -546,7 +546,7 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await page.locator("#deck-connect").click();
   await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
   await page.evaluate(() => { window.fake.open = true; });
-  await expect(page.locator(".scene")).toHaveCount(3);
+  await expect(page.locator(".scene")).toHaveCount(4);
   await page.getByRole("button", { name: "Live <b>mit</b> Chat" }).click();
   await expect(page.locator("#scene-s2")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#scene-s1")).toHaveAttribute("aria-pressed", "false");
@@ -565,6 +565,8 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await expect(page.getByText("Streamlabs ist nicht offen")).toBeVisible();
   await page.getByRole("button", { name: "Trennen" }).click();
   await expect(page.locator("#deck-connect")).toBeVisible();
+  await page.locator("#deck-add").click();
+  await page.getByRole("button", { name: "Link oder Programm" }).click();
   await expect(page.getByText("dafür gibt es ein neues Programm")).toBeVisible();   // version 1 has no own buttons
 });
 
@@ -693,6 +695,7 @@ test("streamdeck: own buttons for links and programs", async ({ page }) => {
   await page.goto("/bot/index.html");
   await page.getByRole("button", { name: "Streamdeck" }).click();
   await page.locator("#deck-add").click();
+  await page.getByRole("button", { name: "Link oder Programm" }).click();
   await page.locator("#deck-save").click();
   await expect(page.getByText("Trag einen Link oder einen Pfad ein.")).toBeVisible();
   await page.locator("#deck-target").fill("twitch.tv/einsmarello");
@@ -701,6 +704,7 @@ test("streamdeck: own buttons for links and programs", async ({ page }) => {
   await expect(page.locator("#deck-name")).toHaveValue("Mein <b>Kanal</b>");
   await page.keyboard.press("Enter");
   await page.locator("#deck-add").click();
+  await page.getByRole("button", { name: "Link oder Programm" }).click();
   await page.getByRole("button", { name: "Programm oder Datei suchen" }).click();
   await expect(page.locator("#deck-name")).toHaveValue("Mein Spiel");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-form.png` });
@@ -717,6 +721,126 @@ test("streamdeck: own buttons for links and programs", async ({ page }) => {
   await expect(page.locator(".scene.edit")).toHaveCount(1);
   await page.getByRole("button", { name: "Fertig" }).click();
   await expect(page.locator(".scene.edit")).toHaveCount(0);
+});
+
+test("streamdeck: things of the bot and four faders, on the PC and the tablet", async ({ page, context }) => {
+  const errors = [], relay = { board: null, version: 0, presses: [], tablet: 0 };
+  await context.addInitScript(() => {
+    localStorage.setItem("bot.session", "geheim"); localStorage.setItem("bot.deck", "1");
+    window.streamdeck = 4;
+    if (location.pathname.includes("tablet")) return;
+    const heard = [], fake = window.fake = { levels: [], sounds: [{ id: "g", name: "Spielsound", level: 80, muted: false }, { id: "s", name: "Spotify <b>", level: 50, muted: false }, { id: "m", name: "Mikrofon", level: 100, muted: false }] };
+    Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      const one = fake.sounds.find((s) => s.id === ask.id);
+      if (ask.deck === "level") { one.level = ask.level; fake.levels.push([ask.id, ask.level]); }
+      if (ask.deck === "silence") one.muted = ask.on;
+      const data = { buttons: { buttons: [] }, look: { active: "s1", ...(ask.list && { scenes: [{ id: "s1", name: "Live" }] }) }, sounds: { sounds: fake.sounds }, silence: { sounds: fake.sounds }, level: { leveled: true } }[ask.deck];
+      if (data) heard.forEach((f) => f({ data: structuredClone({ deck: true, ...data }) }));
+    }, 15) } } });
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { calls, state } = await server(page);
+  const serve = async (route) => {
+    const path = new URL(route.request().url()).pathname.split("/tablet")[1], body = route.request().postDataJSON();
+    if (path === "/qr") return route.fulfill({ json: { url: "x", rows: ["1"] } });
+    if (path === "/press") { relay.presses.push(body); return route.fulfill({ json: { ok: true } }); }
+    if (path === "/pc") {
+      if (body.board) { relay.board = body.board; relay.version += 1; }
+      for (let i = 0; i < 10 && !relay.presses.length; i++) await new Promise((r) => setTimeout(r, 100));
+      return route.fulfill({ json: { presses: relay.presses.splice(0), need: !relay.board, tablet: Date.now() - relay.tablet < 3000 } }).catch(() => {});
+    }
+    relay.tablet = Date.now();
+    return route.fulfill({ json: { pc: Boolean(relay.board), version: String(relay.version), ...(relay.board && { board: relay.board }) } });
+  };
+  await page.route("**/api/bot/tablet**", serve);
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-deck").click();
+
+  await page.locator("#deck-add").click();                        // put things on the deck
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-bot.png` });
+  await page.getByRole("button", { name: "🪩 Party" }).click();
+  await page.getByRole("button", { name: "Clip-Kino" }).click();
+  await page.locator("#deck-search").pressSequentially("pizz");
+  await expect(page.locator("#deck-search")).toBeFocused();
+  await expect(page.locator(".card .choice")).toHaveCount(1);
+  await page.getByRole("button", { name: "pizza" }).click();
+  await page.locator("#deck-search").fill("xyz");
+  await expect(page.getByText("Dazu finde ich nichts.")).toBeVisible();
+  await page.locator("#deck-search").fill("nukl");
+  await page.getByRole("button", { name: "Nuklear" }).click();
+  await page.locator("#deck-done").click();
+  await expect(page.locator(".scene")).toHaveCount(6);            // a scene, four of the bot, "add"
+  const party = page.locator('[id="own-bot:party"]');
+  await party.dblclick();                                          // a double click is only one press
+  await expect(party).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(800);
+  await party.click();
+  await expect(party).toHaveAttribute("aria-pressed", "false");
+  await page.locator('[id="own-bot:fx:pizza"]').click();
+  await page.locator('[id="own-bot:flock:nuke"]').click();
+  await expect.poll(() => calls.filter(([, path]) => !path.startsWith("tablet"))).toEqual([["POST", "party", { on: true }], ["POST", "party", { on: false }], ["POST", "fire", { name: "pizza" }], ["POST", "flock/test", { what: "nuke" }]]);
+
+  await page.locator("#deck-edit").click();                        // own name, colour and place
+  await party.click();
+  await page.locator("#deck-name").fill("Abriss <i>!</i>");
+  await page.getByRole("button", { name: "Pink" }).click();
+  await page.getByRole("button", { name: "Nach hinten" }).click();
+  await page.locator("#deck-save").click();
+  await page.locator("#deck-edit").click();
+  await expect(party).toHaveClass(/c-pink/);
+  await expect(page.locator(".scene").nth(2)).toHaveText(/Abriss <i>!<\/i>/);
+
+  for (const [i, name] of [[0, "Spielsound"], [1, "Spotify <b>"], [2, "Mikrofon"]]) {
+    await page.locator(`#fader-add-${i}`).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    if (i === 1) { await page.locator("#deck-name").fill("Musik"); await page.getByRole("button", { name: "Grün" }).click(); if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-fader-form.png` }); }
+    await page.locator("#deck-save").click();
+  }
+  await expect(page.locator("#fader-add-3")).toBeVisible();
+  await expect(page.locator("#fader0")).toHaveValue("80");
+  const track = await page.locator("#fader0").boundingBox(), y = track.y + track.height / 2;
+  await page.mouse.move(track.x + track.width * 0.79, y); await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.3, y, { steps: 25 });
+  await page.waitForTimeout(1500);                                 // news from outside must not tear it out of the hand
+  await page.mouse.move(track.x + 2, y, { steps: 5 }); await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.fake.sounds[0].level)).toBe(0);
+  expect(await page.evaluate(() => window.fake.levels.every(([id]) => id === "g"))).toBe(true);
+  await page.evaluate(() => { window.fake.sounds[0].level = 66; });   // moved in Streamlabs itself
+  await expect(page.locator("#fader0")).toHaveValue("66");
+  await page.getByRole("button", { name: "Mikrofon stumm" }).click();
+  await expect(page.locator("#fader2-text")).toHaveText("Stumm");
+  await expect.poll(() => page.evaluate(() => window.fake.sounds[2].muted)).toBe(true);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deck-full.png`, fullPage: true });
+
+  await page.locator("#tablet-connect").click();
+  const key = await page.evaluate(() => localStorage.getItem("bot.tablet")), tablet = await context.newPage();
+  await tablet.route("**/api/bot/tablet**", serve);
+  tablet.on("pageerror", (e) => errors.push(e.message));
+  await tablet.setViewportSize({ width: 1180, height: 820 });
+  await tablet.goto(`/bot/tablet.html#${key}`);
+  await expect(tablet.locator(".fader")).toHaveCount(3);
+  await expect(tablet.locator("#fader1")).toHaveValue("50");
+  await expect(tablet.locator(".scene")).toHaveCount(5);
+  await tablet.locator('[id="own-bot:party"]').click();
+  await expect(tablet.locator('[id="own-bot:party"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(tablet.locator("#toast")).toHaveText("PARTY! 🎉");
+  expect(state.party.left).toBe(60);
+  const slide = await tablet.locator("#fader1").boundingBox(), at = slide.y + slide.height / 2;
+  await tablet.mouse.move(slide.x + slide.width / 2, at); await tablet.mouse.down();
+  await tablet.mouse.move(slide.x + slide.width - 2, at, { steps: 20 });
+  await tablet.waitForTimeout(1500);
+  await tablet.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.fake.sounds[1].level)).toBe(100);
+  await tablet.waitForTimeout(4500);
+  await expect(tablet.locator("#fader1")).toHaveValue("100");
+  await tablet.getByRole("button", { name: "Mikrofon stumm" }).click();
+  await expect.poll(() => page.evaluate(() => window.fake.sounds[2].muted)).toBe(false);
+  if (SHOTS) { await tablet.screenshot({ path: `${SHOTS}/tablet-full.png` }); await tablet.setViewportSize({ width: 390, height: 800 }); await tablet.screenshot({ path: `${SHOTS}/tablet-full-phone.png` }); }
+  await page.reload();                                             // everything is still there
+  await page.locator("#nav-deck").click();
+  await expect(page.locator(".fader input")).toHaveCount(3);
+  await expect(page.locator(".scene")).toHaveCount(6);
+  expect(errors).toEqual([]);
 });
 
 test("bot program: chickens, fox and combo", async ({ page }) => {

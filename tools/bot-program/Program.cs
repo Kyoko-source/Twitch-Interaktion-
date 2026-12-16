@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Fyokos Handlanger")]
 [assembly: AssemblyProduct("Fyokos Handlanger")]
 [assembly: AssemblyDescription("Steuerung für den Twitch-Bot")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 static class Program
 {
@@ -143,12 +143,12 @@ class BotWindow : Form
         {
             if (!a.IsSuccess && a.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Offline();
         };
-        // The page "Streamdeck": scenes of Streamlabs on this PC and the user's own buttons.
+        // The page "Streamdeck": scenes and volumes of Streamlabs on this PC and the user's own buttons.
         DeckButtons buttons = new DeckButtons(this, Path.GetDirectoryName(data));
         // Mutes everything else in Streamlabs while an advert is on stream.
         AdMute mute = new AdMute("https://" + Host + "/api/stream-control/ad", Path.GetDirectoryName(data));
         FormClosed += delegate { mute.Dispose(); };
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 3;");
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 4;");
         web.WebMessageReceived += async delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
         {
             if (!a.Source.StartsWith(Home, StringComparison.Ordinal)) return;

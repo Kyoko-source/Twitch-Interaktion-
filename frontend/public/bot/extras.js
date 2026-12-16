@@ -71,6 +71,11 @@ function pageExtras() {
 const pick = (title, chosen, options, save) => el("div", { className: "card" }, el("h2", {}, title), el("div", { className: "choices" },
   options.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(chosen === id), onclick: () => save(id) }, label))));
 
+// Chicken scenes that can be started at once, also from the Streamdeck: [what, emoji, name, message]
+const SCENES = [["wedding", "💒", "Hochzeit", "Die Hochzeit beginnt gleich"], ["affair", "💔", "Fremdgehen", "Gleich gibt es einen Skandal"], ["revenge", "💥", "Rache", "Der Panzer rollt an"], ["egg", "🥚", "Ei und Küken", "Gleich liegt da ein Ei"],
+  ["karaoke", "🎤", "Karaoke", "Das Testhuhn singt gleich"], ["nuke", "☢️", "Nuklear", "Geh in Deckung!"], ["star", "⭐", "Sub-Feier", "Die Feier beginnt gleich"], ["bits", "💎", "Bits-Regen", "Gleich regnet es Futter"],
+  ["funeral", "⚰️", "Beerdigung", "Die Sargträger kommen gleich"], ["ufo", "🛸", "UFO", "Das UFO kommt gleich"], ["bus", "🚌", "Raid-Bus", "Der Bus kommt gleich"], ["snipe", "🎯", "Jäger", "Der Jäger kommt gleich"],
+  ["ion", "🛡️", "Mod-Schutz", "Gleich kommt der Ionenstrahl"], ["police", "🚓", "Polizei", "Die Polizei holt gleich ein Testhuhn"], ["fox", "🦊", "Fuchs losschicken", "Der Fuchs schleicht sich an"]];
 const CORNERS = [["oben-links", "↖ Oben links"], ["oben-rechts", "↗ Oben rechts"], ["unten-links", "↙ Unten links"], ["unten-rechts", "↘ Unten rechts"]];
 const PEOPLE = [["alle", "Alle"], ["follower", "Follower"], ["subs", "Subs, VIPs, Mods"], ["vips", "VIPs und Mods"], ["mods", "Nur Mods"]];
 
@@ -216,9 +221,7 @@ const SUBPAGES = {
         el("p", { className: "soft" }, f.night ? "Nach 15 Minuten kommen sie von allein zurück." : "Für das Ende vom Stream: Alle Hühner packen ihre Koffer, winken und fahren mit dem Bus weg. Mods können auch !gutenacht schreiben.")),
         el("button", { className: "btn main", disabled: !f.on, onclick: () => submit("POST", "flock/night", { on: !f.night }, f.night ? "Guten Morgen!" : "Gute Nacht!") }, f.night ? "Wieder wecken" : "Gute Nacht sagen")),
       el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
-        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("egg", "🥚 Ei und Küken", "Gleich liegt da ein Ei"), test("karaoke", "🎤 Karaoke", "Das Testhuhn singt gleich"), test("nuke", "☢️ Nuklear", "Geh in Deckung!"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("bits", "💎 Bits-Regen", "Gleich regnet es Futter"), test("funeral", "⚰️ Beerdigung", "Die Sargträger kommen gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
-        test("bus", "🚌 Raid-Bus", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz", "Gleich kommt der Ionenstrahl"),
-        test("police", "🚓 Polizei", "Die Polizei holt gleich ein Testhuhn"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
+        SCENES.map(([what, emoji, label, done]) => test(what, `${emoji} ${label}`, done))),
         el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.star, "Sub-Feier", () => save({ star: !f.star })), el("h2", { className: "flat" }, "⭐ Sub-Feier")),
         el("p", { className: "soft below" }, "Bei einem neuen Sub tragen die Hühner die Person wie einen Star durchs Bild. Auch wenn jemand verlängert oder Subs verschenkt.")),

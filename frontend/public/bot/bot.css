@@ -198,3 +198,27 @@ a.btn { display: inline-block; text-decoration: none; }
 .onTablet .scene { min-height: 140px; font-size: 21px; }
 .onTablet .scene img { width: 52px; height: 52px; }
 .onTablet .scene.hit { border-color: #fff; transform: scale(.95); }
+
+/* Streamdeck: things of the bot, faders */
+.group { margin: 18px 0 8px; font-size: 16px; }
+.tabs { margin-bottom: 16px; }
+.stay { position: sticky; bottom: -48px; z-index: 1; margin: 12px -20px 0; padding: 12px 20px 20px; border-top: 1px solid var(--line); background: var(--card); }
+.soft + .choices, .soft + #deck-search { margin-top: 12px; }
+.mixer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin-bottom: 16px; }
+.fader { min-height: 96px; padding: 14px 16px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); overflow-wrap: anywhere; }
+.fader[class*=" c-"] { border-color: var(--tint); }
+.fader.add { border-style: dashed; background: none; color: var(--soft); font-weight: 700; }
+.fader.edit { border-color: #6b57a5; }
+.fader .row { flex-wrap: nowrap; }
+.fader .row span { flex: none; font-variant-numeric: tabular-nums; }
+.fader input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 34px; margin: 8px 0 0; padding: 0; border: 0; background: none; touch-action: pan-y; cursor: pointer; }
+.fader input::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill, var(--main)) var(--at, 0%), #3a3159 var(--at, 0%)); }
+.fader input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border: 0; border-radius: 50%; background: #fff; }
+.fader input::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill, var(--main)) var(--at, 0%), #3a3159 var(--at, 0%)); }
+.fader input::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; }
+.fader.muted { --fill: #756c8c; }
+.fader input:disabled { opacity: .45; cursor: default; }
+.onTablet .fader { padding: 18px; font-size: 20px; }
+.onTablet .fader input[type=range] { height: 56px; }
+.onTablet .fader input::-webkit-slider-runnable-track { height: 18px; border-radius: 9px; }
+.onTablet .fader input::-webkit-slider-thumb { width: 46px; height: 46px; margin-top: -14px; }

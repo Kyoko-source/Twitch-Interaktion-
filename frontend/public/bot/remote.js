@@ -2,18 +2,31 @@
 // The Streamdeck on a tablet (tablet.html), the side on the PC: sends what is on the deck, waits at the server
 // for presses and carries them out here. Answers from the network also arrive when the window is minimised,
 // timers then hardly run, so nothing important waits for a timer. Server: backend/app/twitch_bot_tablet.py.
-const remote = { key: localStorage.getItem("bot.tablet") || "", here: false, qr: null, running: false, heard: null };
+const remote = { key: localStorage.getItem("bot.tablet") || "", here: false, qr: null, running: false, heard: null, note: "", noted: 0, looked: 0 };
 
 const remoteBoard = () => ({
   scenes: (deck.on && deck.scenes || []).map(({ id, name }) => ({ id, name: name.slice(0, 200), color: deck.colors[id] || "" })),
   active: deck.active, problem: deck.on ? deck.problem : "aus",
-  buttons: (deck.buttons || []).map((b) => ({ id: b.id, name: b.name.slice(0, 200), kind: b.kind, color: deck.colors[b.id] || "", icon: b.icon?.length <= 12000 ? b.icon : "" })),
+  note: remote.note.slice(0, 200), noted: remote.noted, faders: mixReady() ? faders() : [],
+  buttons: [...(deck.buttons || []).map((b) => ({ id: b.id, name: b.name.slice(0, 200), kind: b.kind, color: deck.colors[b.id] || "", icon: b.icon?.length <= 12000 ? b.icon : "" })),
+    ...botButtons().map((b) => ({ ...b, kind: "bot", color: deck.colors[b.id] || "" }))],
 });
 
-const pressed = ({ kind, id }) => {
+const pressed = ({ kind, id, value }) => {
+  if (kind === "level") setLevel(id, value);
+  if (kind === "mute") setMuted(id, Boolean(value));
+  if (kind === "own" && deck.bot.some((b) => b.id === id)) return pressBot(id);
   if (kind === "scene" && deck.on) tellDeck({ deck: "switch", id });
   if (kind === "own" && deck.buttons?.some((b) => b.id === id)) tellDeck({ deck: "press", id });
+  return null;
 };
+
+/** While the window is hidden nobody else asks what the bot is doing, but the tablet shows whether the party is on. */
+async function lookAtBot() {
+  if (!document.hidden || !remote.here || !deck.bot.length || Date.now() - remote.looked < 5000) return;
+  remote.looked = Date.now();
+  state = await call("GET", "state");
+}
 
 /** Waits for the next word of the program, so a changed scene is sent right away. */
 const nextWord = () => new Promise((resolve) => { remote.heard = resolve; setTimeout(resolve, 1500); });
@@ -24,12 +37,13 @@ async function serveTablet() {
   remote.running = true;
   while (remote.key === key && session) {
     try {
+      await lookAtBot();
       const board = remoteBoard(), text = JSON.stringify(board);
       const answer = await call("POST", "tablet/pc", { key, ...(text !== sent && { board }) });
       sent = answer.need ? "" : text;
       if (remote.key !== key) break;
-      if (answer.tablet !== remote.here) { remote.here = answer.tablet; if (answer.tablet) remote.qr = null; if (page === "deck" && state && !deck.form) render(); }
-      answer.presses.forEach(pressed);
+      if (answer.tablet !== remote.here) { remote.here = answer.tablet; if (answer.tablet) remote.qr = null; if (!deck.form) drawDeck(); }
+      await Promise.all(answer.presses.map(pressed));
       if (deck.on || !deck.buttons) { const word = nextWord(); lookAtDeck(round++ % 5 === 0); await word; }
     } catch { sent = ""; await new Promise((resolve) => setTimeout(resolve, 3000)); }
   }

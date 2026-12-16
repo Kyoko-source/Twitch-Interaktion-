@@ -2,6 +2,7 @@
 frontend/public/bot/tablet.html with the secret key from it.
 
 The program sends what is on the deck and waits here for presses, because only it can talk to Streamlabs.
+Buttons for the bot are carried out by the program as well, it is signed in.
 Whoever has the key can press what is on the deck, nothing else. Everything is in memory only: after a
 restart the program simply sends its deck again.
 """
@@ -40,15 +41,26 @@ class Scene(BaseModel):
 
 
 class Button(Scene):
-    kind: Literal["link", "folder", "file"]
+    kind: Literal["link", "folder", "file", "bot"]
     icon: Icon = ""
+    emoji: Annotated[str, StringConstraints(max_length=16)] = ""
+    on: bool = False
+
+
+class Fader(Scene):
+    level: int = Field(ge=0, le=100)
+    muted: bool = False
+    ready: bool = True
 
 
 class Board(BaseModel):
     scenes: list[Scene] = Field(max_length=200)
     active: Id = ""
     problem: Color = ""
-    buttons: list[Button] = Field(max_length=60)
+    buttons: list[Button] = Field(max_length=120)
+    faders: list[Fader] = Field(default=[], max_length=4)
+    note: Name = ""   # the last message of the program, shown on the tablet when "noted" goes up
+    noted: int = 0
 
 
 class FromPc(BaseModel):
@@ -57,15 +69,19 @@ class FromPc(BaseModel):
 
 
 class Press(BaseModel):
-    kind: Literal["scene", "own"]
+    kind: Literal["scene", "own", "level", "mute"]
     id: Id
+    value: int | None = Field(default=None, ge=0, le=100)
+
+
+PLACE = {"scene": "scenes", "own": "buttons", "level": "faders", "mute": "faders"}
 
 
 class Desk:
     def __init__(self) -> None:
         self.board: dict[str, Any] | None = None
         self.version, self.turn = "", 0
-        self.presses: list[tuple[float, dict[str, str]]] = []
+        self.presses: list[tuple[float, dict[str, Any]]] = []
         self.pc = self.tablet = 0.0
 
 
@@ -131,8 +147,13 @@ async def press(body: Press, desk: Desk | None = Depends(desk_of_tablet)) -> dic
     if not desk or not desk.board or now - desk.pc >= HERE:
         raise HTTPException(409, "Der PC antwortet nicht. Ist Fyokos Handlanger dort offen?")
     desk.tablet = now
-    if not any(x["id"] == body.id for x in desk.board["scenes" if body.kind == "scene" else "buttons"]):
+    if not any(x["id"] == body.id for x in desk.board[PLACE[body.kind]]):
         raise HTTPException(404, "Diesen Knopf gibt es nicht mehr.")
+    if PLACE[body.kind] == "faders":
+        if body.value is None:
+            raise HTTPException(422, "Da fehlt die Lautstärke.")
+        # While a finger moves a fader only its newest position counts.
+        desk.presses = [p for p in desk.presses if (p[1]["kind"], p[1]["id"]) != (body.kind, body.id)]
     if len(desk.presses) < 10:
-        desk.presses.append((now, body.model_dump()))
+        desk.presses.append((now, body.model_dump(exclude_none=True)))
     return {"ok": True}
