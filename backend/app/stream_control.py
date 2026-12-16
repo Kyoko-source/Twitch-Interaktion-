@@ -15,7 +15,7 @@ from . import ratelimit
 from .auth import require_admin
 from .economy import economy
 from .twitch_bot_ads import ad_report, ad_start, ad_stop
-from .twitch_bot_cinema import cinema_report, cinema_stop, silence
+from .twitch_bot_cinema import cinema_old_address, cinema_report, cinema_stop, silence
 from .twitch_bot_credits import credits_now
 from .twitch_bot_party import party_stop
 from .twitch_bot_show import overlay
@@ -105,7 +105,7 @@ def clip_played(event: int) -> None:
 
 
 @router.get("/api/stream-control")
-def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0, cinema: str = "") -> dict[str, Any]:
+def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0, cinema: str = "", old: int = 0) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     if played:
         clip_played(played)
@@ -116,7 +116,10 @@ def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0, cin
             pass
     if cinema:
         try:
-            cinema_report(Store(), cinema)
+            if old:
+                cinema_old_address(Store(), cinema)
+            else:
+                cinema_report(Store(), cinema)
         except sqlite3.Error:
             pass
     now = time.time()

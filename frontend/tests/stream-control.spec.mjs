@@ -280,16 +280,28 @@ test.describe("overlay", () => {
     await page.waitForFunction(() => document.querySelector(".scAd video")?.currentTime > 2, null, { timeout: 15000 });
     expect(await playing()).toEqual([]);
     await expect(page.locator(".scClip")).toHaveCount(0);
-    expect(asked).toContain("?ad=3");
+    expect(asked.some((q) => q.startsWith("?ad=3&film="))).toBe(true);
     expect(asked).not.toContain("?ad_over=3");
     fire("ad-stop");
     await expect(page.locator(".scAd")).toHaveCount(0, { timeout: 4000 });
     expect(asked).toContain("?ad_over=3");
     await expect.poll(playing).toEqual([first]);      // was interrupted, so it starts again; the second one waits
     await expect(page.locator(".scClip")).toHaveCount(1);
-    const before = asked.length;
+    const before = asked.length;   // what is asked from here on
     await page.waitForTimeout(1500);
     expect(asked.length).toBe(before);                // no more reports
+  });
+
+  test("Werbung that gets stuck is woken up again", async ({ page }) => {
+    const fire = feed(page);
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("ad", { video: "kanaltrailer" });
+    await page.waitForFunction(() => document.querySelector(".scAd video")?.currentTime > 1, null, { timeout: 15000 });
+    const at = await page.evaluate(() => { const v = document.querySelector(".scAd video"); v.pause(); return v.currentTime; });
+    await page.waitForFunction((t) => document.querySelector(".scAd video")?.currentTime > t + 1, at, { timeout: 8000 });
+    await page.evaluate(() => { const v = document.querySelector(".scAd video"); v.playbackRate = 0; window.jumped = 0; v.addEventListener("seeking", () => { window.jumped += 1; }); });
+    await page.waitForFunction(() => window.jumped > 0, null, { timeout: 9000 });
   });
 
   test("Werbung that cannot play gives the sound back at once", async ({ page }) => {
@@ -344,6 +356,10 @@ test.describe("breaks", () => {
     await expect(page.locator(".scCinemaCard")).toContainText("Clip von Mia");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema.png` });
     expect(asked).toContain("?cinema=c1");
+    await expect(page.locator(".scCinemaEnd.low")).toHaveCount(0);
+    fire.board({ cinema: { id: "c1", until: now() + 300, clip }, goal: { n: 45, target: 3000, label: "Chat Ziel", place: "oben", rounds: 0 } });
+    await expect(page.locator(".scCinemaEnd.low")).toHaveCount(1);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/cinema-goal.png` });
     fire("ad", { video: "after-play" });
     await expect(page.locator(".scAd")).toHaveCount(1, { timeout: 4000 });
     await expect(frame).toHaveCount(0);

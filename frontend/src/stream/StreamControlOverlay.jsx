@@ -13,6 +13,7 @@ import { Flock } from "./flock.js";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
+const OLD_HOST = "62.238.49.219";   // Twitch and YouTube refuse to play on a page without a name
 const AD_LEAD = 1300;   // ms between the announcement of an advert and its start, so that Streamlabs can be muted first
 const STALE = 15;   // seconds; older events are not replayed
 
@@ -76,7 +77,13 @@ function Ad({ ad, muted, onEnd }) {
     const watch = setInterval(() => {   // the connection broke: never stay on a frozen picture
       const at = video.current?.currentTime ?? 0;
       stuck = at === last ? stuck + 1 : 0; last = at;
-      if (stuck >= 15) end.current();
+      const el = video.current;
+      if (!el || el.ended || stuck < 2) return;
+      if (stuck >= 15) { end.current(); return; }
+      // Streamlabs' player can get stuck although everything is loaded: wake it up, then jump over the place, then load again.
+      if (el.paused || stuck === 2) el.play()?.catch(() => {});
+      else if (stuck === 4 && el.readyState >= 2) el.currentTime = at + 0.4;
+      else if (stuck === 8) { el.load(); el.currentTime = at + 0.5; el.play()?.catch(() => {}); }
     }, 1000);
     return () => { clearTimeout(start); clearInterval(watch); };
   }, []);
@@ -248,7 +255,9 @@ export function StreamControlOverlay() {
       try {
         const report = new URLSearchParams();   // what has the stream for itself, so that Streamlabs stays muted
         if (!muted && adOn.current !== null) report.set("ad", adOn.current);
-        if (!muted && cinemaOn.current) report.set("cinema", cinemaOn.current);
+        const film = adOn.current !== null && document.querySelector(".scAd video");   // only for the server log, to find out why one got stuck
+        if (!muted && film) report.set("film", [film.currentTime.toFixed(1), film.readyState, film.networkState, Number(film.paused), film.getVideoPlaybackQuality?.().droppedVideoFrames].join("-"));
+        if (!muted && cinemaOn.current) { report.set("cinema", cinemaOn.current); if (window.location.hostname === OLD_HOST) report.set("old", "1"); }
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
@@ -280,7 +289,7 @@ export function StreamControlOverlay() {
   // YouTube refuses most music videos on a page without a real name (error 150), so a browser source
   // that was set up with the server's number moves to the domain by itself.
   useEffect(() => {
-    if (window.location.hostname !== "62.238.49.219" || window.top !== window) return;
+    if (window.location.hostname !== OLD_HOST || window.top !== window) return;
     fetch(`${HOME}/api/health`, { mode: "no-cors" }).then(() => window.location.replace(`${HOME}${window.location.pathname}${window.location.search}`)).catch(() => {});
   }, []);
 
@@ -342,7 +351,7 @@ export function StreamControlOverlay() {
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
-      {board.cinema && !sample && <Cinema cinema={board.cinema} serverNow={serverNow} quiet={Boolean(ad) || clips.length > 0} muted={muted} />}
+      {board.cinema && !sample && window.location.hostname !== OLD_HOST && <Cinema cinema={board.cinema} serverNow={serverNow} low={goal?.place === "oben" || (raffle && (goal?.place || "oben") === "oben")} quiet={Boolean(ad) || clips.length > 0} muted={muted} />}
       {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
       <canvas ref={ground} className="scFlock" aria-hidden="true" />

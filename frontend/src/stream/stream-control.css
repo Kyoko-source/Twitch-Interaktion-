@@ -173,6 +173,7 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scCinemaCard span { color: #cdb8f2; font-size: 1.15vw; font-weight: 600; }
 @keyframes scCardIn { 0%, 12% { opacity: 0; transform: translateX(-4vw); } 18%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-2vw); } }
 .scCinemaEnd { position: absolute; top: 2vw; left: 50%; transform: translateX(-50%); padding: 0.6vw 1.4vw; border-radius: 2vw; background: rgba(15, 12, 24, 0.8); color: #fff; font-size: 1.3vw; font-weight: 600; white-space: nowrap; }
+.scCinemaEnd.low { top: auto; bottom: 2vw; }
 .scCinemaEnd b { color: #ffd84a; font-variant-numeric: tabular-nums; }
 
 /* Timer */

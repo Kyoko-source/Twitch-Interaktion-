@@ -113,6 +113,15 @@ class Breaks(unittest.TestCase):
         cinema_stop(self.store)
         self.assertIsNone(asked())
 
+    def test_an_overlay_with_the_old_address_ends_it_with_a_hint(self):
+        cinema_start(self.store, 10)
+        cinema = self.feed()["cinema"]["id"]
+        self.feed(cinema="other", old=1)
+        self.assertTrue(self.feed()["cinema"])
+        self.feed(cinema=cinema, old=1)
+        self.assertIsNone(self.feed()["cinema"])
+        self.assertIn("https://my-aviary.de/stream/control", self.ask("GET", "state")["cinema"]["problem"])
+
     def test_no_clips_says_so_and_stop_all_ends_it(self):
         twitch = FakeTwitch(self.store); twitch.pages = [[]]
         cinema = Cinema(twitch)

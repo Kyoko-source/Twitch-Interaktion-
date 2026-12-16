@@ -51,6 +51,13 @@ def cinema_report(store: Store, cinema: str) -> None:
     store.edit("cinema", lambda c: c.update(seen=time.time()) if c.get("id") == cinema else None)
 
 
+def cinema_old_address(store: Store, cinema: str) -> None:
+    """An overlay that was set up with the server's number: Twitch does not play clips there, so better nothing than an empty picture."""
+    if store.get("cinema").get("id") == cinema and not store.get("cinema").get("over"):
+        cinema_stop(store, "Deine Overlay-Quelle in Streamlabs hat noch die alte Adresse, dort spielt Twitch keine Clips ab. "
+                           "Öffne die Einstellungen der Quelle und trag als URL ein: https://my-aviary.de/stream/control")
+
+
 def cinema_on_stream(cinema: dict[str, Any]) -> dict[str, Any] | None:
     if not cinema or cinema.get("over"):
         return None

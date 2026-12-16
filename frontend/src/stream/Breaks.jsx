@@ -35,8 +35,8 @@ export function Clock({ clock, serverNow, size }) {
   );
 }
 
-/** Twitch's own clip player. quiet: an advert or a shared video has the sound. */
-export function Cinema({ cinema, serverNow, quiet, muted }) {
+/** Twitch's own clip player. quiet: an advert or a shared video has the sound. low: the top of the picture is taken. */
+export function Cinema({ cinema, serverNow, quiet, muted, low }) {
   useTicking(cinema.until > 0);
   const { clip, until } = cinema, left = until - serverNow();
   return (
@@ -47,7 +47,7 @@ export function Cinema({ cinema, serverNow, quiet, muted }) {
           src={`https://clips.twitch.tv/embed?${new URLSearchParams({ clip: clip.id, parent: window.location.hostname, autoplay: "true", muted: String(muted), preload: "auto" })}`} />
       )}
       {clip && <div className="scCinemaCard" key={`card-${clip.key}`}><b>🎬 {clip.title}</b>{clip.by && <span>Clip von {clip.by}</span>}</div>}
-      {until > 0 && <div className="scCinemaEnd">{left > 0 ? <>Weiter geht es in <b>{clockText(Math.ceil(left))}</b></> : "Gleich geht es weiter"}</div>}
+      {until > 0 && <div className={`scCinemaEnd${low ? " low" : ""}`}>{left > 0 ? <>Weiter geht es in <b>{clockText(Math.ceil(left))}</b></> : "Gleich geht es weiter"}</div>}
     </div>
   );
 }
