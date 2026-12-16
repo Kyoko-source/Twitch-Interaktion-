@@ -709,6 +709,9 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
     elif kind == "channel.moderate":
         on_moderation(event, commands.stats, twitch.user_id)
+        settings, action = commands.store.settings(), event.get("action")
+        if action in ("timeout", "ban") and settings["on"] and settings["flock"]["on"] and settings["flock"]["police"]:
+            commands.flock.arrest(settings["flock"], (event.get(action) or {}).get("user_id") or "")
     else:
         return False
     return True

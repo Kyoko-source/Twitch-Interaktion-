@@ -187,21 +187,25 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."]];
     return [
       el("p", { className: "soft" }, "Jeder, der schreibt, bekommt ein eigenes Huhn mit Namen. Es läuft unten durchs Bild."),
-      f.on && f.fox && f.timeout && !f.canTimeout && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit der Fuchs echte Timeouts geben kann, braucht der Bot einmal ein neues Recht."), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden")),
+      f.on && f.timeout && !f.canTimeout && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit der Fuchs echte Timeouts geben kann, braucht der Bot einmal ein neues Recht."), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden")),
       f.canTimeout && f.problem && el("div", { className: "card warn" }, f.problem),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.on, "Hühner im Stream", () => save({ on: !f.on })), el("h2", { className: "grow flat" }, "Hühner im Stream zeigen"),
-        test("bus", "🚌 Bus testen", "Der Bus kommt gleich"), test("fox", "🦊 Fuchs testen", "Der Fuchs kommt. Er tut niemandem etwas.")),
+        test("bus", "🚌 Bus testen", "Der Bus kommt gleich"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
         commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
         el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
-      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt")),
-        el("p", { className: "soft below" }, "Er kommt nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
-        f.fox && el("div", { className: "row below" }, toggle(f.timeout, "Echter Timeout", () => save({ timeout: !f.timeout })), el("span", { className: "grow" }, "Wer geschnappt wird, bekommt 2 Minuten echten Timeout. Mods sind sicher."))),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt von allein")),
+        el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Mit dem Knopf oben schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
+        el("div", { className: "row below" }, toggle(f.timeout, "Echter Timeout", () => save({ timeout: !f.timeout })), el("span", { className: "grow" }, "Wer geschnappt wird, bekommt 2 Minuten echten Timeout. Mods sind sicher."))),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.police, "Die Hühner-Polizei", () => save({ police: !f.police })), el("h2", { className: "grow flat" }, "🚓 Die Hühner-Polizei"),
+        test("police", "🚓 Polizei testen", "Die Polizei holt gleich ein Testhuhn")),
+        el("p", { className: "soft below" }, "Bekommt jemand einen Timeout oder Bann, holt ein Polizeiauto das Huhn ab. Es kommt zurück, sobald die Person wieder schreiben darf und etwas schreibt.")),
+      f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
       choices("Wann schläft ein Huhn ein?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),
       choices("Wie viele Hühner höchstens?", "max", [[10, "10"], [20, "20"], [40, "40"]]),

@@ -34,7 +34,7 @@ async function server(page) {
     party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", left: 0, problem: "" },
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100, combo: 100, flock: 100 },
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
-    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, birds: 0, canTimeout: false, problem: "" },
+    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, birds: 0, canTimeout: false, problem: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -720,7 +720,7 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   await page.goto("/bot/index.html");
   await page.locator("#nav-extras").click();
   await page.locator("#extra-flock").click();
-  await expect(page.getByRole("button", { name: "Fuchs testen" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Fuchs losschicken" })).toBeDisabled();
   await page.getByRole("switch", { name: "Hühner im Stream" }).click();
   await expect(page.getByText("echte Timeouts geben kann")).toBeVisible();
   if (SHOTS) { await page.setViewportSize({ width: 1080, height: 1200 }); await page.screenshot({ path: `${SHOTS}/p-flock.png` }); }
@@ -737,7 +737,7 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-combo.png` });
   await page.getByRole("button", { name: "Löschen" }).click();
   await expect(page.getByText("Noch keiner")).toBeVisible();
-  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true };
+  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true };
   expect(calls).toEqual([["PUT", "flock", rules], ["POST", "flock/test", { what: "bus" }], ["PUT", "flock", { ...rules, fox_minutes: 40 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false }],
     ["PUT", "combo", { on: true, start: 5 }], ["PUT", "combo", { on: true, start: 3 }], ["POST", "combo/reset", null]]);
   expect(errors).toEqual([]);

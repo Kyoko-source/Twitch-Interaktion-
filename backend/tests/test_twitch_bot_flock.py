@@ -137,11 +137,22 @@ class FlockTests(unittest.TestCase):
         self.store.edit("flock", lambda f: f.update(next_fox=self.now))
         self.look()
         self.assertIsNone(self.picture()["fox"], "only while live")
-        self.assertTrue(flock.fox_start(self.store, self.store.settings()["flock"], self.now, test=True))
-        self.assertIsNone(flock.fox_start(self.store, self.store.settings()["flock"], self.now, test=True))
-        before = len(self.said)
+
+    def test_fox_sent_by_hand(self):
+        self.store.change(lambda s: s["flock"].update(fox=False))   # never comes by itself
+        rules = self.store.settings()["flock"]
+        self.write("mia")
+        self.assertTrue(flock.fox_start(self.store, rules, self.now, told=False))
+        self.assertIsNone(flock.fox_start(self.store, rules, self.now, told=False))
+        self.look(); self.look(1)
+        self.assertEqual([t[:9] for t in self.said], ["🦊 ACHTUNG"], "the chat is warned once")
+        self.look(25)
+        self.assertEqual((self.banned, self.picture()["fox"]["victim"]), (["nr-mia"], "Mia"))
+        self.now += 130
+        flock.fox_start(self.store, rules, self.now, told=False)
+        self.store.edit("flock", lambda f: f.update(birds={}))
         self.look(26)
-        self.assertEqual((self.banned, self.picture()["fox"]["end"], len(self.said)), ([], "leer", before), "the test harms nobody")
+        self.assertEqual((len(self.banned), self.said[-1]), (1, "🦊 Der Fuchs findet keine Beute und zieht hungrig weiter."))
 
     def test_fox_waits_between_visits(self):
         self.write("mia"); self.write("ben")
@@ -164,6 +175,38 @@ class FlockTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.picture()["bus"].items() if k in ("name", "people")}, {"name": "Kyoko", "people": 45})
         self.now += 26
         self.assertIsNone(self.picture()["bus"])
+
+    def moderate(self, action, user):
+        twitch_bot.on_other("channel.moderate", {"action": action, "moderator_user_name": "Moni", action: {"user_id": f"nr-{user}", "user_name": user.title()}}, SimpleNamespace(user_id="b"), self.bot)
+
+    def arrested(self):
+        return [p["name"] for p in self.picture()["police"]]
+
+    def test_police(self):
+        self.write("mia"); self.write("ben"); self.write("tom")
+        self.moderate("shared_chat_timeout", "ben"); self.moderate("delete", "ben")
+        self.assertEqual(self.arrested(), [])
+        self.moderate("timeout", "ben"); self.moderate("timeout", "ben"); self.moderate("ban", "tom"); self.moderate("timeout", "unknown")
+        self.assertEqual((self.arrested(), list(self.birds())), (["Ben", "Tom"], ["Mia"]))
+        self.assertNotIn("nr-", json.dumps(self.picture()))
+        self.write("ben")   # was on its way when the timeout came
+        self.assertNotIn("Ben", self.birds())
+        self.now += 600
+        self.moderate("untimeout", "ben")
+        self.assertEqual((self.arrested(), list(self.birds())), ([], ["Mia"]), "free, but has not written yet")
+        self.write("ben")
+        self.assertIn("Ben", self.birds())
+
+    def test_police_is_not_for_the_fox_and_can_be_off(self):
+        self.write("mod", level=3); self.write("mia")
+        self.fox(); self.look(25)
+        self.moderate("timeout", "mia")   # the fox's own timeout
+        self.assertEqual(self.arrested(), [])
+        self.now += 121
+        self.assertIn("Mia", self.birds())
+        self.store.change(lambda s: s["flock"].update(police=False))
+        self.moderate("timeout", "mia")
+        self.assertEqual((self.arrested(), "Mia" in self.birds()), ([], True))
 
     def combo(self):
         return flock.combo_on_stream(self.store.get("combo"), self.store.settings()["combo"], self.now)

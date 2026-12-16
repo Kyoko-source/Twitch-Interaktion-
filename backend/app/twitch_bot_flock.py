@@ -1,5 +1,6 @@
 """The chickens on stream: everybody who writes gets one. They dance, jump, fight duels, fall asleep,
-arrive by bus with a raid, and now and then a fox comes for one of them. Also the emote combo.
+arrive by bus with a raid, and now and then a fox comes for one of them. After a timeout the police
+takes the chicken away. Also the emote combo.
 
 The chat side (Flock, Combo) only writes down what happened; one thread (watch_flock) runs the clock:
 it sends the fox, ends it and tells the chat. The overlay gets flock_on_stream() and combo_on_stream(),
@@ -27,7 +28,7 @@ DUEL_AGAIN = 45     # seconds until the same person may start the next one
 FOX = 25            # seconds the chat has to chase the fox away (the stream arrives a few seconds late)
 FOX_END = 10        # seconds the overlay still hears how it ended
 CAUGHT = 120        # seconds without a chicken, and of the real timeout
-BUS = 25            # seconds the overlay is told about a bus
+BUS = 25            # seconds the overlay is told about a bus or the police
 COMBO_GAP = 8       # seconds without the emote until a combo is over
 COMBO_END = 8       # seconds the result stays on stream
 COMBO_PEOPLE = 2    # nobody makes a combo alone
@@ -38,7 +39,7 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐]️?[\U0001F3FB-\U0001F3FF]
 
 def visible(flock: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, dict[str, Any]]:
     """The chickens on stream, whoever wrote last first."""
-    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < rules["sleep"] * 60 + LEAVES and b.get("gone", 0) <= now]
+    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < rules["sleep"] * 60 + LEAVES and b.get("gone", 0) <= now and not b.get("jail")]
     return dict(sorted(here, key=lambda x: -x[1]["at"])[:rules["max"]])
 
 
@@ -71,9 +72,12 @@ class Flock:
             birds = flock.setdefault("birds", {})
             for user in [u for u, b in birds.items() if now - b["at"] > 7200]:
                 del birds[user]
+            bird = {**birds.get(message["user"], {})}
+            if now - bird.pop("jail", 0) < 3:
+                return   # written just before the timeout; later it means: free again
             level = message["level"]
             hats = [hat for hat, on in (("krone", level >= 3), ("schal", level == 2), ("brille", message.get("sub") or level == 1)) if on]
-            birds[message["user"]] = {**birds.get(message["user"], {}), "name": message["name"][:30], "login": message["login"].lower(),
+            birds[message["user"]] = {**bird, "name": message["name"][:30], "login": message["login"].lower(),
                                       "at": now, "hats": hats, "safe": level >= 3}
         self.store.edit("flock", add)
 
@@ -132,6 +136,19 @@ class Flock:
         if heroes:
             self.say(f"🦊💨 BUH! Der Fuchs haut ab. Gerettet von: {', '.join(heroes)}")
 
+    def arrest(self, rules: dict[str, Any], user: str) -> None:
+        """A timeout or ban: the police takes the chicken, until this person writes again."""
+        now = self.now()
+
+        def take(flock: dict[str, Any]) -> None:
+            bird = flock.get("birds", {}).get(user)
+            if not bird or bird.get("gone", 0) > now:
+                return   # the fox already has it
+            if user in visible(flock, rules, now):
+                call_police(flock, bird["name"], now)
+            bird["jail"] = now
+        self.store.edit("flock", take)
+
     def raid(self, name: str, people: int) -> None:
         bus(self.store, name, people, self.now())
 
@@ -140,16 +157,20 @@ def bus(store: Store, name: str, people: int, now: float | None = None) -> None:
     store.edit("flock", lambda flock: flock.update(bus={"id": secrets.token_hex(4), "at": now or time.time(), "name": name[:30], "people": max(1, people)}))
 
 
+def call_police(flock: dict[str, Any], name: str, now: float) -> None:
+    flock["police"] = [p for p in flock.get("police", []) if now - p["at"] < BUS] + [{"id": secrets.token_hex(4), "at": now, "name": name}]
+
+
 # ---- Fox ----
 
-def fox_start(store: Store, rules: dict[str, Any], now: float, test: bool = False) -> dict[str, Any] | None:
-    """Sends the fox; None if one is already there."""
+def fox_start(store: Store, rules: dict[str, Any], now: float, told: bool = True) -> dict[str, Any] | None:
+    """Sends the fox; None if one is already there. With told=False (sent by hand) the clock tells the chat about it."""
     def start(flock: dict[str, Any]) -> dict[str, Any] | None:
         fox = flock.get("fox") or {}
         if fox and now - fox["at"] < FOX + FOX_END:
             return None
         birds = sum(1 for b in visible(flock, rules, now).values() if awake(b, rules, now))
-        flock["fox"] = {"id": secrets.token_hex(4), "at": now, "need": boos_needed(birds), "boos": {}, "end": "", "test": test}
+        flock["fox"] = {"id": secrets.token_hex(4), "at": now, "need": boos_needed(birds), "boos": {}, "end": "", "told": told}
         return flock["fox"]
     return store.edit("flock", start)
 
@@ -160,22 +181,30 @@ def fox_bites(store: Store, rules: dict[str, Any], now: float) -> dict[str, Any]
         fox = flock.get("fox") or {}
         if not fox or fox["end"] or now - fox["at"] < FOX:
             return None
-        prey = [] if fox["test"] else [u for u, b in visible(flock, rules, now).items() if awake(b, rules, now) and not b["safe"]]
+        prey = [u for u, b in visible(flock, rules, now).items() if awake(b, rules, now) and not b["safe"]]
         if not prey:
             fox.update(end="leer", ended=now)
-            return {"test": fox["test"]}
+            return {}
         user = random.choice(prey)
         bird = flock["birds"][user]
         bird.update(gone=now + CAUGHT)
         fox.update(end="geschnappt", ended=now, victim=user, name=bird["name"])
-        return {"user": user, "name": bird["name"], "test": False}
+        return {"user": user, "name": bird["name"]}
     return store.edit("flock", bite)
+
+
+def warn(fox: dict[str, Any], say: Callable[[str], None]) -> None:
+    many = f"{fox['need']} verschiedene Leute müssen" if fox["need"] > 1 else "Eine Person muss"
+    say(f"🦊 ACHTUNG, ein Fuchs schleicht sich an! {many} schnell !buh schreiben, sonst schnappt er sich ein Huhn!")
 
 
 def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[str], None], timeout: Callable[[str], None]) -> None:
     flock = store.get("flock")
+    if fox_open(flock, now) and not flock["fox"].get("told", True):
+        store.edit("flock", lambda f: f["fox"].update(told=True))
+        warn(flock["fox"], say)
     end = fox_bites(store, rules, now) if flock.get("fox") and not flock["fox"]["end"] else None
-    if end and end.get("user"):
+    if end:
         real = rules["timeout"]
         if real:
             try:
@@ -186,7 +215,7 @@ def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[
                 log(f"Kein Timeout vom Fuchs: {error}")
                 store.set("flock_problem", {"text": "Der Fuchs konnte keinen Timeout geben. Ist der Bot Mod im Kanal und neu verbunden?"})
         say(f"🦊 Schnapp! Der Fuchs hat das Huhn von @{end['name']} erwischt. " + ("2 Minuten Timeout im Fuchsbau!" if real else "In 2 Minuten ist es wieder da."))
-    elif end and not end["test"]:
+    elif end is not None:
         say("🦊 Der Fuchs findet keine Beute und zieht hungrig weiter.")
     if not rules["fox"]:
         return
@@ -203,8 +232,7 @@ def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[
         later(pause)
         fox = fox_start(store, rules, now)
         if fox:
-            many = f"{fox['need']} verschiedene Leute müssen" if fox["need"] > 1 else "Eine Person muss"
-            say(f"🦊 ACHTUNG, ein Fuchs schleicht sich an! {many} schnell !buh schreiben, sonst schnappt er sich ein Huhn!")
+            warn(fox, say)
 
 
 def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable[[str], None]) -> float:
@@ -325,7 +353,8 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) ->
     birds, names = visible(flock, rules, now), flock.get("birds", {})
     answer: dict[str, Any] = {"birds": [{"name": b["name"], "hats": b["hats"], "cup": bool(b.get("cup")), "sleeps": not awake(b, rules, now),
                                          "act": b.get("act", "") if now - b.get("acted", 0) < 5 else "", "acted": b.get("acted", 0)} for b in birds.values()],
-                              "duel": None, "fox": None, "bus": None}
+                              "duel": None, "fox": None, "bus": None,
+                              "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS]}
     duel, fox, ride = (flock.get(key) or {} for key in ("duel", "fox", "bus"))
     if duel and now - duel["at"] < DUEL:
         answer["duel"] = {"id": duel["id"], "age": now - duel["at"], "a": duel["names"][0], "b": duel["names"][1], "winner": duel["won"]}

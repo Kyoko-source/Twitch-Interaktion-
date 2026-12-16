@@ -136,6 +136,30 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: the police takes one away, and it comes back", async ({ page }) => {
+    test.setTimeout(90000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const bird = (name, hats = []) => ({ name, hats, cup: false, sleeps: false, act: "", acted: 0 });
+    const rest = { duel: null, fox: null, bus: null }, police = [{ id: "p", age: 0, name: "Ben" }];
+    // blue of the car door, which nothing else has
+    const car = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 31 && d[i + 1] === 87 && d[i + 2] === 214 && d[i + 3] === 255) n += 1; return n; });
+    await page.goto("/stream/control");
+    fire.board({ flock: { ...rest, birds: [bird("Mia", ["brille"]), bird("Ben", ["schal"]), bird("Kyoko", ["krone"])], police: [] } });
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    expect(await car()).toBe(0);
+    fire.board({ flock: { ...rest, birds: [bird("Mia", ["brille"]), bird("Kyoko", ["krone"])], police } });
+    await expect.poll(car, { timeout: 8000 }).toBeGreaterThan(1000);
+    for (let i = 1; i <= 14; i++) { await page.waitForTimeout(900); await shot(`police-${i}`); }
+    await expect.poll(car, { timeout: 20000 }).toBe(0);
+    await page.waitForTimeout(3000);
+    expect(await car()).toBe(0);   // the same news again brings no second car
+    fire.board({ flock: null });
+    expect(errors).toEqual([]);
+  });
+
   test("party mode: disco and changing colours for exactly as long as it lasts", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));

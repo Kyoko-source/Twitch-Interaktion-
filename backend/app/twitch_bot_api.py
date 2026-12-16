@@ -27,7 +27,7 @@ from .twitch_bot_credits import credits_prepare
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
-from .twitch_bot_flock import bus, flock_on_stream, fox_start
+from .twitch_bot_flock import bus, call_police, flock_on_stream, fox_start
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -299,10 +299,11 @@ class FlockRules(BaseModel):
     fox: bool
     fox_minutes: int = Field(ge=5, le=120)
     timeout: bool
+    police: bool = True
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus"]
+    what: Literal["fox", "bus", "police"]
 
 
 class CinemaRules(BaseModel):
@@ -647,13 +648,15 @@ def save_flock(body: FlockRules, session: str = Depends(token)) -> dict[str, Any
 
 @router.post("/flock/test")
 def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]:
-    """A fox that harms nobody, or a bus without a raid."""
+    """A real fox, a bus without a raid, or the police for a chicken that belongs to nobody."""
     rules = store().settings()["flock"]
     if not rules["on"]:
         raise HTTPException(400, "Schalte die Hühner zuerst ein.")
     if body.what == "bus":
         bus(store(), "Testkanal", 12)
-    elif not fox_start(store(), rules, time.time(), test=True):
+    elif body.what == "police":
+        store().edit("flock", lambda flock: call_police(flock, "Testhuhn", time.time()))
+    elif not fox_start(store(), rules, time.time(), told=False):
         raise HTTPException(400, "Es ist gerade schon ein Fuchs da.")
     return state(session)
 

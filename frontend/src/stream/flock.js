@@ -1,5 +1,5 @@
 // The chickens at the bottom of the stream: one for everybody who writes in the chat, with hats,
-// duels, the fox and the raid bus. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
+// duels, the fox, the raid bus and the police. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
 // 1920 wide, and only while there is something to see, so Streamlabs has nothing to do otherwise.
 const W = 1920, H = 460, GROUND = H - 16, FRAME = 1000 / 31;
 const COLORS = ["#fff6e5", "#f2c14e", "#c9743a", "#8a5a3b", "#f7a8c4", "#9ad0f5", "#b6e3a1", "#c6a8f0", "#ff8a65", "#e8e8ee"];
@@ -19,7 +19,7 @@ export class Flock {
   constructor(canvas, sound = () => {}) {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
-    this.duel = null; this.fox = null; this.bus = null; this.ids = {}; this.scale = 1; this.first = true;
+    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
     this.t = 0; this.last = 0; this.raf = 0; this.px = 1;
     this.loop = this.loop.bind(this);
   }
@@ -45,18 +45,19 @@ export class Flock {
       }
       bird.acted = b.acted;
     }
-    const { duel, fox, bus } = data || {};
+    const { duel, fox, bus, police = [] } = data || {};
+    for (const p of police) if (!this.seen.has(p.id)) { this.seen.add(p.id); if (!this.first && p.age < 15) this.arrest(p.name); }
     if (duel && duel.id !== this.ids.duel) { this.ids.duel = duel.id; this.startDuel(duel); }
     if (bus && bus.id !== this.ids.bus) { this.ids.bus = bus.id; if (bus.age < 12) this.startBus(bus); }
     if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
     if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
-    for (const bird of this.birds.values()) if (!names.has(bird.name) && this.fox?.prey !== bird) bird.leaves = true;
-    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = null; }
+    for (const bird of this.birds.values()) if (!names.has(bird.name) && this.fox?.prey !== bird && !this.wanted.includes(bird) && this.police?.prey !== bird) bird.leaves = true;
+    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = null; this.wanted = []; }
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
   }
 
-  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.feathers.length); }
+  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.feathers.length); }
 
   // ---- What happens ----
 
@@ -155,6 +156,55 @@ export class Flock {
     }
   }
 
+  /** Somebody got a timeout. One car at a time, the others wait for theirs. */
+  arrest(name) {
+    let prey = this.birds.get(name);
+    if (this.wanted.length >= 3 || (prey && (this.wanted.includes(prey) || this.police?.prey === prey))) return;
+    if (!prey) { prey = new Chicken(name, Math.random() < 0.5 ? -60 : W + 60); this.birds.set(name, prey); }   // gone before it was ever seen
+    prey.leaves = false;
+    this.wanted.push(prey);
+  }
+
+  startPolice() {
+    const prey = this.wanted.shift(), spot = clamp(prey.x, 170, W - 170), dir = spot > W / 2 ? 1 : -1;
+    const cop = (lane) => Object.assign(new Chicken(`polizei${lane}`, 0, lane), { guest: true, color: "#5b86e0", hats: ["polizei"], speed: 150 });
+    Object.assign(prey, { held: true, sleeps: false, danceUntil: 0, fallen: false });
+    this.police = { prey, spot, dir, x: dir > 0 ? -330 : W + 330, stop: spot - dir * 330, phase: "in", at: this.t, speed: 0, cops: [cop(0), cop(3)], out: 0, caught: false };
+    this.sound("siren");
+  }
+
+  movePolice(dt) {
+    const p = this.police, { prey, dir, cops } = p, s = this.scale, t = this.t - p.at, door = p.x - dir * 20;
+    const go = (bird, x, speed) => {   // true once it is there
+      const way = x - bird.x;
+      bird.walking = Math.abs(way) > 2;
+      if (bird.walking) { bird.dir = Math.sign(way); bird.x += bird.dir * Math.min(Math.abs(way), speed * dt); }
+      return !bird.walking;
+    };
+    const next = (phase) => { p.phase = phase; p.at = this.t; };
+    Object.assign(prey, { sleeps: false, leaves: false, hop: 0 });
+    if (p.phase === "in") {
+      p.x += dir * Math.min(Math.max(70, Math.abs(p.stop - p.x) * 1.8) * dt, Math.abs(p.stop - p.x));
+      if (go(prey, p.spot, 220)) { prey.dir = -dir; prey.hop = Math.abs(Math.sin(this.t * 16)) * 7; }   // trembles
+      if (Math.abs(p.stop - p.x) < 1) next("out");
+    } else if (p.phase === "out") {
+      prey.walking = false; prey.hop = Math.abs(Math.sin(this.t * 16)) * 7;
+      if (p.out < 2 && t > 0.4 + p.out * 0.5) { Object.assign(cops[p.out], { x: door, jumpAt: this.t }); p.out += 1; this.sound("cluck"); }
+      let there = p.out === 2;
+      for (let i = 0; i < p.out; i++) there = go(cops[i], prey.x + (i ? -dir : dir) * 66 * s, 250) && there;   // one on each side
+      if (there) { cops[0].dir = -dir; cops[1].dir = dir; next("caught"); this.puff(prey.x, GROUND - 40 * s, 9, [prey.color]); this.sound("splat"); }
+    } else if (p.phase === "caught") {
+      p.caught = true;
+      if (t > 1.3) next("back");
+    } else if (p.phase === "back") {
+      for (const bird of [cops[1], prey, cops[0]]) if (!bird.inside && go(bird, door, 165)) { bird.inside = true; this.sound("pop"); }
+      if (prey.inside && cops.every((c) => c.inside)) { next("away"); this.sound("siren"); }
+    } else if (t > 0.5) {
+      p.speed = Math.min(950, p.speed + 480 * dt); p.x += dir * p.speed * dt;
+      if (p.x < -400 || p.x > W + 400) { this.birds.delete(prey.name); this.police = null; }   // free again already: walks in anew
+    }
+  }
+
   puff(x, y, n, colors) {
     for (let i = 0; i < n && this.feathers.length < 120; i++) this.feathers.push({ x, y, vx: rand(-170, 170), vy: rand(-260, -60), r: rand(0, 6), vr: rand(-5, 5), life: rand(1, 2.2), color: colors[i % colors.length] });
   }
@@ -186,11 +236,15 @@ export class Flock {
     if (this.duel) this.moveDuel();
     if (this.bus) this.moveBus(dt);
     if (this.fox) this.moveFox(dt);
+    if (this.wanted.length && !this.police && !this.duel && !this.bus) this.startPolice();
+    if (this.police) this.movePolice(dt);
+    if (this.police) this.drawPolice(ctx, this.police);
     if (this.bus) this.drawBus(ctx, this.bus);
     for (const guest of this.guests) if (this.t > guest.until) guest.leaves = true;
-    const all = [...this.birds.values(), ...this.guests].sort((a, b) => a.lane - b.lane);
+    const cops = this.police ? this.police.cops.slice(0, this.police.out) : [];
+    const all = [...this.birds.values(), ...this.guests, ...cops].filter((b) => !b.inside).sort((a, b) => a.lane - b.lane);
     for (const bird of all) {
-      if (!fighters.includes(bird) && this.fox?.prey !== bird) { bird.hop = 0; this.walk(bird, dt); }
+      if (!fighters.includes(bird) && this.fox?.prey !== bird && !bird.held && !cops.includes(bird)) { bird.hop = 0; this.walk(bird, dt); }
       this.drawBird(ctx, bird, dt);
     }
     const left = (bird) => bird.leaves && (bird.x < -70 || bird.x > W + 70);
@@ -269,7 +323,7 @@ export class Flock {
     ctx.save(); ctx.translate(-4, -30 + down); ctx.rotate(dance || hop > 8 ? -0.5 + Math.sin(t * 22) * 0.5 : 0.1);   // wing
     ctx.fillStyle = "rgba(0,0,0,0.15)"; ctx.beginPath(); ctx.ellipse(-3, 2, 15, 9, 0, 0, 7); ctx.fill(); ctx.restore();
     ctx.fillStyle = "#e23b3b";   // comb and wattle
-    if (!bird.hats.includes("krone")) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
+    if (!bird.hats.includes("krone") && !bird.hats.includes("polizei")) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.ellipse(30, -51 + down, 3, 5, 0, 0, 7); ctx.fill();
     ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill();
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
@@ -301,6 +355,13 @@ export class Flock {
       ctx.beginPath(); ctx.moveTo(8, -64); ctx.lineTo(33, -66); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(16, -67); ctx.lineTo(34, -67); ctx.quadraticCurveTo(34, -57, 27, -57); ctx.quadraticCurveTo(17, -57, 16, -67); ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(21, -64.5); ctx.lineTo(25, -60); ctx.stroke();
+    }
+    if (bird.hats.includes("polizei")) {
+      ctx.fillStyle = "#16264f"; ctx.strokeStyle = "#0a1228"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(6, -69); ctx.quadraticCurveTo(-2, -84, 12, -87); ctx.quadraticCurveTo(26, -93, 35, -82); ctx.lineTo(32, -70); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.fillRect(7, -73, 25, 3.5);
+      ctx.fillStyle = "#0a1228"; ctx.beginPath(); ctx.moveTo(24, -70); ctx.lineTo(43, -67); ctx.lineTo(31, -65); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffd23f"; ctx.beginPath(); ctx.arc(22, -80, 3.6, 0, 7); ctx.arc(12, -34, 4, 0, 7); ctx.fill();
     }
     if (bird.hats.includes("krone")) {
       ctx.fillStyle = "#ffd23f"; ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 2;
@@ -378,6 +439,48 @@ export class Flock {
     }
     ctx.restore();
     this.write(ctx, `${b.name} kommt mit ${b.people} ${b.people === 1 ? "Huhn" : "Hühnern"}!`, b.x, GROUND - 232, 42, "#fff", "rgba(122,63,240,0.95)");
+  }
+
+  drawPolice(ctx, p) {
+    const s = 1.15, beat = Math.sin(this.t * 9), drives = p.phase === "in" || p.phase === "away";   // under 3 flashes a second
+    ctx.save(); ctx.translate(p.x, GROUND - 6 + (drives ? Math.sin(this.t * 20) * 1.4 : 0)); ctx.scale(s * p.dir, s);
+    ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "#10182c"; ctx.lineWidth = 4.5;
+    const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+    for (const [x, k] of [[-34, beat], [8, -beat]]) {   // blue light
+      const on = clamp(k * 1.4, 0, 1), glow = ctx.createRadialGradient(x, -170, 4, x, -170, 120);
+      glow.addColorStop(0, `rgba(60,130,255,${0.75 * on})`); glow.addColorStop(1, "rgba(60,130,255,0)");
+      ctx.fillStyle = glow; ctx.fillRect(x - 120, -290, 240, 240);
+      shape(on > 0.3 ? "#8cc2ff" : "#1c4fc0", () => { ctx.moveTo(x - 15, -158); ctx.lineTo(x - 12, -176); ctx.quadraticCurveTo(x, -184, x + 12, -176); ctx.lineTo(x + 15, -158); });
+    }
+    shape("#f4f6fb", () => { ctx.moveTo(-190, -30); ctx.lineTo(-190, -92); ctx.quadraticCurveTo(-188, -104, -150, -106); ctx.lineTo(-112, -152); ctx.quadraticCurveTo(-106, -158, -94, -158); ctx.lineTo(48, -158); ctx.quadraticCurveTo(62, -158, 72, -148); ctx.lineTo(110, -106); ctx.quadraticCurveTo(180, -100, 192, -78); ctx.lineTo(196, -30); });
+    ctx.fillStyle = "#1f57d6"; ctx.fillRect(-187, -82, 378, 30);
+    const windows = [[-100, -112, -90, -146, -20, -146, -20, -112], [-8, -112, -8, -146, 48, -146, 82, -112]];
+    for (const w of windows) shape("#bfe9ff", () => { for (let i = 0; i < 8; i += 2) ctx.lineTo(w[i], w[i + 1]); });
+    const head = (x, color, cap) => {
+      const y = -128 + Math.sin(this.t * 9 + x) * 1.5, dot = (c, dx, dy, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, 7); ctx.fill(); };
+      dot(color, 0, 2, 12); dot("#1c1410", 4, -1, 2.4);
+      ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(x + 11, y); ctx.lineTo(x + 20, y + 4); ctx.lineTo(x + 11, y + 7); ctx.fill();
+      if (cap) { ctx.fillStyle = "#16264f"; ctx.fillRect(x - 12, y - 14, 24, 8); } else dot("#e23b3b", 0, -11, 4);
+    };
+    if (p.phase === "in" || p.cops[0].inside) head(20, "#5b86e0", true);
+    if (p.prey.inside) {
+      head(-60, p.prey.color, false);
+      ctx.lineWidth = 3; ctx.strokeStyle = "#39445e"; ctx.beginPath(); for (let x = -84; x < -20; x += 14) { ctx.moveTo(x, -145); ctx.lineTo(x, -113); } ctx.stroke();
+    }
+    ctx.strokeStyle = "#10182c"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-14, -146); ctx.lineTo(-14, -36); ctx.moveTo(0, -94); ctx.lineTo(14, -94); ctx.stroke();
+    shape("#fff3b0", () => ctx.ellipse(184, -74, 8, 11, 0, 0, 7));
+    for (const x of [-118, 116]) {
+      ctx.save(); ctx.translate(x, -26);
+      ctx.fillStyle = "#1c1f2b"; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fill();
+      ctx.fillStyle = "#c9ccd6"; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill();
+      ctx.rotate((p.x * p.dir) / 34); ctx.strokeStyle = "#1c1f2b"; ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.scale(p.dir, 1);   // never mirrored
+    ctx.fillStyle = "#fff"; ctx.font = "900 24px Inter, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("POLIZEI", -6 * p.dir, -66);
+    ctx.restore();
+    this.write(ctx, p.caught ? `🚨 ${p.prey.name} kommt in den Hühnerknast!` : `🚨 Polizei! ${p.prey.name}, Flügel hoch!`, p.phase === "away" ? p.x : (p.x + p.prey.x) / 2, GROUND - 240, 38, "#fff", "rgba(20,60,170,0.95)");
   }
 
   drawFeathers(ctx, dt) {
