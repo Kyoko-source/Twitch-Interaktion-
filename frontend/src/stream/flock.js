@@ -221,6 +221,7 @@ export class Flock {
     if (!prey) { prey = new Chicken(name, Math.random() < 0.5 ? -60 : W + 60); this.birds.set(name, prey); }
     Object.assign(prey, { held: true, leaves: false, fallen: false });
     const spot = clamp(prey.x, 170, W - 170), dir = spot > W / 2 ? 1 : -1;
+    this.sound("hunter");
     this.hunt = { by, foe, guard: 0, prey, spot, dir, x: dir > 0 ? -120 : W + 120, stop: clamp(spot - dir * 640, 130, W - 130), phase: "in", at: this.t, lift: 0, step: 0 };
   }
 

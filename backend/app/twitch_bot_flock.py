@@ -30,7 +30,6 @@ FOX_END = 10        # seconds the overlay still hears how it ended
 CAUGHT = 120        # seconds without a chicken, and of the real timeout
 BUS = 25            # seconds the overlay is told about a bus or the police
 SNIPE = 14          # seconds the hunter takes for one chicken
-SNIPE_AGAIN = 60    # seconds until the same person may send him again
 SHOT = 30           # seconds until the chicken is back
 BANG = 7            # seconds until he has aimed and shot; then comes the timeout
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
@@ -146,10 +145,10 @@ class Flock:
             mod = birds[prey]["safe"]
             if duel and now - duel["at"] < DUEL + 1 and {duel["a"], duel["b"]} & ({prey, user} if mod else {prey}):
                 return "da läuft gerade ein Duell. Warte kurz."
-            hired = {u: at for u, at in flock.get("hired", {}).items() if now - at < SNIPE_AGAIN}
-            if user in hired:
-                return f"dein Jäger macht noch {int(SNIPE_AGAIN - (now - hired[user])) + 1} Sekunden Pause."
-            flock["hired"] = {**hired, user: now}
+            left = rules["snipe_pause"] - (now - flock.get("sniped", 0))
+            if left > 0:
+                return f"der Jäger macht noch {math.ceil(left)} Sekunden Pause."
+            flock["sniped"] = now
             me = flock["birds"].get(user, {"safe": True})
             if mod:
                 me["gone"] = now + BEAM_ALL + SHOT

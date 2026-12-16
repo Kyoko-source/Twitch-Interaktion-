@@ -300,6 +300,7 @@ class FlockRules(BaseModel):
     fox_minutes: int = Field(ge=5, le=120)
     timeout: bool
     police: bool = True
+    snipe_pause: int = Field(default=60, ge=0, le=3600)   # seconds from one !snipe to the next, for everybody together
 
 
 class FlockTest(BaseModel):

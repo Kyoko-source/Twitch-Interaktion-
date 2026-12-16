@@ -187,7 +187,7 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."]];
@@ -207,6 +207,9 @@ const SUBPAGES = {
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.police, "Die Hühner-Polizei", () => save({ police: !f.police })), el("h2", { className: "grow flat" }, "🚓 Die Hühner-Polizei"),
         test("police", "🚓 Polizei testen", "Die Polizei holt gleich ein Testhuhn")),
         el("p", { className: "soft below" }, "Bekommt jemand einen Timeout oder Bann, holt ein Polizeiauto das Huhn ab. Es kommt zurück, sobald die Person wieder schreiben darf und etwas schreibt.")),
+      el("div", { className: "card form" }, el("h2", {}, "🎯 Der Kopfgeldjäger"), el("p", { className: "soft" }, "Mit !snipe @NAME kann ihn jeder losschicken. Die Pause gilt für alle zusammen. Solange er noch im Bild ist, geht kein neuer los."),
+        field("snipe_pause", "Wie viele Sekunden Pause nach jedem !snipe?", { type: "number", small: true }, String(f.snipe_pause)),
+        saveRow("Speichern", () => save({ snipe_pause: Math.min(3600, Math.max(0, Math.round(Number(value("snipe_pause", f.snipe_pause)) || 0))) }))),
       f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
       choices("Wann schläft ein Huhn ein?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),

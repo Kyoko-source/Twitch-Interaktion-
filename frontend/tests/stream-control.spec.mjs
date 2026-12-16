@@ -181,6 +181,7 @@ test.describe("overlay", () => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const fire = feed(page), bird = (name, hats = []) => ({ name, hats, cup: false, sleeps: false, act: "", acted: 0 }), rest = { duel: null, fox: null, bus: null, police: [] };
+    await page.addInitScript(() => { window.heard = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer?.numberOfChannels === 2) window.heard.push(this.buffer.duration.toFixed(1)); return start.apply(this, a); }; });
     await page.goto("/stream/control");
     fire.board({ flock: { ...rest, snipe: null, birds: [bird("Mia", ["brille"]), bird("Kyoko", ["krone"])] } });
     await page.waitForTimeout(2500);
@@ -192,6 +193,8 @@ test.describe("overlay", () => {
       await expect(page.locator(".scBounty p")).toContainText("Mia wollte Kyoko snipen.", { timeout: 8000 });
     }
     await expect(page.locator(".scBeam, .scBounty")).toHaveCount(0, { timeout: 15000 });
+    const heard = await page.evaluate(() => window.heard);   // shot, shield, charging, beam: also when nothing else has made a sound before
+    for (const length of ["3.4", "1.3", "1.4", "4.0"]) expect(heard).toContain(length);
     expect(errors).toEqual([]);
   });
 

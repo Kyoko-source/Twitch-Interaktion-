@@ -188,13 +188,14 @@ class FlockTests(unittest.TestCase):
         self.assertEqual(sorted(self.birds()), ["Mia", "Tom"])
         self.write("tom", "!snipe mia")
         self.assertIn("beschäftigt", self.said[-1])
-        self.write("mia", "!snipe tom", wait=20)
-        self.assertIn("Sekunden Pause", self.said[-1])
+        self.write("tom", "!snipe mia", wait=20)
+        self.assertIn("noch 39 Sekunden Pause", self.said[-1], "for everybody, not only for Mia")
         self.assertIsNone(self.picture()["snipe"])
         self.now += 45
         self.assertIn("Ben", self.birds(), "back after half a minute")
         with patch.object(flock.secrets, "choice", lambda pair: pair[0]):
             self.write("mia", "!duell ben")
+        self.store.change(lambda s: s["flock"].update(snipe_pause=0))
         self.write("tom", "!snipe ben")
         self.assertIn("ein Duell", self.said[-1])
 

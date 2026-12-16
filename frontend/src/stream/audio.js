@@ -4,6 +4,8 @@ import { DerbyAudio } from "../horses/audio.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
+const LOUD = ["shot", "charge", "ion", "shield"];
+
 export class StreamAudio extends DerbyAudio {
   constructor() {
     super();
@@ -58,8 +60,31 @@ export class StreamAudio extends DerbyAudio {
     o.onended = () => { o.disconnect(); g.disconnect(); };
   }
 
+  // Real recordings and big sounds (tools/stream-sounds/make.py). They go past the limiter that keeps everything else tame.
+  loadLoud(name) {
+    const key = `loud/${name}`;
+    if (!this.buffers.has(key)) {
+      this.buffers.set(key, fetch(`/audio/stream/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? this.ctx.decodeAudioData(b) : null))
+        .catch(() => null).then((found) => { if (!found) this.buffers.delete(key); return found; }));
+    }
+    return this.buffers.get(key);
+  }
+
+  async loud(name) {
+    const buffer = await this.loadLoud(name);
+    if (!buffer || !this.sfxOn) return;
+    if (!this.loudOut) { this.loudOut = this.ctx.createGain(); this.loudOut.connect(this.ctx.destination); }
+    this.loudOut.gain.value = 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer; src.connect(this.loudOut); src.start();
+    src.onended = () => src.disconnect();
+  }
+
+  setSfx(on) { super.setSfx(on); if (this.loudOut) this.loudOut.gain.value = on ? 1 : 0; }
+
   // One-shots requested by the canvas engine.
   fx(name) {
+    if (!this.sfxOn || !this.ensure()) return;   // the first sound after loading the page has to start the audio itself
     switch (name) {
       case "cannon": this.play("kickback", { gain: 0.9, gap: 0 }); this.burst({ freq: 140, type: "lowpass", gain: 0.9, dur: 0.5 }); this.burst({ freq: 3000, type: "highpass", gain: 0.3, dur: 0.25 }); break;
       case "firework": this.burst({ freq: 200, type: "lowpass", gain: 0.6, dur: 0.6 }); for (let i = 0; i < 8; i++) this.burst({ freq: 4000, type: "highpass", gain: 0.08, dur: 0.04, delay: 0.25 + i * rand(0.04, 0.09) }); break;
@@ -74,12 +99,13 @@ export class StreamAudio extends DerbyAudio {
       case "honk": for (const [at, f] of [[0, 330], [0, 415], [0.28, 330], [0.28, 415]]) this.sweep(f, f, 0.2, { type: "square", gain: 0.07, delay: at }); break;
       case "fox": for (const [at, f] of [[0, 196], [0.35, 185], [0.7, 174], [1.05, 165]]) this.sweep(f, f * 0.96, 0.3, { type: "triangle", gain: 0.22, delay: at }); break;
       case "siren": for (let i = 0; i < 6; i++) this.sweep(i % 2 ? 587 : 440, i % 2 ? 587 : 440, 0.42, { type: "square", gain: 0.05, delay: i * 0.4 }); break;
-      case "cock": this.burst({ freq: 2600, gain: 0.35, dur: 0.04 }); this.burst({ freq: 1500, gain: 0.45, dur: 0.06, delay: 0.16 }); break;
-      case "shot": this.burst({ freq: 2500, type: "highpass", gain: 0.7, dur: 0.12 }); this.burst({ freq: 180, type: "lowpass", gain: 1, dur: 0.9 }); this.sweep(160, 40, 0.35, { gain: 0.7 }); this.burst({ freq: 700, type: "bandpass", gain: 0.2, dur: 1.4, delay: 0.12 }); break;
-      case "shield": this.sweep(1900, 700, 0.5, { type: "triangle", gain: 0.3 }); this.sweep(2900, 2500, 0.7, { gain: 0.12 }); break;
+      case "hunter": LOUD.forEach((one) => this.loadLoud(one)); break;   // on his way: have them ready
+      case "cock": this.burst({ freq: 2600, gain: 1, dur: 0.05 }); this.burst({ freq: 1500, gain: 1.2, dur: 0.08, delay: 0.16 }); break;
+      case "shot": this.loud("shot"); break;
+      case "shield": this.loud("shield"); break;
       case "dial": for (const [i, f] of [697, 852, 770, 941].entries()) { this.sweep(f, f, 0.11, { gain: 0.14, delay: i * 0.16 }); this.sweep(f * 1.7, f * 1.7, 0.11, { gain: 0.1, delay: i * 0.16 }); } break;
-      case "charge": this.sweep(90, 1300, 1.25, { type: "sawtooth", gain: 0.09 }); this.sweep(140, 1900, 1.25, { gain: 0.14 }); break;
-      case "ion": this.sweep(130, 32, 2.1, { gain: 0.9 }); this.sweep(900, 70, 1.9, { type: "sawtooth", gain: 0.16 }); this.burst({ freq: 240, type: "lowpass", gain: 1, dur: 2.2 }); this.burst({ freq: 3200, type: "highpass", gain: 0.16, dur: 1.6 }); break;
+      case "charge": this.loud("charge"); break;
+      case "ion": this.loud("ion"); break;
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }
