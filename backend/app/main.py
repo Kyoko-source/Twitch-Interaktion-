@@ -34,6 +34,7 @@ from .analytics import router as analytics_router
 from .studybloom import router as studybloom_router
 from .studybloom_letters import router as studybloom_letters_router
 from .twitch_bot_api import router as twitch_bot_router
+from .twitch_bot_tablet import router as twitch_bot_tablet_router
 from .economy import economy, DAILY_CAP, ROUND_CAP, MIN_RUN_SECONDS, LEVEL_SIZE
 
 
@@ -92,6 +93,7 @@ app.include_router(analytics_router)
 app.include_router(studybloom_router)
 app.include_router(studybloom_letters_router)
 app.include_router(twitch_bot_router)
+app.include_router(twitch_bot_tablet_router)
 settings = get_settings()
 app.add_middleware(
     CORSMiddleware,

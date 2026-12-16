@@ -742,3 +742,70 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
     ["PUT", "combo", { on: true, start: 5 }], ["PUT", "combo", { on: true, start: 3 }], ["POST", "combo/reset", null]]);
   expect(errors).toEqual([]);
 });
+
+test("streamdeck on the tablet: QR code, scenes and own buttons", async ({ page, context }) => {
+  const errors = [], relay = { board: null, version: 0, presses: [], tablet: 0 };
+  await context.addInitScript(() => {
+    localStorage.setItem("bot.session", "geheim");
+    const heard = [], fake = window.fake = { open: true, active: "s1", pressed: [], scenes: [{ id: "s1", name: "Stream startet" }, { id: "s2", name: "Live <b>mit</b> Chat" }, { id: "s3", name: "Pause" }] };
+    window.streamdeck = 3;
+    localStorage.setItem("bot.deck.colors", JSON.stringify({ s3: "pink", b1: "blau" }));
+    if (!location.pathname.includes("tablet")) Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      if (ask.deck === "press") fake.pressed.push(ask.id);
+      if (ask.deck === "switch") fake.active = ask.id;
+      const data = ask.deck === "buttons" ? { deck: true, buttons: [{ id: "b1", name: "Mein Spiel", target: "C:\\Geheim\\spiel.exe", kind: "file", icon: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }, { id: "b2", name: "Twitch", target: "https://twitch.tv", kind: "link" }] }
+        : ["look", "switch"].includes(ask.deck) ? { deck: true, active: fake.active, ...(ask.list && { scenes: fake.scenes }) } : null;
+      if (data) heard.forEach((f) => f({ data }));
+    }, 20) } } });
+  });
+  await server(page);
+  const serve = async (route) => {   // what twitch_bot_tablet.py does
+    const path = new URL(route.request().url()).pathname.split("/tablet")[1], body = route.request().postDataJSON(), here = () => Date.now() - relay.tablet < 3000;
+    if (path === "/qr") return route.fulfill({ json: { url: `https://my-aviary.de/bot/tablet.html#${body.key}`, rows: Array.from({ length: 33 }, (_, y) => Array.from({ length: 33 }, (_, x) => ((x * y + x) % 3 ? "1" : "0")).join("")) } });
+    if (path === "/off") { relay.board = null; return route.fulfill({ json: { ok: true } }); }
+    if (path === "/press") { relay.presses.push(body); return route.fulfill({ json: { ok: true } }); }
+    if (path === "/pc") {
+      if (body.board) { relay.board = body.board; relay.version += 1; }
+      for (let i = 0; i < 10 && !relay.presses.length; i++) await new Promise((r) => setTimeout(r, 100));
+      return route.fulfill({ json: { presses: relay.presses.splice(0), need: !relay.board, tablet: here() } }).catch(() => {});
+    }
+    relay.tablet = Date.now();
+    return route.fulfill({ json: { pc: Boolean(relay.board), version: String(relay.version), ...(relay.board && { board: relay.board }) } });
+  };
+  await page.route("**/api/bot/tablet**", serve);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Streamdeck" }).click();
+  await page.locator("#tablet-connect").click();
+  await expect(page.locator("svg.qr")).toBeVisible();
+  await expect(page.locator(".scene")).toHaveCount(6);   // Streamlabs is connected along the way
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/tablet-qr.png`, fullPage: true });
+  const key = await page.evaluate(() => localStorage.getItem("bot.tablet"));
+  expect(key).toMatch(/^[0-9a-f]{40}$/);
+
+  const tablet = await context.newPage();
+  await tablet.route("**/api/bot/tablet**", serve);
+  tablet.on("pageerror", (e) => errors.push(e.message)); page.on("pageerror", (e) => errors.push(e.message));
+  await tablet.setViewportSize({ width: 1180, height: 820 });
+  await tablet.goto(`/bot/tablet.html#${key}`);
+  await expect(tablet.locator(".scene")).toHaveCount(5);
+  await expect(tablet.getByText("Verbunden", { exact: true })).toBeVisible();
+  await expect(tablet.locator("#scene-s3")).toHaveClass(/c-pink/);
+  expect(JSON.stringify(relay.board)).not.toContain("Geheim");   // paths stay on the PC
+  await tablet.getByRole("button", { name: "Live <b>mit</b> Chat" }).click();
+  await expect(tablet.locator("#scene-s2")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.fake.active)).toBe("s2");
+  if (SHOTS) { await tablet.screenshot({ path: `${SHOTS}/tablet.png` }); await tablet.setViewportSize({ width: 390, height: 800 }); await tablet.screenshot({ path: `${SHOTS}/tablet-phone.png` }); }
+  await tablet.getByRole("button", { name: "Mein Spiel" }).click();
+  await expect.poll(() => page.evaluate(() => window.fake.pressed)).toEqual(["b1"]);
+  await page.evaluate(() => { window.fake.active = "s1"; });   // switched on the PC
+  await expect(tablet.locator("#scene-s1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("svg.qr")).toHaveCount(0);
+  await expect(page.getByText("Tablet ist verbunden")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/tablet-pc.png`, fullPage: true });
+  page.on("dialog", (d) => d.accept());
+  await page.locator("#tablet-off").click();
+  await expect(tablet.getByText("Der PC antwortet nicht")).toBeVisible();
+  await expect(tablet.locator("#scene-s2")).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem("bot.tablet"))).toBe(null);
+  expect(errors).toEqual([]);
+});

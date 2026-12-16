@@ -38,6 +38,7 @@ function switchScene(scene) {
 
 window.chrome?.webview?.addEventListener("message", ({ data }) => {
   if (!data?.deck) return;
+  queueMicrotask(() => remote.heard?.());   // after the lines below
   if ("mute" in data) { hearMute(data); return; }
   if ("buttons" in data || "picked" in data || "error" in data) { hearButtons(data); return; }
   if (!deck.on || !("active" in data || "problem" in data)) return;
@@ -112,7 +113,7 @@ function pageDeck() {
   return [el("div", { className: "row" }, el("h1", { className: "grow" }, "Streamdeck"),
     deckReady() && any && !deck.form && el("button", { className: "btn small", id: "deck-edit", onclick: () => { deck.edit = !deck.edit; render(); } }, deck.edit ? "Fertig" : "✏️ Bearbeiten")),
   el("p", { className: "soft" }, deck.edit && any ? "Klick auf die Kachel, die du ändern willst." : "Szenen wechseln, Links und Programme öffnen, alles mit einem Klick."),
-    ...(deckReady() ? [...sceneButtons(), ...own] : [newProgram("Dafür brauchst du das neue Programm")])].filter(Boolean);
+    ...(deckReady() ? [remote.qr && !deck.form && tabletCard(), ...sceneButtons(), ...own, !remote.qr && !deck.form && !deck.edit && tabletCard()] : [newProgram("Dafür brauchst du das neue Programm")])].filter(Boolean);
 }
 
 function sceneForm() {

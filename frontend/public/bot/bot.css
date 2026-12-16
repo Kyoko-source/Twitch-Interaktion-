@@ -186,3 +186,15 @@ a.btn { display: inline-block; text-decoration: none; }
 .list li.idle code, .list li.idle .soft, .list li.idle .who { opacity: .55; }
 .why { margin-top: 3px; color: #ffd48f; font-size: 14px; }
 .btn[aria-pressed=true] { border-color: var(--main); background: #a970ff40; }
+
+/* Streamdeck on the tablet */
+.tablet { display: flex; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+.qr { width: 260px; height: 260px; border-radius: 12px; }
+.onTablet { height: 100dvh; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.onTablet main { height: 100dvh; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+.onTablet main > * { max-width: none; }
+.onTablet .top { margin-bottom: 14px; }
+.onTablet .deck { grid-template-columns: repeat(auto-fill, minmax(min(200px, 44%), 1fr)); gap: 14px; }
+.onTablet .scene { min-height: 140px; font-size: 21px; }
+.onTablet .scene img { width: 52px; height: 52px; }
+.onTablet .scene.hit { border-color: #fff; transform: scale(.95); }
