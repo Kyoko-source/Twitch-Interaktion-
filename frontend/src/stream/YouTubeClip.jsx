@@ -41,6 +41,7 @@ export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
       if (value === 1 && !started) {
         started = true;
         setPhase("play");
+        fetch(`/api/stream-control?played=${clip.key}`).catch(() => {});   // only now are the channel points taken
         later(seconds * 1000, finish);
         if (muted) later(600, () => { command("setVolume", volume); command("unMute"); });
       } else if (value === 2 && started && muted) {

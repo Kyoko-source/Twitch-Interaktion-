@@ -19,8 +19,10 @@ CLIENT_ID = os.getenv("TWITCH_BOT_CLIENT_ID", "qr1j6vm7to0dlnildlaw0hz0y3sa5h") 
 AUTH = "https://id.twitch.tv/oauth2"
 HELIX = "https://api.twitch.tv/helix"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+# What Twitch wants before it reports everything the mods do (only reading, see twitch_bot_stats.py).
+WATCH = {f"moderator:read:{what}" for what in ("blocked_terms", "chat_settings", "unban_requests", "banned_users", "warnings", "moderators", "vips")}
 SCOPES = {
-    "bot": "user:read:chat user:write:chat moderator:manage:chat_messages moderator:manage:shoutouts",
+    "bot": " ".join(["user:read:chat user:write:chat moderator:manage:chat_messages moderator:manage:shoutouts moderator:read:followers", *sorted(WATCH)]),
     "channel": "channel:manage:redemptions",
 }
 REWARDS = "channel_points/custom_rewards"
@@ -135,11 +137,34 @@ class Twitch:
         self.channel_id = found["id"]
 
     def subscribe(self, session: str) -> None:
-        points = self.who == "channel"
+        if self.who == "channel":
+            self.listen_to(session, "channel.channel_points_custom_reward_redemption.add")
+            return
+        self.listen_to(session, "channel.chat.message", user_id=self.user_id)
+        # Only for the statistics: the bot also works without them.
+        extra = [("channel.chat.notification", "1", {"user_id": self.user_id})]
+        if "moderator:read:followers" in self.scopes:
+            extra.append(("channel.follow", "2", {"moderator_user_id": self.user_id}))
+        if WATCH <= self.scopes:
+            extra.append(("channel.moderate", "2", {"moderator_user_id": self.user_id}))
+        problem = ""
+        for kind, version, condition in extra:
+            try:
+                self.listen_to(session, kind, version, **condition)
+            except (requests.RequestException, NotReady) as error:
+                log(f"Statistik ohne {kind}: {error}")
+                if getattr(error, "status", 0) == 403:
+                    problem = "Twitch meldet dem Bot nicht alles. Ist er Mod im Kanal?"
+        self.store.set("stats_problem", {"text": problem} if problem else {})
+
+    def listen_to(self, session: str, kind: str, version: str = "1", **condition: str) -> None:
         self.call("POST", "eventsub/subscriptions", json={
-            "type": "channel.channel_points_custom_reward_redemption.add" if points else "channel.chat.message", "version": "1",
-            "condition": {"broadcaster_user_id": self.channel_id, **({} if points else {"user_id": self.user_id})},
+            "type": kind, "version": version, "condition": {"broadcaster_user_id": self.channel_id, **condition},
             "transport": {"method": "websocket", "session_id": session}})
+
+    def live(self) -> dict[str, Any] | None:
+        """The running broadcast, or None."""
+        return (self.call("GET", "streams", params={"user_id": self.channel_id}).get("data") or [None])[0]
 
     # ---- Chat (bot account) ----
 

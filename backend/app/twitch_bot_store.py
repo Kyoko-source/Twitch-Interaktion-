@@ -21,7 +21,7 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []},
                             "video": {"on": True, "seconds": 30, "volume": 50, "small": False},
                             # how viewers fire effects and sounds; cooldowns: seconds per reward (twitch_bot_rewards.py)
-                            "fx": {"chat": True, "points": False, "cooldowns": {}}, "people": []}   # people: former bot accounts, may still use the program
+                            "fx": {"chat": True, "points": False, "cooldowns": {}}, "stats": {"summary": True}, "people": []}   # people: former bot accounts, may still use the program
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 
@@ -94,6 +94,14 @@ class Store:
     def set(self, key: str, value: dict[str, Any]) -> None:
         with self.db() as db:
             self._set(db, key, value)
+
+    def edit(self, key: str, change: Callable[[dict[str, Any]], Any]) -> Any:
+        """Reads, changes and saves one entry in one step; returns what change returns."""
+        with self.db() as db:
+            value = self._get(db, key)
+            answer = change(value)
+            self._set(db, key, value)
+            return answer
 
     def meet(self, user: str) -> bool:
         """Remembers a chatter; True the very first time."""

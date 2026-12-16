@@ -11,11 +11,13 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 from . import stream_control
+from .twitch_bot_client import NotReady, Twitch, log
 from .twitch_bot_store import Store
 from .twitch_bot_tts import forbidden
 
 CHECK = "https://www.youtube.com/oembed"
 MAX_QUEUE = 120   # seconds of videos that may already be waiting
+PATIENCE = 45     # seconds after its turn until a video counts as not played
 HOSTS = {"youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"}
 
 
@@ -51,8 +53,9 @@ def parse(text: str) -> tuple[str, int] | None:
     return None
 
 
-def share(store: Store, text: str) -> str:
-    """Puts the video on stream and returns its title, or raises VideoProblem."""
+def share(store: Store, text: str, paid: dict[str, str] | None = None) -> str:
+    """Puts the video on stream and returns its title, or raises VideoProblem.
+    paid: the channel-point redemption, which settle_clips() finishes later."""
     rules = store.settings()["video"]
     if not rules["on"]:
         raise VideoProblem("Videos sind gerade aus.")
@@ -73,6 +76,30 @@ def share(store: Store, text: str) -> str:
         raise VideoProblem("YouTube antwortet gerade nicht.")
     if forbidden(title, store.settings()["tts"]["blocked"]):
         raise VideoProblem("Dieses Video zeige ich nicht.")
-    store.set("video", {"until": max(now, waiting) + rules["seconds"] + 3})
-    stream_control.add_event("youtube", rules["seconds"], video=f"{video}:{start}")
+    until = max(now, waiting) + rules["seconds"] + 3
+    store.set("video", {"until": until})
+    event = stream_control.add_event("youtube", rules["seconds"], video=f"{video}:{start}")
+    if paid:
+        store.edit("clips", lambda clips: clips.update({str(event["id"]): {**paid, "title": title, "due": until + PATIENCE}}))
     return title
+
+
+def settle_clips(twitch: Twitch) -> None:
+    """Takes the points for videos that the overlay has played, and gives them back for all others:
+    YouTube refused, or the overlay was not open. Waiting for the turn to pass (instead of believing a
+    reported failure) means nobody can get a free video by reporting one."""
+    store, now = twitch.store, time.time()
+    for event, clip in store.get("clips").items():
+        played = bool(clip.get("played"))
+        if not played and now < clip["due"]:
+            continue
+        try:
+            twitch.settle(clip["reward"], clip["redemption"], played)
+        except (NotReady, requests.RequestException) as error:
+            log(f"Punkte für ein Video nicht abgerechnet: {error}")
+            if getattr(error, "status", 0) not in (400, 404) and now < clip["due"] + 3600:
+                continue   # try again; otherwise the reward is gone or a mod has already decided
+        else:
+            if not played:
+                store.add_log("Punkte zurück", f"🎬 {clip['title']}")
+        store.edit("clips", lambda clips: clips.pop(event, None))

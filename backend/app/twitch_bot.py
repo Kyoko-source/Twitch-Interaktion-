@@ -28,8 +28,9 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_spotify import SongProblem, Spotify, title
+from .twitch_bot_stats import Stats, on_follow, on_moderation, on_notice
 from .twitch_bot_tts import TtsProblem, speak
-from .twitch_bot_video import VideoProblem, share
+from .twitch_bot_video import VideoProblem, settle_clips, share
 from .twitch_bot_store import Store, plain, put_command
 
 SOUND_LIST = os.getenv("TWITCH_BOT_SOUNDS", "http://frontend/stream-media/sounds/sounds.json")
@@ -62,7 +63,8 @@ SONG_MINUTES = 10   # longer songs are not accepted
 SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
-RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts"}
+RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
+            "stats", "top", "vergissmich", "zaehlmich"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -110,7 +112,9 @@ class Commands:
                  songs: Spotify | None = None):
         self.store, self.fire_event, self.say, self.sounds, self.clock = store, fire, say, sounds, clock
         self.settings, self.who = store.settings(), ""
-        self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock)
+        self.login = self.user = ""
+        self.stats = Stats(store)
+        self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock, stats=self.stats)
         self.songs = songs
         self.last_song: dict[str, float] = {}     # user -> when the next wish is allowed
         self.last_tts: dict[str, float] = {}
@@ -122,10 +126,13 @@ class Commands:
     def message(self, message: dict[str, Any]) -> None:
         """Every chat message, command or not."""
         settings = self.store.settings()
+        self.stats.message(message["user"], message["login"], message["name"])
+        self.stats.add("bits", n=message.get("bits", 0))
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
+        self.login = message["login"]
         if message["text"].startswith("!"):
             self.handle(message["user"], message["text"], message["level"], message["name"])
 
@@ -133,17 +140,22 @@ class Commands:
         """An effect or sound that did not come from a command: greeting, entrance, channel points."""
         action = find(word, self.sounds())
         if action:
-            self.fire_event(action[0], action[1], sound=action[2])
+            self.show(action[0], action[1], sound=action[2])
             self.store.add_log(who, f"{sign}{word}")
         return bool(action)
+
+    def show(self, effect: str, seconds: int, **extra: Any) -> None:
+        self.fire_event(effect, seconds, **extra)
+        count_event(self.stats, effect, extra.get("sound"), self.sounds())
 
     def handle(self, user_id: str, text: str, level: int, name: str = "") -> None:
         match = re.match(r"!(\S+)\s*(.*)", text.replace("\U000e0000", "").strip(), re.S)
         if not match:
             return
         word, rest = plain(match[1]), match[2].strip()
-        self.settings, self.who = self.store.settings(), name   # may have changed in the program
+        self.settings, self.who, self.user = self.store.settings(), name, user_id   # may have changed in the program
         if level >= 3 and self.moderate(word, rest):
+            self.stats.mod(name, "Befehl", detail=f"!{word} {rest}")
             return
         if not self.settings["on"]:
             return
@@ -160,6 +172,17 @@ class Commands:
             self.sound(user_id, rest, level)
         elif word == "zitat":
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word == "stats":
+            answer = lambda: [self.stats.about(user_id, name)]
+            self.info(f"stats {user_id}", level, answer)
+        elif word == "top":
+            self.info(word, level, lambda: [self.stats.top()])
+        elif word == "vergissmich":
+            self.stats.forget(user_id)
+            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
+        elif word == "zaehlmich":
+            if self.stats.remember(user_id):
+                self.say(f"@{name} ab jetzt zähle ich dich wieder mit.")
         elif word == "tts":
             self.tts(user_id, rest, level)
         elif word == "song":
@@ -179,8 +202,9 @@ class Commands:
             self.sound(user_id, word, level)
 
     def fire(self, effect: str, seconds: int, label: str = "", **extra: Any) -> None:
-        self.fire_event(effect, seconds, **extra)
+        self.show(effect, seconds, **extra)
         if label:
+            self.stats.did(self.user, self.login, self.who)
             self.store.add_log(self.who, f"!{label}")
 
     def own(self, word: str, user_id: str, level: int, name: str) -> None:
@@ -190,6 +214,7 @@ class Commands:
             actions.append(action)
             words.pop(0)
         text = " ".join(words).replace("{name}", name)
+        self.stats.add("command", f"!{word}")
         if not actions:
             self.info(word, level, lambda: [text])
         elif self.allowed(user_id, level):
@@ -251,6 +276,7 @@ class Commands:
 
     def read_aloud(self, who: str, text: str) -> None:
         speak(self.store, text)
+        self.stats.add("tts")
         self.store.add_log(who, f"🗣️ {' '.join(text.split())}")
 
     def tts(self, user_id: str, text: str, level: int) -> None:
@@ -266,6 +292,7 @@ class Commands:
             self.last_tts = {**{u: t for u, t in self.last_tts.items() if now - t < TTS_PAUSE}, user_id: now}
         try:
             self.read_aloud(self.who, text)
+            self.stats.did(user_id, self.login, self.who)
         except TtsProblem as problem:
             answer = f"@{self.who} {problem}"
             self.info(f"tts {problem}", level, lambda: [answer])
@@ -298,6 +325,8 @@ class Commands:
             self.wished[track["uri"]] = now
             self.last_song = {**{u: t for u, t in self.last_song.items() if t > now}, user_id: now + rules["pause"]}
             self.store.add_log(self.who, f"🎵 {title(track)}")
+            self.stats.add("song", title(track))
+            self.stats.did(user_id, self.login, self.who)
             self.say(f"🎵 {title(track)} ist in der Warteschlange, {self.who}!")
         except SongProblem as problem:
             text = f"@{self.who} {problem}"
@@ -410,6 +439,16 @@ class Commands:
         self.say(f"Bot ist {'an' if s['on'] else 'aus'}. Effekte dürfen: {WHO_TEXT[s['who']]}, jede Person alle {s['pause']} Sekunden.")
 
 
+def count_event(stats: Stats, effect: str, sound: str | None, sounds: list[dict]) -> None:
+    """Counts an effect or sound under the name viewers know."""
+    if effect == "sound":
+        stats.add("sound", next((s["label"] for s in sounds if s["id"] == sound), sound or ""))
+    else:
+        word = next((f"{e[2]} {w[:1].upper()}{w[1:]}" for w, e in EFFECTS.items() if e[0] == effect), "")
+        if word:   # not "stop" and the ads
+            stats.add("effect", word)
+
+
 # ---- Connections ----
 
 _sounds: tuple[float, list[dict]] = (float("-inf"), [])
@@ -443,6 +482,7 @@ def on_chat(event: dict[str, Any], twitch: Twitch, commands: Commands) -> None:
     commands.message({
         "id": event.get("message_id", ""), "user": event["chatter_user_id"], "login": event.get("chatter_user_login") or "",
         "name": event.get("chatter_user_name") or "", "reward": event.get("channel_points_custom_reward_id"), "level": rank(event.get("badges") or []), "text": body["text"],
+        "bits": int((event.get("cheer") or {}).get("bits") or 0),
         # without emotes, whose names are often all capitals
         "words": "".join(f.get("text", "") for f in body["fragments"] if f.get("type") != "emote") if "fragments" in body else body["text"]})
 
@@ -452,20 +492,57 @@ def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> 
     settings, reward = commands.store.settings(), event["reward"]["id"]
     mine = settings["rewards"].get(reward)
     if mine:
-        who, done = event.get("user_name") or "", False
+        who, done, later = event.get("user_name") or "", False, False
         if settings["on"] and mine["action"] in ("tts", "video"):
             text = event.get("user_input") or ""
             try:
                 if mine["action"] == "tts":
                     commands.read_aloud(who, text)
                 else:
-                    commands.store.add_log(who, f"🎬 {share(commands.store, text)}")
+                    name = share(commands.store, text, {"reward": reward, "redemption": event["id"]})
+                    commands.store.add_log(who, f"🎬 {name}")
+                    commands.stats.add("video", name)
+                    later = True   # the points are only taken once the video has really played
                 done = True
             except (TtsProblem, VideoProblem) as problem:
                 log(f"Nicht eingelöst, Punkte zurück: {problem}")
         elif settings["on"]:
             done = commands.play(mine["action"], who, "🎁 ")
-        twitch.settle(reward, event["id"], done)
+        if done:
+            commands.stats.add("reward", mine["title"])
+            commands.stats.did(event.get("user_id") or "", event.get("user_login") or "", who)
+        if not later:
+            twitch.settle(reward, event["id"], done)
+
+
+def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Commands) -> bool:
+    """What only the statistics want to know; True if this was it."""
+    if kind == "channel.follow":
+        on_follow(event, commands.stats)
+    elif kind == "channel.chat.notification":
+        on_notice(event, commands.stats)
+    elif kind == "channel.moderate":
+        on_moderation(event, commands.stats, twitch.user_id)
+    else:
+        return False
+    return True
+
+
+def chat_tick(twitch: Twitch, commands: Commands) -> None:
+    commands.extras.tick(twitch.store.settings())
+    try:
+        summary = commands.stats.tick(twitch.live)
+    except (requests.RequestException, NotReady) as error:
+        log(f"Nicht erfahren, ob der Stream läuft: {error}")
+        return
+    if summary:
+        commands.say(summary)
+
+
+def channel_tick(twitch: Twitch, commands: Commands, rewards: RewardSync) -> None:
+    rewards.tick()
+    commands.stats.flush()
+    settle_clips(twitch)
 
 
 def serve(twitch: Twitch) -> None:
@@ -479,7 +556,8 @@ def serve(twitch: Twitch) -> None:
         raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
     commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store))
     handle = on_chat if chat else on_redemption
-    tick = (lambda: commands.extras.tick(store.settings())) if chat else RewardSync(twitch, EFFECTS, sound_list).tick
+    rewards = RewardSync(twitch, EFFECTS, sound_list)
+    tick = (lambda: chat_tick(twitch, commands)) if chat else (lambda: channel_tick(twitch, commands, rewards))
     url, first = EVENTSUB, True
     seen: deque[str] = deque(maxlen=200)
     while url:
@@ -512,7 +590,8 @@ def listen(socket: Any, silence: float, seen: deque[str], twitch: Twitch, comman
         if kind == "notification" and message["metadata"]["message_id"] not in seen:
             seen.append(message["metadata"]["message_id"])
             try:
-                handle(payload["event"], twitch, commands)
+                if not on_other(payload.get("subscription", {}).get("type", ""), payload["event"], twitch, commands):
+                    handle(payload["event"], twitch, commands)
             except Exception as error:   # one odd message must not end the bot
                 log(f"Fehler bei einer Nachricht: {type(error).__name__}: {error}")
         if time.monotonic() - twitch.validated > 3600:

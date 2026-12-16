@@ -12,7 +12,7 @@ from threading import Lock
 from typing import Annotated, Any, Literal
 
 import requests
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -22,6 +22,7 @@ from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
+from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
 
 router = APIRouter(prefix="/api/bot", tags=["bot"])
@@ -278,6 +279,10 @@ class SwitchAll(BaseModel):
     on: bool
 
 
+class StatRules(BaseModel):
+    summary: bool
+
+
 class Say(BaseModel):
     text: str = Field(max_length=500)
 
@@ -310,7 +315,7 @@ def state(session: str) -> dict[str, Any]:
         "points": {"connected": fresh(points), "reason": points.get("reason", "")},
         "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT},
-        "tts": settings["tts"], "video": settings["video"],
+        "stats": settings["stats"], "tts": settings["tts"], "video": settings["video"],
         "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
                "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
         "recent": s.recent(), "now": time.time(),
@@ -380,7 +385,22 @@ def fire(body: Fire, request: Request) -> dict[str, bool]:
     if not found:
         raise HTTPException(404, "Das gibt es nicht.")
     stream_control.add_event(found[0], found[1], sound=found[2])
+    stats = Stats(store())
+    twitch_bot.count_event(stats, found[0], found[2], twitch_bot.sound_list())
+    stats.flush()
     return {"ok": True}
+
+
+# ---- Statistics ----
+
+@router.get("/stats", dependencies=[Depends(token)])
+def get_stats(span: Literal["stream", "7", "30", "all"] = "stream", stream: str = Query(default="", max_length=40)) -> dict[str, Any]:
+    return Stats(store()).overview(span, stream)
+
+
+@router.put("/stats")
+def save_stats(body: StatRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s.update(stats=body.model_dump()))
 
 
 # ---- Extras ----

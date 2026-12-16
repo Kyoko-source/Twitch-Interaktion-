@@ -18,7 +18,7 @@ class VideoTests(unittest.TestCase):
         self.store, self.events, self.status, self.title = Store(Path(folder.name)), [], 200, "Me at the zoo"
         get = lambda url, params, timeout: SimpleNamespace(status_code=self.status, raise_for_status=lambda: None, json=lambda: {"title": self.title})
         for p in (patch.object(twitch_bot_video.requests, "get", get),
-                  patch.object(stream_control, "add_event", lambda *a, **k: self.events.append((*a, k["video"])))):
+                  patch.object(stream_control, "add_event", lambda *a, **k: self.events.append((*a, k["video"])) or {"id": len(self.events)})):
             p.start()
             self.addCleanup(p.stop)
 
@@ -53,7 +53,7 @@ class VideoTests(unittest.TestCase):
         twitch = SimpleNamespace(settle=lambda *args: settled.append(args[2]), user_id="bot", channel_id="1")
         for text in (f"https://youtu.be/{ID}", "kein Link"):
             twitch_bot.on_redemption({"id": "x", "user_name": "Mia", "user_input": text, "reward": {"id": "r"}}, twitch, bot)
-        self.assertEqual(settled, [True, False])
+        self.assertEqual(settled, [False], "the points for a shown video are settled later")
         self.assertEqual(self.store.recent()[0]["text"], "🎬 Me at the zoo")
         chat = lambda number, **more: twitch_bot.on_chat({"message_id": number, "chatter_user_id": "u", "chatter_user_login": "mia", "chatter_user_name": "Mia",
                                                           "message": {"text": f"https://youtu.be/{ID}"}, **more}, twitch, bot)

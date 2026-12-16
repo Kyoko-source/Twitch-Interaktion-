@@ -63,6 +63,14 @@ class BotApiTests(unittest.TestCase):
         foreign = {"Authorization": f"Bearer {self.store.open_session('ehemalig')}"}
         self.assertEqual(self.client.get("/api/bot/state", headers=foreign).status_code, 401)
 
+    def test_statistics(self):
+        self.assertEqual(self.client.get("/api/bot/stats").status_code, 401)
+        self.client.post("/api/bot/fire", headers=self.auth, json={"name": "tuturu"})
+        found = self.client.get("/api/bot/stats?span=30", headers=self.auth).json()
+        self.assertEqual((found["range"], found["top"]["sound"]), ("30", [{"name": "Tuturu", "n": 1}]))
+        self.assertEqual(self.client.get("/api/bot/stats?span=quatsch", headers=self.auth).status_code, 422)
+        self.assertEqual(self.client.put("/api/bot/stats", headers=self.auth, json={"summary": False}).json()["stats"], {"summary": False})
+
     def test_settings_and_commands(self):
         state = self.client.get("/api/bot/state", headers=self.auth).json()
         self.assertEqual((state["connected"], state["commands"]), (True, [{"name": "alt", "text": "von früher"}]))

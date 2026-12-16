@@ -2,6 +2,24 @@ import { test, expect } from "@playwright/test";
 
 const SHOTS = process.env.BOT_SHOTS;
 
+const START = new Date("2026-12-15T18:00:00").getTime() / 1000;
+function numbers(query) {
+  const span = query.get("span"), stream = query.get("stream") || "s2", first = stream === "s1";
+  const totals = { messages: first ? 900 : 1284, chatters: 41, new: 6, mods: 18, average: 23, peak: 37, effects: 64, sounds: 31, rewards: 22, commands: 9, songs: 12, tts: 14, videos: 3, follows: 5, subs: 2, gifts: 0, bits: 300, raids: 1, streams: 1 };
+  const writers = ["Mia<b>", "Ben", "Kyoko", "EinSehrLangerTwitchNameDerNichtPasst"].map((name, n) => ({ name, messages: 240 - n * 55, actions: 20 - n * 3 }));
+  return {
+    now: START + 99999, since: START - 9 * 86400, range: span, stream: span === "stream" ? stream : "", problem: "",
+    streams: [{ id: "s2", start: START, end: START + 4 * 3600, title: "Horror mit <i>Marelle</i>", game: "After Play", live: false }, { id: "s1", start: START - 86400, end: START - 80000, title: "", game: "", live: false }],
+    totals, before: span === "stream" && !first ? { ...totals, messages: 1000, peak: 40, new: 6 } : null,
+    curve: span === "stream" ? Array.from({ length: 48 }, (_, i) => ({ at: START + i * 300, messages: Math.round(30 + 24 * Math.sin(i / 5) + (i % 3) * 6), viewers: i === 20 ? null : Math.round(12 + i / 2) }))
+      : Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${10 + i}`, messages: [0, 120, 0, 900, 0, 1284, 12][i] })),
+    top: { effect: [{ name: "🍕 Pizza", n: 21 }, { name: "🎉 Konfetti", n: 14 }, { name: "🐔 Hühner", n: 3 }], sound: [{ name: "Tuturu", n: 17 }], song: [{ name: "Rammstein – Sonne", n: 2 }], reward: [], command: [], video: [], raid: [] },
+    writers, doers: writers,
+    mods: [{ name: "Moni", n: 20 }, { name: "Bot", n: 1 }],
+    log: [...Array.from({ length: 20 }, (_, i) => ({ id: 50 - i, at: START + 9000 - i * 60, mod: "Moni", action: i % 2 ? "Timeout" : "Befehl", target: i % 2 ? "Troll" : "", detail: i % 2 ? "10 Minuten, nervt" : "!bot pause 30" })), { id: 1, at: START, mod: "Bot", action: "Nachricht gelöscht", target: "Spammer", detail: "Link" }],
+  };
+}
+
 async function server(page) {
   const calls = [];
   const state = {
@@ -12,6 +30,7 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
+    stats: { summary: true },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
     video: { on: true, seconds: 30, volume: 50, small: false },
     fx: { chat: true, points: false, cooldowns: { pizza: 300 }, problem: "", shown: 0 },
@@ -32,6 +51,8 @@ async function server(page) {
       Object.assign(state.songs, { connected: true, account: "Marelle", since: 5 });
       return route.fulfill({ json: { url: "https://accounts.spotify.com/authorize?x=1" } });
     }
+    if (path === "stats" && request.method() === "GET") return route.fulfill({ json: numbers(new URL(request.url()).searchParams) });
+    if (path === "stats") state.stats = body;
     if (path === "tts" || path === "video") state[path] = body;
     if (path === "fx") Object.assign(state.fx, body);
     if (path === "cooldown") state.fx.cooldowns[body.name] = body.seconds;
@@ -315,4 +336,46 @@ test("bot program: effects by channel points with their own pause", async ({ pag
   expect(calls).toEqual([
     ["POST", "switch-all", { kind: "effects", on: false }], ["POST", "switch", { name: "pizza", on: true }], ["PUT", "fx", { chat: true, points: true }],
     ["POST", "cooldown", { name: "tuturu", seconds: 600 }], ["PUT", "fx", { chat: false, points: true }]]);
+});
+
+test("statistics: numbers, curves and everything the mods did", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state } = await server(page);
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Statistik" }).click();
+  await expect(page.locator("#number-messages")).toContainText("1.284");
+  await expect(page.locator("#number-messages")).toContainText("284 mehr");
+  await expect(page.locator("#number-peak")).toContainText("3 weniger");
+  await expect(page.locator("#number-gifts")).toHaveCount(0);
+  await expect(page.getByText("Horror mit <i>Marelle</i>")).toBeVisible();
+  await expect(page.locator(".chart")).toHaveCount(2);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/stats-1.png` });
+  await page.locator(".chart").first().hover();
+  await expect(page.locator(".tip").first()).toContainText("Nachrichten");
+  if (SHOTS) {
+    await page.locator("main").evaluate((m) => { m.style.overflow = "visible"; document.querySelector(".shell").style.height = "auto"; });
+    await page.screenshot({ path: `${SHOTS}/stats-2.png`, fullPage: true });
+  }
+  await page.locator(".chart").last().focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".tip").last()).toContainText("35 Zuschauer");
+
+  await expect(page.locator("#mods li")).toHaveCount(15);
+  await page.locator("#more-mods").click();
+  await expect(page.locator("#mods li")).toHaveCount(21);
+  await page.locator("#mod").selectOption("Bot");
+  await expect(page.locator("#mods li")).toHaveCount(1);
+  await expect(page.locator("#mods")).toContainText("Nachricht gelöscht: Spammer");
+
+  await page.locator("#stream").selectOption("s1");
+  await expect(page.locator("#number-messages")).toContainText("900");
+  await page.getByRole("button", { name: "7 Tage" }).click();
+  await expect(page.getByText("Nachrichten pro Tag")).toBeVisible();
+  await expect(page.locator("#stream")).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/stats-3.png` });
+  await page.getByRole("switch", { name: "Zusammenfassung am Ende" }).click();
+  await expect.poll(() => state.stats.summary).toBe(false);
+  expect(errors).toEqual([]);
 });

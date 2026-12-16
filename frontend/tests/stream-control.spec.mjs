@@ -103,7 +103,8 @@ test.describe("overlay", () => {
   });
 
   test("a shared video also plays where sound needs a click, if necessary with YouTube's other player", async ({ page }) => {
-    const fire = feed(page), clip = page.locator(".scClip"), notes = [];
+    const fire = feed(page), clip = page.locator(".scClip"), notes = [], played = [];
+    page.on("request", (r) => { const id = new URL(r.url()).searchParams.get("played"); if (id) played.push(id); });
     page.on("request", (r) => { const note = new URL(r.url()).searchParams.get("clip"); if (note) notes.push(note); });
     // Refuses to play with sound and pauses when it is unmuted later, like Chrome without a click.
     const player = (dead) => `<script>const tell = (m) => parent.postMessage(JSON.stringify(m), "*"); let ready = false, muted = false, playing = false;
@@ -120,6 +121,7 @@ test.describe("overlay", () => {
     await expect(clip).toHaveClass(/play/, { timeout: 6000 });
     await expect(clip).toHaveCount(0, { timeout: 6000 });
     expect(notes).toEqual(["h0.s-1.m.s1.s2.stumm.s1"]);
+    expect(played, "tells the server once that the video is running").toHaveLength(1);
     fire("youtube", { video: "bbbbbbbbbbb:0", duration: 3 });
     await expect(clip).toHaveClass(/play/, { timeout: 14000 });
     await expect(clip.locator("iframe")).toHaveAttribute("src", /www\.youtube\.com/);

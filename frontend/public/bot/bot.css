@@ -110,3 +110,37 @@ input[type=number] { width: 130px; padding: 11px 14px; border: 1px solid var(--l
   main { padding: 20px 16px 40px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Statistik */
+.spans { gap: 8px; margin-bottom: 20px; }
+.spans .choice { padding: 9px 16px; }
+.numbers.old { opacity: .5; }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.figure { display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: 14px; }
+.figure b { font-size: 28px; line-height: 1.3; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.pair .card { margin: 0; min-width: 0; }
+.bars { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: minmax(0, 11em) 1fr auto; align-items: center; gap: 12px; }
+.bars .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars .bar { height: 12px; }
+.bars .fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--main); }
+.bars li:hover .fill, .chart .column.on { filter: brightness(1.2); }
+.bars b { min-width: 2em; text-align: right; font-variant-numeric: tabular-nums; }
+.when { flex: none; font-variant-numeric: tabular-nums; font-size: 14px; }
+.plot { position: relative; padding-top: 44px; }
+.chart { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--line); }
+.chart .column { fill: var(--main); }
+.chart .area { fill: var(--main); opacity: .1; }
+.chart .line { fill: none; stroke: var(--main); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .hair { stroke: var(--soft); opacity: 0; }
+.chart .dot5 { fill: var(--main); stroke: var(--card); stroke-width: 2; opacity: 0; }
+.plot.active .hair, .plot.active .dot5:not(.none) { opacity: 1; }
+.tip { position: absolute; top: 0; translate: -50% 0; padding: 4px 12px; border-radius: 10px; background: #0f0c18; font-size: 14px; line-height: 1.3; white-space: nowrap; text-align: center; visibility: hidden; pointer-events: none; }
+.plot.active .tip { visibility: visible; }
+.card details { margin-top: 10px; color: var(--soft); font-size: 14px; }
+.card summary { cursor: pointer; }
+.card table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.card td { padding: 3px 24px 3px 0; }
+.card td:last-child { text-align: right; }

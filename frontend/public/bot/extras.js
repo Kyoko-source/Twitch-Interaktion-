@@ -48,7 +48,7 @@ function pageExtras() {
   if (sub) return [el("button", { className: "btn small back", onclick: () => openExtra("") }, "← Alle Extras"), el("h1", {}, `${EXTRAS[sub][0]} ${EXTRAS[sub][1]}`), ...SUBPAGES[sub]()];
   return [
     el("h1", {}, "Extras"), el("p", { className: "soft" }, "Klick an, was du einrichten möchtest."),
-    rights("Für den Schutz und !so braucht der Bot einmal neue Rechte."),
+    rights("Für alle Funktionen braucht der Bot einmal neue Rechte."),
     el("div", { className: "features" }, Object.entries(EXTRAS).map(([id, [icon, title, text, status]]) => el("button", { className: "feature", id: `extra-${id}`, onclick: () => openExtra(id) },
       el("span", { className: "emoji", "aria-hidden": "true" }, icon), el("b", {}, title), el("span", { className: "soft" }, text), el("span", { className: "status" }, status())))),
     el("div", { className: "card" }, el("h2", {}, "📣 Shoutout"), el("p", {}, "Mods schreiben ", el("code", {}, "!so NAME"), " in den Chat. Der Bot empfiehlt dann diesen Kanal.")),

@@ -12,6 +12,7 @@ import time
 from collections import deque
 from typing import Any, Callable
 
+from .twitch_bot_stats import BOTS, Stats
 from .twitch_bot_store import Store, plain
 
 Settings = dict[str, Any]
@@ -103,8 +104,10 @@ def foreign_link(text: str, allowed: list[str]) -> bool:
 
 class Extras:
     def __init__(self, store: Store, play: Callable[[str, str], bool], say: Callable[[str], None],
-                 delete: Callable[[str], bool], clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time):
+                 delete: Callable[[str], bool], clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
+                 stats: Stats | None = None):
         self.store, self.play, self.say, self.delete, self.clock, self.now = store, play, say, delete, clock, now
+        self.stats = stats or Stats(store)
         self.known: set[str] = set()
         self.history: dict[str, deque[tuple[float, str]]] = {}
         self.permits: dict[str, float] = {}
@@ -125,6 +128,7 @@ class Extras:
             reason = "bitte nicht spammen."
         if not reason or not self.delete(message["id"]):
             return False
+        self.stats.mod("Bot", "Nachricht gelöscht", message["name"], "Link" if "Links" in reason else "Spam")
         if self.clock() - self.last_hint > 20:
             self.last_hint = self.clock()
             self.say(f"@{message['name']} {reason}")
@@ -154,6 +158,8 @@ class Extras:
             return
         new = self.store.meet(user)
         self.known.add(user)
+        if new and message["login"].lower() not in BOTS:
+            self.stats.add("new")
         if not s["on"]:
             return
         if entrance:

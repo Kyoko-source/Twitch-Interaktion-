@@ -71,9 +71,21 @@ def add_event(effect: str, duration: int, video: str | None = None, sound: str |
         return row(db.execute("SELECT * FROM stream_events WHERE id=?", (cur.lastrowid,)).fetchone())
 
 
+def clip_played(event: int) -> None:
+    """The overlay says that a shared video is running (twitch_bot_video.py settles the points)."""
+    store = Store()
+    try:
+        if str(event) in store.get("clips"):
+            store.edit("clips", lambda clips: clips[str(event)].update(played=True) if str(event) in clips else None)
+    except sqlite3.Error:
+        pass   # the feed matters more
+
+
 @router.get("/api/stream-control")
-def feed(response: Response) -> dict[str, Any]:
+def feed(response: Response, played: int = 0) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
+    if played:
+        clip_played(played)
     now = time.time()
     with economy().connection(write=True) as db:
         ensure_table(db)
