@@ -9,6 +9,7 @@ import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
 import { Cinema, Clock, Credits } from "./Breaks.jsx";
+import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
 import "./stream-control.css";
 
@@ -71,25 +72,41 @@ function Ad({ ad, muted, onEnd }) {
   const end = useRef(onEnd);
   end.current = onEnd;
   const [waiting, setWaiting] = useState(true);
+  const [src, setSrc] = useState("");
+  useEffect(() => {   // from this PC if it is already here, otherwise over the internet
+    let alive = true, here = "";
+    stopLoading();   // the advert gets the whole connection
+    const take = (url) => { if (alive) { alive = false; setSrc(url); } };
+    const late = setTimeout(() => take(ad.src), 1500);
+    filmHere(ad.src).then((url) => { here = url; take(url || ad.src); });
+    return () => { alive = false; clearTimeout(late); if (here) URL.revokeObjectURL(here); };
+  }, [ad.src]);
   useEffect(() => {
-    let last = -1, stuck = 0;
-    const start = setTimeout(() => { setWaiting(false); video.current?.play()?.catch(() => end.current()); }, AD_LEAD);
+    if (!src) return undefined;
+    let last = -1, stuck = 0, start = 0, begun = false;
+    const began = Date.now();
+    const ahead = () => { const el = video.current; for (let i = 0; i < (el?.buffered.length || 0); i += 1) if (el.buffered.start(i) <= el.currentTime + 0.1 && el.buffered.end(i) > el.currentTime) return el.buffered.end(i) - el.currentTime; return 0; };
+    const begin = () => {   // over the internet only with some seconds in reserve
+      if (!src.startsWith("blob:") && ahead() < 10 && Date.now() - began < 8000) { start = setTimeout(begin, 200); return; }
+      begun = true; setWaiting(false); video.current?.play()?.catch(() => end.current());
+    };
+    start = setTimeout(begin, AD_LEAD);
     const watch = setInterval(() => {   // the connection broke: never stay on a frozen picture
       const at = video.current?.currentTime ?? 0;
-      stuck = at === last ? stuck + 1 : 0; last = at;
+      stuck = begun && at === last ? stuck + 1 : 0; last = at;
       const el = video.current;
       if (!el || el.ended || stuck < 2) return;
       if (stuck >= 15) { end.current(); return; }
       // Streamlabs' player can get stuck although everything is loaded: wake it up, then jump over the place, then load again.
       if (el.paused || stuck === 2) el.play()?.catch(() => {});
-      else if (stuck === 4 && el.readyState >= 2) el.currentTime = at + 0.4;
+      else if (stuck === 4 && ahead() > 1) el.currentTime = at + 0.4;
       else if (stuck === 8) { el.load(); el.currentTime = at + 0.5; el.play()?.catch(() => {}); }
     }, 1000);
     return () => { clearTimeout(start); clearInterval(watch); };
-  }, []);
+  }, [src]);
   return (
     <div className={`scAd${waiting ? " waiting" : ""}${ad.leaving ? " leaving" : ""}`}>
-      <video ref={video} src={ad.src} preload="auto" playsInline muted={muted} onEnded={() => end.current()} onError={() => end.current()} />
+      <video ref={video} src={src || undefined} data-film={ad.src} preload="auto" playsInline muted={muted} onEnded={() => end.current()} onError={() => end.current()} />
       <span className="scAdTag">WERBUNG · {ad.label}</span>
     </div>
   );
@@ -256,7 +273,7 @@ export function StreamControlOverlay() {
         const report = new URLSearchParams();   // what has the stream for itself, so that Streamlabs stays muted
         if (!muted && adOn.current !== null) report.set("ad", adOn.current);
         const film = adOn.current !== null && document.querySelector(".scAd video");   // only for the server log, to find out why one got stuck
-        if (!muted && film) report.set("film", [film.currentTime.toFixed(1), film.readyState, film.networkState, Number(film.paused), film.getVideoPlaybackQuality?.().droppedVideoFrames].join("-"));
+        if (!muted && film) report.set("film", [film.currentTime.toFixed(1), film.readyState, film.networkState, Number(film.paused), film.getVideoPlaybackQuality?.().droppedVideoFrames, film.src.startsWith("blob:") ? "pc" : "netz"].join("-"));
         if (!muted && cinemaOn.current) { report.set("cinema", cinemaOn.current); if (window.location.hostname === OLD_HOST) report.set("old", "1"); }
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
@@ -343,6 +360,14 @@ export function StreamControlOverlay() {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
+
+  // The adverts are fetched in advance, and again only if one was replaced.
+  useEffect(() => {
+    if (muted) return undefined;
+    const load = () => { if (adOn.current === null) loadFilms(VIDEOS.map((v) => v.file)); };
+    const first = setTimeout(load, 5000), again = setInterval(load, 120000);
+    return () => { clearTimeout(first); clearInterval(again); stopLoading(); };
+  }, [muted]);
 
   const counters = sample && !board.counters.length ? SAMPLE.counters : board.counters;
   const song = board.song || (sample && SAMPLE.song), goal = board.goal || (sample && SAMPLE.goal);

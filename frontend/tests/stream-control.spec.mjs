@@ -272,12 +272,26 @@ test.describe("overlay", () => {
     await page.waitForTimeout(1500);
     fire("ad", { video: "after-play" });
     const video = page.locator(".scAd video");
-    await expect(video).toHaveAttribute("src", "/stream-media/after-play-nachtschicht.mp4", { timeout: 4000 });
+    await expect(video).toHaveAttribute("data-film", "/stream-media/after-play-nachtschicht.mp4", { timeout: 4000 });
     await expect(page.locator(".scAdTag")).toContainText("WERBUNG");
     await page.waitForFunction(() => { const v = document.querySelector(".scAd video"); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/ad.png` });
     await page.evaluate(() => { const v = document.querySelector(".scAd video"); v.currentTime = v.duration - 0.3; });
     await expect(page.locator(".scAd")).toHaveCount(0, { timeout: 6000 });
+  });
+
+  test("Werbung is fetched in advance and then needs no internet", async ({ page }) => {
+    test.setTimeout(90000);
+    const fire = feed(page), films = ["kanaltrailer-2", "marelle-trailer", "after-play-nachtschicht"].map((f) => `/stream-media/${f}.mp4`);
+    await page.goto("/stream/control");
+    const kept = () => page.evaluate(async () => (await (await caches.open("stream-films")).keys()).map((r) => new URL(r.url).pathname));
+    await expect.poll(kept, { timeout: 60000 }).toEqual(films);
+    const asked = [];
+    await page.route("**/stream-media/*.mp4", (route) => { asked.push(route.request().method()); return route.abort(); });
+    fire("ad", { video: "kanaltrailer" });
+    await page.waitForFunction(() => document.querySelector(".scAd video")?.currentTime > 5, null, { timeout: 15000 });
+    expect(await page.evaluate(() => { const v = document.querySelector(".scAd video"); return [v.src.startsWith("blob:"), v.buffered.length > 0]; })).toEqual([true, true]);
+    expect(asked).toEqual([]);
   });
 
   test("Werbung silences everything else, and waiting texts and videos come afterwards", async ({ page }) => {
