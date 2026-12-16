@@ -63,6 +63,14 @@ class BotApiTests(unittest.TestCase):
         foreign = {"Authorization": f"Bearer {self.store.open_session('ehemalig')}"}
         self.assertEqual(self.client.get("/api/bot/state", headers=foreign).status_code, 401)
 
+    def test_sizes(self):
+        sizes = self.client.get("/api/bot/state", headers=self.auth).json()["sizes"]
+        self.assertEqual(set(sizes.values()), {100})
+        with patch.object(stream_control, "Store", lambda: self.store):
+            self.assertEqual(self.client.put("/api/bot/sizes", headers=self.auth, json={**sizes, "song": 150}).json()["sizes"]["song"], 150)
+            self.assertEqual(self.client.get("/api/stream-control").json()["sizes"]["song"], 150)
+        self.assertEqual(self.client.put("/api/bot/sizes", headers=self.auth, json={**sizes, "draw": 500}).status_code, 422)
+
     def test_goal_song_and_raffle(self):
         ask = lambda method, path, body=None: self.client.request(method, f"/api/bot/{path}", headers=self.auth, json=body)
         goal = {"on": True, "target": 50, "label": "  Marelle   tanzt ", "action": "pizza", "place": "unten"}

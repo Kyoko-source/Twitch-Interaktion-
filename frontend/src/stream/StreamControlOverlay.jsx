@@ -1,16 +1,25 @@
 // Admin Stream Control overlay (OBS/Streamlabs browser source, 1920 × 1080, transparent).
 //   /stream/control           live: plays every effect an admin fires
 //   /stream/control?muted=1   silent copy for the preview in the admin area
+//   /stream/control?sample=1  silent, with examples: the preview for the sizes in the bot program
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StreamAudio } from "./audio.js";
 import { BY_ID, VIDEOS, soundFile } from "./effects.js";
-import { StreamFx } from "./engine.js";
+import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import { Goal, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
 const STALE = 15;   // seconds; older events are not replayed
+
+const SAMPLE = {
+  counters: [{ name: "a", label: "Tode", emoji: "💀", value: 7 }],
+  song: { title: "Beispiel-Lied", artist: "Künstler", cover: "", by: "Mia", corner: "unten-links" },
+  goal: { n: 180, target: 300, label: "Gemeinsames Ziel", place: "oben", rounds: 0 },
+  raffle: { id: "a", prize: "Steam-Key", count: 12 },
+};
+const SAMPLE_DRAW = { prize: "Steam-Key", winner: "Mia", names: ["Mia", "Ben", "Kyoko", "Lena", "Tom"] };
 
 const TEXT = {
   hype: { big: "HYPE!!!", tone: "fire" },
@@ -27,15 +36,15 @@ const TINT = {
   sunset: "scSunset", "night-vision": "scNV", vhs: "scScan", "old-film": "scSepia", horror: "scHorror", rip: "scGray", matrix: "scDim", hype: "scFireGlow",
 };
 
-function Layer({ fx }) {
+function Layer({ fx, size }) {
   const text = TEXT[fx.id];
   return (
     <div className={`scEffect${fx.leaving ? " leaving" : ""}`} data-effect={fx.id}>
       {TINT[fx.id] && <div className={`scTint ${TINT[fx.id]}`} />}
       {fx.id === "night-vision" && <div className="scHud nv"><span>NV ◉ 4.0×</span><span>{new Date().toLocaleTimeString("de-DE")}</span></div>}
-      {text && <div className={`scText tone-${text.tone}`}><b>{text.big}</b>{text.sub && <small>{text.sub}</small>}</div>}
+      {text && <div className={`scText tone-${text.tone}`} style={{ zoom: size }}><b>{text.big}</b>{text.sub && <small>{text.sub}</small>}</div>}
       {fx.id === "sunglasses" && (
-        <div className="scGlasses">
+        <div className="scGlasses" style={{ zoom: size }}>
           <svg viewBox="0 0 26 6" shapeRendering="crispEdges" aria-hidden="true">
             <path d="M0 0h26v1H0zM1 1h10v1H1zM15 1h10v1H15zM1 2h9v1H1zM16 2h9v1H16zM2 3h7v1H2zM17 3h7v1H17zM3 4h5v1H3zM18 4h5v1H18zM11 1h4v1h-4z" fill="#000" />
             <path d="M2 1h2v1H2zM3 2h2v1H3zM17 1h2v1h-2zM18 2h2v1h-2z" fill="#fff" />
@@ -43,14 +52,15 @@ function Layer({ fx }) {
           <b>DEAL WITH IT</b>
         </div>
       )}
-      {fx.id === "countdown" && <div className="scCount">{["3", "2", "1", "LOS!"].map((n, i) => <b key={n} style={{ animationDelay: `${i}s` }}>{n}</b>)}</div>}
+      {fx.id === "countdown" && <div className="scCount" style={{ zoom: size }}>{["3", "2", "1", "LOS!"].map((n, i) => <b key={n} style={{ animationDelay: `${i}s` }}>{n}</b>)}</div>}
     </div>
   );
 }
 
 export function StreamControlOverlay() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const muted = params.get("muted") === "1";
+  const sample = params.get("sample") === "1";
+  const muted = params.get("muted") === "1" || sample;
   const [layers, setLayers] = useState([]);
   const [ad, setAd] = useState(null);
   const [clips, setClips] = useState([]);   // shared YouTube videos, the first one is playing
@@ -163,11 +173,11 @@ export function StreamControlOverlay() {
         const response = await fetch("/api/stream-control", { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, sizes: data.sizes || {} };
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
-          for (const event of data.events || []) {
+          for (const event of sample ? [] : data.events || []) {
             if (event.id <= lastId.current) continue;
             lastId.current = event.id;
             if (data.server_time - event.created < STALE) play(event);
@@ -179,7 +189,7 @@ export function StreamControlOverlay() {
     };
     poll();
     return () => { alive = false; clearTimeout(timer); };
-  }, [play]);
+  }, [play, sample]);
 
   // YouTube refuses most music videos on a page without a real name (error 150), so a browser source
   // that was set up with the server's number moves to the domain by itself.
@@ -192,6 +202,23 @@ export function StreamControlOverlay() {
   // never while something is playing.
   const busy = useRef(false);
   const [drawing, endDrawing] = useDrawing(board.raffle);
+  // The bot program shows this page as a preview and says which slider is being moved.
+  const [moved, setMoved] = useState({ sizes: null, part: "", n: 0 });
+  useEffect(() => {
+    if (!sample) return undefined;
+    const onMessage = (e) => { if (e.origin === window.location.origin && e.data?.sizes) setMoved((old) => ({ sizes: e.data.sizes, part: e.data.part, n: old.n + (e.data.part !== old.part || e.data.done ? 1 : 0) })); };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [sample]);
+  const size = (part) => ((moved.sizes || board.sizes)?.[part] || 100) / 100;
+  useEffect(() => { setEffectSize(size("effects") * 100, sample ? window.innerWidth / 1920 : 1); });
+  useEffect(() => {
+    const effect = { effects: "hearts", words: "gg" }[moved.part];
+    if (!moved.n || !effect) return;
+    engine.current?.stop();
+    setLayers([]);
+    play({ id: `sample-${moved.n}`, effect, duration: 5 });
+  }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
   busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
@@ -207,32 +234,36 @@ export function StreamControlOverlay() {
     return () => clearInterval(timer);
   }, []);
 
-  const songAt = board.song?.corner, counterAt = board.counters.length > 0 && board.corner;
-  const calling = board.raffle && !board.raffle.winner, place = board.goal?.place || "oben";
+  const counters = sample && !board.counters.length ? SAMPLE.counters : board.counters;
+  const song = board.song || (sample && SAMPLE.song), goal = board.goal || (sample && SAMPLE.goal);
+  const raffle = board.raffle && !board.raffle.winner ? board.raffle : sample && SAMPLE.raffle;
+  const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
-      {layers.map((fx) => <Layer key={fx.key} fx={fx} />)}
+      {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt).map((corner) => (
         <div className={`scCorner at-${corner}`} key={corner}>
           {corner === counterAt && (
-            <div className="scBoard">
-              {board.counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
+            <div className="scBoard" style={{ zoom: size("counters") }}>
+              {counters.map((c) => <div key={c.name}><span>{c.emoji}</span> {c.label} <b key={c.value}>{c.value}</b></div>)}
             </div>
           )}
-          {corner === songAt && <Song song={board.song} />}
+          {corner === songAt && <Song song={song} size={size("song")} />}
         </div>
       ))}
-      {(board.goal || calling) && (
+      {(goal || raffle) && (
         <div className={`scMiddle at-${place}`}>
-          {board.goal && <Goal goal={board.goal} />}
-          {calling && <RaffleCall raffle={board.raffle} />}
+          {goal && <Goal goal={goal} size={size("goal")} />}
+          {raffle && <RaffleCall raffle={raffle} size={size("raffle")} />}
         </div>
       )}
-      {drawing && <RaffleDraw key={drawing.id} raffle={drawing} onDone={endDrawing}
+      {drawing && <RaffleDraw key={drawing.id} raffle={drawing} size={size("draw")} onDone={endDrawing}
         onWinner={() => { play({ id: `${drawing.id}-a`, effect: "confetti-cannon" }); play({ id: `${drawing.id}-b`, effect: "applause" }); }} />}
+      {sample && moved.part === "draw" && <RaffleDraw raffle={SAMPLE_DRAW} size={size("draw")} onWinner={() => {}} onDone={() => {}} />}
+      {sample && moved.part === "video" && <div className={`scClip sample play ${board.clip.small ? "small" : "big"}`} style={{ "--k": size("video") }}>🎬 Video</div>}
       {clips[0] && (
-        <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small}
+        <YouTubeClip key={clips[0].key} clip={clips[0]} seconds={clips[0].seconds} volume={board.clip.volume ?? 50} small={board.clip.small} size={size("video")}
           onDone={() => setClips((all) => all.filter((c) => c.key !== clips[0].key))} />
       )}
       {ad && (

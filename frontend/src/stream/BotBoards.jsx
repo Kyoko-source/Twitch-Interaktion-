@@ -4,9 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 
 const DRAW = 7000, SHOW = 14000, TOO_OLD = 15;   // ms, ms, seconds
 
-export function Song({ song }) {
+export function Song({ song, size }) {
   return (
-    <div className="scSong" key={`${song.title}${song.artist}`}>
+    <div className="scSong" key={`${song.title}${song.artist}`} style={{ zoom: size }}>
       {song.cover ? <img src={song.cover} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <i>🎵</i>}
       <div>
         <b>{song.title}</b>
@@ -17,7 +17,7 @@ export function Song({ song }) {
   );
 }
 
-export function Goal({ goal }) {
+export function Goal({ goal, size }) {
   const rounds = useRef(goal.rounds);
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -33,7 +33,7 @@ export function Goal({ goal }) {
     return () => clearTimeout(timer);
   }, [done, goal.rounds]);
   return (
-    <div className={`scGoal${done ? " done" : ""}`}>
+    <div className={`scGoal${done ? " done" : ""}`} style={{ zoom: size }}>
       <i style={{ width: `${done ? 100 : (goal.n / goal.target) * 100}%` }} />
       <b>{done ? "🎆 GESCHAFFT! 🎆" : `🎯 ${goal.label}`}</b>
       {!done && <span>{goal.n} / {goal.target}</span>}
@@ -41,9 +41,9 @@ export function Goal({ goal }) {
   );
 }
 
-export function RaffleCall({ raffle }) {
+export function RaffleCall({ raffle, size }) {
   return (
-    <div className="scRaffle">
+    <div className="scRaffle" style={{ zoom: size }}>
       <b>🎟️ Verlosung{raffle.prize && `: ${raffle.prize}`}</b>
       <span>Schreib <strong>!los</strong> in den Chat · <em key={raffle.count}>{raffle.count}</em> dabei</span>
     </div>
@@ -56,7 +56,7 @@ export function reel(names, winner, length = 36) {
   return [...Array.from({ length: length - 1 }, (_, i) => pool[(i * 7 + (i % 3)) % pool.length]), winner];
 }
 
-export function RaffleDraw({ raffle, onWinner, onDone }) {
+export function RaffleDraw({ raffle, size, onWinner, onDone }) {
   const [list] = useState(() => reel(raffle.names, raffle.winner));
   const [won, setWon] = useState(false);
   const calls = useRef({});
@@ -66,7 +66,7 @@ export function RaffleDraw({ raffle, onWinner, onDone }) {
     return () => timers.forEach(clearTimeout);
   }, []);
   return (
-    <div className={`scDraw${won ? " won" : ""}`}>
+    <div className={`scDraw${won ? " won" : ""}`} style={{ zoom: size }}>
       <b>{won ? "🎉 Gewonnen hat 🎉" : "🎟️ Und es gewinnt …"}</b>
       <div className="scReel"><ol style={{ "--steps": list.length - 1 }}>{list.map((name, i) => <li key={i}>{name}</li>)}</ol></div>
       {raffle.prize && <span>{raffle.prize}</span>}

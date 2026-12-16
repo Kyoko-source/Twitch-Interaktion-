@@ -42,8 +42,9 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 
 /* Shared YouTube video: invisible until it really plays */
 .scClip { position: absolute; z-index: 3; overflow: hidden; border: 0.3vw solid #fff; border-radius: 1.2vw; background: #000; box-shadow: 0 1vw 4vw rgba(0, 0, 0, 0.7); transition: opacity 0.5s ease, transform 0.5s ease; }
-.scClip.big { left: 17vw; top: calc(50vh - 18.6vw); width: 66vw; height: 37.1vw; }
-.scClip.small { right: 2vw; bottom: 2vw; width: 34vw; height: 19.1vw; }
+.scClip { --k: 1; }
+.scClip.big { left: calc(50vw - 33vw * var(--k)); top: calc(50vh - 18.6vw * var(--k)); width: calc(66vw * var(--k)); height: calc(37.1vw * var(--k)); }
+.scClip.small { right: 2vw; bottom: 2vw; width: calc(34vw * var(--k)); height: calc(19.1vw * var(--k)); }
 .scClip.wait, .scClip.leave { opacity: 0; transform: scale(0.92); }
 .scClipNote { position: absolute; left: 0; right: 0; bottom: 6vw; z-index: 3; width: 44vw; margin: 0 auto; padding: 1vw; border-radius: 1vw; background: rgba(20, 17, 31, 0.88); color: #fff; font-weight: 700; font-size: 1.6vw; text-align: center; animation: scIn 0.35s ease both; }
 .scClip iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -83,6 +84,8 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scAd video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .scAdTag { position: absolute; left: 2vw; top: 2vw; padding: 0.5vw 1vw; border-radius: 0.5vw; background: rgba(0, 0, 0, 0.6); color: #fff; font: 800 1vw / 1 Inter, sans-serif; letter-spacing: 0.14em; }
 @keyframes scAdIn { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+
+.scClip.sample { display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 4vw; }
 
 /* Chat bot: current song, common goal, raffle */
 .scCorner { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vw; }

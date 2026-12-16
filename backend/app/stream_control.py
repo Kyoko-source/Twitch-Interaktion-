@@ -58,7 +58,7 @@ def board() -> dict[str, Any]:
         s, more = Store().settings(), overlay(Store())
     except (sqlite3.Error, ValueError):
         return {"counters": [], "corner": "", "voice": 0.8, "clip": {"volume": 50, "small": False}}
-    return {**more, "corner": s["corner"], "voice": s["tts"]["volume"] / 100,
+    return {**more, "sizes": s["sizes"], "corner": s["corner"], "voice": s["tts"]["volume"] / 100,
             "clip": {"volume": s["video"]["volume"], "small": s["video"]["small"]}, "counters": [
         {"name": name, "label": c["label"], "emoji": c["emoji"], "value": c["value"]} for name, c in s["counters"].items() if c["show"] and c["value"]]}
 

@@ -262,6 +262,18 @@ class Goal(BaseModel):
     place: Literal["oben", "unten"]
 
 
+class Sizes(BaseModel):
+    """Percent. The upper limits keep everything on the screen (sliders in frontend/public/bot/sizes.js)."""
+    counters: int = Field(ge=50, le=250)
+    song: int = Field(ge=50, le=200)
+    goal: int = Field(ge=50, le=200)
+    raffle: int = Field(ge=50, le=200)
+    draw: int = Field(ge=50, le=150)
+    video: int = Field(ge=50, le=150)
+    words: int = Field(ge=50, le=120)
+    effects: int = Field(ge=50, le=250)
+
+
 class RaffleStep(BaseModel):
     do: Literal["start", "draw", "stop"]
     prize: str = Field(default="", max_length=200)
@@ -339,6 +351,7 @@ def state(session: str) -> dict[str, Any]:
         "songs": {**settings["songs"], "connected": bool(spotify.get("refresh_token")), "account": spotify.get("account", ""),
                   "since": spotify.get("since", 0), "clientId": spotify.get("client_id", ""), "redirect": REDIRECT,
                   "seesQueue": "user-read-playback-state" in spotify.get("scope", "")},
+        "sizes": settings["sizes"],
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
                    "names": list(raffle.get("entries", {}).values()), "winner": raffle.get("winner", "")},
@@ -520,6 +533,11 @@ def save_guard(body: Guard, session: str = Depends(token)) -> dict[str, Any]:
 @router.put("/songs")
 def save_songs(body: Songs, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s["songs"].update(body.model_dump(exclude_none=True)))
+
+
+@router.put("/sizes")
+def save_sizes(body: Sizes, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["sizes"].update(body.model_dump()))
 
 
 @router.put("/goal")

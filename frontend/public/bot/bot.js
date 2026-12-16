@@ -278,6 +278,7 @@ function pageSettings() {
     el("div", { className: "card" }, el("h2", {}, "Wie lange muss jeder danach warten?"), el("div", { className: "choices" },
       times.map(([seconds, label, hint]) => choice(state.pause === seconds, label, hint, { pause: seconds }))),
     el("p", {}, el("br")), el("p", { className: "soft" }, "Zwischen zwei Effekten liegen immer mindestens 10 Sekunden. Für Mods gilt keine Wartezeit.")),
+    sizeCard(),
     el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Bot-Konto"), el("p", { className: "soft" }, `${state.bot || "Noch keins"} schreibt im Chat. Der Name im Chat ist immer der Name dieses Twitch-Kontos.`)),
       el("button", { className: "btn", onclick: () => connect("bot") }, "Neu verbinden"),
       el("button", { className: "btn", onclick: () => connect("new-bot") }, "Anderes Konto nehmen")),
@@ -290,7 +291,9 @@ function pageSettings() {
 
 async function refresh() {
   if (!session) return;
-  const before = JSON.stringify([{ ...state, now: 0 }, offline]);
+  // On the settings page only what is shown there counts, or a busy chat would reload the preview all the time.
+  const shown = () => JSON.stringify([{ ...state, now: 0, ...(page === "settings" && { recent: 0, goal: 0, raffle: 0, counters: 0, quotes: 0 }) }, offline]);
+  const before = shown();
   try { state = await call("GET", "state"); offline = false; }
   catch (error) {
     if (!session) { showLogin(error.message); return; }
@@ -301,8 +304,8 @@ async function refresh() {
     offline = true;
   }
   // Never pull an open dropdown or a half-typed command away.
-  if (draft || document.activeElement?.tagName === "SELECT") return;
-  if (!app.querySelector(".shell") || page === "start" || before !== JSON.stringify([{ ...state, now: 0 }, offline])) render();
+  if (draft || document.activeElement?.tagName === "SELECT" || document.activeElement?.type === "range") return;
+  if (!app.querySelector(".shell") || page === "start" || before !== shown()) render();
 }
 
 if (session) refresh(); else showLogin();
@@ -310,7 +313,7 @@ setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 // The program may stay open for days: load a new version by itself, but never while someone is busy.
-const FILES = ["bot.js", "extras.js", "stats.js", "bot.css"];
+const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "bot.css"];
 let loaded = "";
 async function checkVersion() {
   try {

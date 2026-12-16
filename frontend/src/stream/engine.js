@@ -24,7 +24,9 @@ function emojiImg(e, size) {
 }
 
 // ------------------------------------------------------------------ particles
-function part(o) { return { vx: 0, vy: 0, g: 0, drag: 0, life: 0, max: 12, size: 10, rot: 0, vr: 0, sway: 0, swayF: 2, ph: Math.random() * TAU, a: 1, ...o }; }
+let scale = 1;   // size of everything that flies around, set in the bot's control program
+export function setEffectSize(percent, view = 1) { scale = Math.min(2.5, Math.max(0.5, (percent || 100) / 100)) * view; }   // view: a small preview shows everything smaller
+function part(o) { return { vx: 0, vy: 0, g: 0, drag: 0, life: 0, max: 12, size: 10, rot: 0, vr: 0, sway: 0, swayF: 2, ph: Math.random() * TAU, a: 1, ...o, size: (o.size || 10) * scale }; }
 
 function stepParts(e, fx, dt) {
   const { W, H } = e;
@@ -571,7 +573,7 @@ export const HANDLERS = {
   },
   "egg-rain": {
     update: (e, fx, dt) => emit(fx, "e", 9, dt, () => part({ kind: "emoji", emoji: "🥚", x: rand(30, e.W - 30), y: -40, vy: rand(80, 200), g: 900, vr: rand(-3, 3), size: rand(42, 66), max: 8,
-      onStep: (en, f, p) => { if (p.y > en.H - p.size * 0.4) { en.sound("splat"); f.parts.push(part({ kind: "emoji", emoji: "🍳", x: p.x, y: en.H - p.size * 0.35, size: p.size * 1.15, max: 1.8, fade: 0.5, pop: true })); return false; } return true; } })),
+      onStep: (en, f, p) => { if (p.y > en.H - p.size * 0.4) { en.sound("splat"); f.parts.push(part({ kind: "emoji", emoji: "🍳", x: p.x, y: en.H - p.size * 0.35, size: (p.size * 1.15) / scale, max: 1.8, fade: 0.5, pop: true })); return false; } return true; } })),
   },
   feathers: { update: (e, fx, dt) => emit(fx, "f", 26, dt, () => part({ kind: "feather", color: pick(["#fffaf0", "#f4e7d0", "#ffffff", "#e8d4b0"]), x: rand(-100, e.W), y: -30, vx: rand(30, 160), vy: rand(60, 140), sway: 140, swayF: rand(1, 2.5), vr: rand(-2.5, 2.5), size: rand(14, 26), max: 18 })) },
   popcorn: {

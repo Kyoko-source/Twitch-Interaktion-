@@ -30,6 +30,7 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
+    sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100 },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -54,6 +55,7 @@ async function server(page) {
     }
     if (path === "stats" && request.method() === "GET") return route.fulfill({ json: numbers(new URL(request.url()).searchParams) });
     if (path === "stats") state.stats = body;
+    if (path === "sizes") state.sizes = body;
     if (path === "goal") Object.assign(state.goal, body);
     if (path === "raffle" && body.do === "start") Object.assign(state.raffle, { id: "r", open: true, prize: body.prize, names: ["Mia<b>", "Ben"] });
     if (path === "raffle" && body.do === "draw") Object.assign(state.raffle, { open: false, winner: "Ben" });
@@ -431,5 +433,49 @@ test("common goal, raffle and the current song on stream", async ({ page }) => {
   await page.getByRole("button", { name: /Oben rechts/ }).click();
   await expect.poll(() => [state.songs.show, state.songs.corner]).toEqual([true, "oben-rechts"]);
   await shot("show-3");
+  expect(errors).toEqual([]);
+});
+
+test("sizes: the sliders move the real overlay in the preview and stay on the screen at the maximum", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state } = await server(page);
+  await page.route("**/api/stream-control", (route) => route.fulfill({ json: { server_time: 0, last_id: 0, events: [], counters: [], sizes: state.sizes, clip: { small: false } } }));
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  const inside = page.frameLocator("iframe.preview"), set = (id, v) => page.locator(`#size-${id}`).fill(String(v));
+  const look = (selector) => inside.locator(selector).evaluate((n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right, t: r.top, b: innerHeight - r.bottom, w: r.width, W: innerWidth }; });
+  await page.locator("iframe.preview").scrollIntoViewIfNeeded();
+  await expect(inside.locator(".scSong")).toBeVisible();
+  await page.waitForTimeout(900);
+  const parts = { counters: [".scBoard", 250], song: [".scSong", 200], goal: [".scGoal", 200], raffle: [".scRaffle", 200] };
+  for (const [id, [selector, max]] of Object.entries(parts)) {
+    const before = await look(selector);
+    await set(id, max);
+    await expect.poll(async () => Math.round(((await look(selector)).w / before.w) * 100)).toBeGreaterThan(max - 8);
+  }
+  for (const [selector] of Object.values(parts)) { const at = await look(selector); for (const side of "lrtb") expect(at[side], `${selector} ${side}`).toBeGreaterThanOrEqual(0); }
+  await page.locator("iframe.preview").scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/sizes-max.png` });
+  expect(state.sizes).toMatchObject({ counters: 250, song: 200, goal: 200, raffle: 200, video: 100 });
+  await page.locator("#size-reset").click();
+  await expect.poll(() => state.sizes.song).toBe(100);
+  for (const [id, selector, max] of [["video", ".scClip", 150], ["draw", ".scDraw", 150], ["words", ".scText b", 120]]) {
+    await set(id, 100);
+    await page.waitForTimeout(id === "words" ? 1200 : 500);
+    const before = await look(selector);
+    await set(id, max);
+    await page.waitForTimeout(1200);
+    const at = await look(selector);
+    expect(at.w / before.w, id).toBeGreaterThan(max / 100 - 0.08);
+    for (const side of "lrtb") expect(at[side], `${id} ${side}`).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(at.l - at.r), `${id} is centred`).toBeLessThan(at.W * 0.03);
+    if (SHOTS) await page.locator("iframe.preview").screenshot({ path: `${SHOTS}/sizes-${id}.png` });
+  }
+  await set("effects", 250);
+  await expect(inside.locator('.scEffect[data-effect="hearts"]')).toHaveCount(1);
+  await page.waitForTimeout(2500);
+  if (SHOTS) await page.locator("iframe.preview").screenshot({ path: `${SHOTS}/sizes-effects.png` });
   expect(errors).toEqual([]);
 });

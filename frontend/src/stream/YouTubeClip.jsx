@@ -10,7 +10,7 @@ export function parseClip(text) {
   return match && { id: match[1], start: Number(match[2]) };
 }
 
-export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
+export function YouTubeClip({ clip, seconds, volume, small, size = 1, onDone }) {
   const frame = useRef(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -76,7 +76,7 @@ export function YouTubeClip({ clip, seconds, volume, small, onDone }) {
     autoplay: 1, start: clip.start, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, enablejsapi: 1, origin: window.location.origin,
   });
   return (
-    <div className={`scClip ${small ? "small" : "big"} ${phase}`}>
+    <div className={`scClip ${small ? "small" : "big"} ${phase}`} style={{ "--k": size }}>
       <iframe key={host} ref={frame} title="Video" src={`${HOSTS[host]}/embed/${clip.id}?${query}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />
     </div>
   );
