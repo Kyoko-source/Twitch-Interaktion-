@@ -18,7 +18,7 @@ export class Show {
 
   /** Up to n others who are free, the nearest first. */
   gather(n, x) {
-    this.crowd = [...this.flock.birds.values()].filter((b) => !this.flock.taken(b) && !b.leaves).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).slice(0, n);
+    this.crowd = [...this.flock.birds.values()].filter((b) => !this.flock.taken(b) && !b.leaves && !b.lurks).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).slice(0, n);
     this.crowd.forEach((b) => this.hold(b));
   }
 
@@ -131,7 +131,7 @@ export class Wedding extends Show {
 }
 
 export class Star extends Show {
-  constructor(flock, star, text) {
+  constructor(flock, star, { text }) {
     super(flock, [star]);
     this.star = star; this.text = text; this.board = this.beat = this.puffs = 0;
     this.dir = star.x < W / 2 ? 1 : -1; this.x = this.dir > 0 ? 330 : W - 330;

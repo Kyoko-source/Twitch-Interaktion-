@@ -302,12 +302,14 @@ class FlockRules(BaseModel):
     police: bool = True
     snipe_pause: int = Field(default=60, ge=0, le=3600)   # seconds from one !snipe to the next, for everybody together
     star: bool = True   # a new sub is carried through the picture
+    funeral: bool = True   # for a chicken that was shot
+    bits: bool = True      # it rains grain
     ufo: bool = True
     ufo_minutes: int = Field(default=30, ge=5, le=120)
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits"]
 
 
 class CinemaRules(BaseModel):
@@ -667,8 +669,9 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
-    elif body.what in ("wedding", "star", "affair", "revenge"):
-        more = {"name": "Testsub", "text": "ist jetzt Sub!"} if body.what == "star" else {"names": ["Testhuhn", "Testhenne", "Testhahn"][:2 if body.what == "wedding" else 3]}
+    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits"):
+        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
+                "wedding": {"names": ["Testhuhn", "Testhenne"]}}.get(body.what, {"names": ["Testhuhn", "Testhenne", "Testhahn"]})
         if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
     elif not fox_start(store(), rules, time.time(), told=False):

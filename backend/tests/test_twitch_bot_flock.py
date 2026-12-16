@@ -60,6 +60,17 @@ class FlockTests(unittest.TestCase):
         self.write("mia", "!spring", wait=3)
         self.assertEqual(self.birds()["Mia"]["act"], "spring")
 
+    def test_lurk(self):
+        self.write("mia"); self.write("mia", "!lurk"); self.write("ben")
+        self.assertIn("💤 Mia kuschelt sich in die Decke", self.said[-1])
+        self.assertEqual([(self.birds()[n]["lurks"], self.birds()[n]["sleeps"]) for n in ("Mia", "Ben")], [(True, True), (False, False)])
+        self.now += 3 * 3600; self.write("ben")
+        self.assertTrue(self.birds()["Mia"]["lurks"], "sleeps on as long as she is silent")
+        self.write("mia", "bin wieder da")
+        self.assertEqual((self.birds()["Mia"]["lurks"], self.birds()["Mia"]["sleeps"]), (False, False))
+        self.write("mia", "!lurk"); self.now += 9 * 3600; self.write("ben")
+        self.assertNotIn("Mia", self.birds(), "not into the next stream")
+
     def test_duel(self):
         self.write("mia"); self.write("ben")
         for text, answer in (("!duell", "so geht's"), ("!duell @mia", "gegen dich selbst"), ("!duell niemand", "kein Huhn")):
@@ -347,6 +358,31 @@ class FlockTests(unittest.TestCase):
         self.now += 300
         self.store.change(lambda s: s["flock"].update(star=False))
         self.notice("sub")
+        self.assertEqual(self.shows(), [])
+
+    def test_funeral(self):
+        self.write("mia"); self.write("ben"); self.write("mia", "!snipe ben")
+        self.assertEqual(self.shows(), [], "first the hunter")
+        self.now += 14
+        self.assertEqual(self.shows(), [{"what": "funeral", "name": "Ben"}])
+        self.assertNotIn("Ben", self.birds())
+        self.now += 14
+        self.assertIn("Ben", self.birds(), "climbs out of the coffin")
+        self.store.change(lambda s: s["flock"].update(funeral=False))
+        self.write("mia", "!snipe ben", wait=60); self.now += 14
+        self.assertEqual(self.shows(), [])
+        self.store.change(lambda s: s["flock"].update(funeral=True))
+        self.write("ben", wait=60); self.write("mod", level=3); self.write("ben", "!snipe mod"); self.now += 24
+        self.assertEqual(self.shows(), [{"what": "funeral", "name": "Ben"}], "the beam hit the one who paid")
+
+    def test_bits_feed_everybody(self):
+        self.write("mia", "cheer100", bits=100)
+        self.assertEqual(self.shows(), [{"what": "bits", "name": "Mia", "bits": 100}])
+        self.write("mia", "cheer50", bits=50); self.write("mia", "cheer25", bits=25)
+        self.now += 14
+        self.assertEqual(self.shows(), [{"what": "bits", "name": "Mia", "bits": 75}], "added up while waiting")
+        self.store.change(lambda s: s["flock"].update(bits=False)); self.now += 60
+        self.write("mia", "cheer50", bits=50)
         self.assertEqual(self.shows(), [])
 
     def test_ufo(self):

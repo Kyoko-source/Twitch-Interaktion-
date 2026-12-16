@@ -34,7 +34,7 @@ async function server(page) {
     party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", left: 0, problem: "" },
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100, combo: 100, flock: 100 },
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
-    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
+    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, funeral: true, bits: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -740,7 +740,7 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-combo.png` });
   await page.getByRole("button", { name: "Löschen" }).click();
   await expect(page.getByText("Noch keiner")).toBeVisible();
-  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, ufo: true, ufo_minutes: 30 };
+  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, funeral: true, bits: true, ufo: true, ufo_minutes: 30 };
   expect(calls).toEqual([["PUT", "flock", rules], ["POST", "flock/test", { what: "bus" }], ["PUT", "flock", { ...rules, fox_minutes: 40 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90 }],
     ["PUT", "combo", { on: true, start: 5 }], ["PUT", "combo", { on: true, start: 3 }], ["POST", "combo/reset", null]]);
   expect(errors).toEqual([]);

@@ -28,12 +28,13 @@ class TtsTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.store, self.events, self.sent, self.seconds = Store(Path(folder.name)), [], [], 3
+        self.speakers = []
 
         def post(url, json, timeout):
             self.sent.append((json["voice"], json["text"]))
             return SimpleNamespace(content=spoken(self.seconds), raise_for_status=lambda: None)
         for p in (patch.object(twitch_bot_tts.requests, "post", post),
-                  patch.object(stream_control, "add_event", lambda effect, seconds, sound=None: self.events.append((effect, seconds, sound)))):
+                  patch.object(stream_control, "add_event", lambda effect, seconds, video=None, sound=None: (self.events.append((effect, seconds, sound)), self.speakers.append(video)))):
             p.start()
             self.addCleanup(p.stop)
 
@@ -51,7 +52,8 @@ class TtsTests(unittest.TestCase):
             self.assertEqual(client.get(f"/api/stream-control/tts/{'0' * 32}").status_code, 404)
             self.assertIn(client.get("/api/stream-control/tts/..%2Ftwitch_bot").status_code, (404, 422))
         os.utime(file, (1, 1))
-        speak(self.store, "Nochmal")
+        speak(self.store, "Nochmal", "Mia")
+        self.assertEqual(self.speakers, [None, "Mia"], "her chicken moves its beak")
         self.assertFalse(file.exists())
 
     def test_refuses(self):

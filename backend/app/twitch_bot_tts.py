@@ -86,8 +86,8 @@ def folder(store: Store) -> Path:
     return store.folder / "tts"
 
 
-def speak(store: Store, text: str) -> None:
-    """Puts the text on stream or raises TtsProblem."""
+def speak(store: Store, text: str, who: str = "") -> None:
+    """Puts the text on stream or raises TtsProblem. who: whose chicken moves its beak to it."""
     rules = store.settings()["tts"]
     if not rules["on"]:
         raise TtsProblem("Vorlesen ist gerade aus.")
@@ -117,4 +117,4 @@ def speak(store: Store, text: str) -> None:
             old.unlink(missing_ok=True)
     (place / f"{name}.wav").write_bytes(r.content)
     store.set("tts", {"until": max(now, store.get("tts").get("until", 0)) + seconds + 1})
-    stream_control.add_event("tts", int(seconds) + 1, sound=name)
+    stream_control.add_event("tts", int(seconds) + 1, video=who[:30] or None, sound=name)   # "video" is free for texts

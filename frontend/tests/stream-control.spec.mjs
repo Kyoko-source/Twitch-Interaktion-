@@ -164,6 +164,8 @@ test.describe("overlay", () => {
     ["wedding", { names: ["Mia<b>", "Ben"] }, { mate: true }, "Mia<b> & Benhaben geheiratet! 💍"],
     ["star", { name: "Neuling", text: "ist jetzt Sub!" }, {}, "⭐ Neuling ⭐ist jetzt Sub!"],
     ["ufo", { name: "Ben" }, { alien: true }, ""],
+    ["funeral", { name: "Ben" }, {}, ""],
+    ["bits", { name: "Fan<b>", bits: 1500 }, {}, "💎 Fan<b> 💎1.500 Bits – Futter für alle!"],
     ["affair", { names: ["Mia<b>", "Ben", "Tom"] }, { rides: true }, "Mia<b> geht mit Tom fremd! 💔Ben, schreib !rache"],
     ["revenge", { names: ["Mia<b>", "Ben", "Tom"] }, {}, "Die Ehe von Ben und Mia<b>ist gescheitert 💔"],
   ]) test(`chickens: the scene "${what}" runs once and lets everybody go again`, async ({ page }) => {
@@ -178,7 +180,7 @@ test.describe("overlay", () => {
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
     fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
-    for (let i = 0; i < (SHOTS ? (what === "revenge" ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    for (let i = 0; i < (SHOTS ? (["revenge", "funeral", "bits"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
     if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
     if (!SHOTS && !headline) await page.waitForTimeout(16000);
     fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
@@ -289,6 +291,54 @@ test.describe("overlay", () => {
     expect(asked.some(([c]) => c === "c")).toBe(false);
     fire("tts", { sound: id("d") });
     await expect.poll(() => asked.some(([c]) => c === "d"), { timeout: 4000 }).toBe(true);
+  });
+
+  test("chickens: !lurk tucks one in until its owner writes again", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), bird = (name, lurks, hats = []) => ({ name, hats, cup: false, sleeps: lurks, lurks, act: "", acted: 0 });
+    const show = (...lurks) => fire.board({ flock: { duel: null, fox: null, bus: null, snipe: null, police: [], shows: [], birds: ["Mia", "Ben", "Kyoko", "Tom"].map((n, i) => bird(n, lurks[i], i === 2 ? ["krone"] : [])) } });
+    const blanket = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 244 && d[i + 1] === 241 && d[i + 2] === 255) n += 1; return n; });   // the pillow
+    await page.goto("/stream/control");
+    show(false, false, false, false);
+    await page.waitForTimeout(2000);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    expect(await blanket()).toBe(0);
+    show(true, true, true, false);
+    await expect.poll(blanket, { timeout: 4000 }).toBeGreaterThan(50);
+    if (SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/lurk.png` }); }
+    show(false, false, false, false);
+    await expect.poll(blanket, { timeout: 4000 }).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("the chicken of whoever wrote the text moves its beak to the voice", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), rate = 8000, wav = Buffer.alloc(44 + rate * 6);   // 3 s: one second loud, one silent, one loud
+    wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+    for (let i = 0; i < rate * 3; i++) if (i < rate || i > rate * 2) wav.writeInt16LE(Math.round(Math.sin(i / 4) * 12000), 44 + i * 2);
+    await page.route("**/api/stream-control/tts/*", (route) => route.fulfill({ contentType: "audio/wav", body: wav }));
+    const throat = () => page.evaluate(() => { const c = document.querySelector(".scFlock"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 124 && d[i + 1] === 29 && d[i + 2] === 29 && d[i + 3] === 255) n += 1; return n; });
+    const bird = (name) => ({ name, hats: [], cup: false, sleeps: false, act: "", acted: 0 });
+    await page.goto("/stream/control");
+    fire.board({ voice: 0.4, flock: { duel: null, fox: null, bus: null, snipe: null, police: [], shows: [], birds: [bird("Mia"), bird("Ben")] } });
+    await page.waitForTimeout(2000);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    expect(await throat()).toBe(0);
+    fire("tts", { sound: "a".repeat(32), video: "Mia" });
+    await expect.poll(throat, { timeout: 6000, intervals: [50] }).toBeGreaterThan(5);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/beak.png` });
+    await expect.poll(throat, { timeout: 2500, intervals: [50] }).toBe(0);              // a pause in the voice
+    await expect.poll(throat, { timeout: 2500, intervals: [50] }).toBeGreaterThan(5);
+    await page.waitForTimeout(2000);
+    expect(await throat()).toBe(0);
+    fire("tts", { sound: "b".repeat(32), video: "Niemand" });                           // without a chicken it is only read aloud
+    await page.waitForTimeout(1500);
+    expect(await throat()).toBe(0);
+    expect(errors).toEqual([]);
   });
 
   test("shows shared YouTube videos one after the other for the chosen time", async ({ page }) => {

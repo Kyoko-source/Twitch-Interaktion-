@@ -19,6 +19,7 @@ function commandList() {
       ["!tts TEXT", "Eine Stimme liest den Text im Stream vor.", s.tts.who, !s.tts.on && "Vorlesen ist aus"]]],
     ["🐔 Hühner", [
       ["!tanz", "Dein Huhn tanzt.", "alle", chickens], ["!spring", "Dein Huhn springt.", "alle", chickens],
+      ["!lurk", "Dein Huhn schläft unter einer Decke, bis du wieder schreibst.", "alle", chickens],
       ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
       ["!nein", "Lehnt einen Antrag ab.", "alle", chickens], ["!scheidung", "Beendet deine Ehe.", "alle", chickens],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],

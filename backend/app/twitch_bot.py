@@ -74,7 +74,7 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe"}
+            "fremdgehen", "rache", "liebe", "lurk"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -148,6 +148,8 @@ class Commands:
         self.extras.arrive(settings, message)
         if settings["on"] and settings["flock"]["on"]:
             self.flock.seen(settings["flock"], message)
+            if message.get("bits") and settings["flock"]["bits"]:
+                self.flock.feed(message["name"], message["bits"])
             if self.flock.answer(settings["flock"], message["user"], message["text"]):
                 return
         if settings["on"] and settings["combo"]["on"] and message.get("emotes") and message["login"].lower() not in BOTS:
@@ -212,6 +214,10 @@ class Commands:
             self.party(user_id, rest, level)
         elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
+        elif word == "lurk" and self.settings["flock"]["on"]:
+            self.flock.lurk(user_id)
+            own = self.settings["commands"].get("lurk", "")   # from before this was a command of the bot
+            self.info(f"lurk {user_id}", level, lambda: [own.replace("{name}", name) or f"💤 {name} kuschelt sich in die Decke. Viel Spaß beim Lurken!"])
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
         elif word == "stats":
@@ -338,7 +344,7 @@ class Commands:
             self.fire("sound", 10, label=plain(hits[0]["label"]), sound=hits[0]["id"])
 
     def read_aloud(self, who: str, text: str) -> None:
-        speak(self.store, text)
+        speak(self.store, text, who)
         self.stats.add("tts")
         self.store.add_log(who, f"🗣️ {' '.join(text.split())}")
 

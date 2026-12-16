@@ -127,9 +127,32 @@ export class StreamAudio extends DerbyAudio {
       case "hock": this.burst({ freq: 420, q: 3, gain: 0.9, dur: 0.75, rate: 0.5 }); for (let i = 0; i < 16; i++) this.burst({ freq: rand(250, 700), q: 5, gain: 0.8, dur: 0.04, delay: 0.1 + i * 0.042 }); break;
       case "spit": this.burst({ freq: 3200, q: 0.8, gain: 0.9, dur: 0.09 }); this.sweep(520, 160, 0.08, { gain: 0.3 }); this.burst({ freq: 700, gain: 0.7, dur: 0.12, delay: 0.4 }); break;
       case "sad": this.sadTrombone(); break;
+      case "funeral": this.funeral(); break;
+      case "creak": for (let i = 0; i < 12; i++) this.sweep(180 + i * 16, 210 + i * 18, 0.045, { type: "sawtooth", gain: 0.12, delay: i * 0.038 }); break;
+      case "feast": this.play("jackpot", { gain: 0.7 }); this.roar(3); for (let i = 0; i < 70; i++) this.burst({ freq: rand(2500, 6000), q: 3, gain: rand(0.05, 0.16), dur: 0.03, delay: 0.9 + rand(0, 6.2) }); break;
+      case "peck": if (this.ctx.currentTime > (this.pecked || 0)) { this.pecked = this.ctx.currentTime + 0.05; this.burst({ freq: rand(1600, 2600), q: 4, gain: 0.5, dur: 0.03 }); } break;
+      case "burp": { const t = this.ctx.currentTime; for (const [f, at, d] of [[92, 0, 0.75], [128, 0.3, 0.4], [74, 0.62, 0.55]]) this.tone(f, t + at, d, { type: "sawtooth", gain: 0.3, cutoff: 750, vibrato: 14 }); this.burst({ freq: 300, q: 1.5, gain: 0.5, dur: 0.6, rate: 0.5 }); break; }
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }
+  }
+
+  /** Chopin's funeral march, and then a beat drops. The second half (timing: flock-events.js) is our own tune. */
+  funeral() {
+    const start = this.ctx.currentTime + 0.1, slow = 0.78, beat = 0.476, drop = start + 5.5;
+    let at = 0;
+    for (const [freq, long] of [[233, 1], [233, 0.75], [233, 0.25], [233, 1], [277, 0.75], [262, 0.25], [262, 0.75], [233, 0.25], [233, 0.75], [220, 0.25], [233, 1]]) {
+      for (const [k, g] of [[1, 0.2], [0.5, 0.16], [2, 0.05]]) this.tone(freq * k, start + at * slow, long * slow * 0.95, { type: "triangle", gain: g, cutoff: 1800 });
+      at += long;
+    }
+    for (let i = 0; i < 10; i++) {
+      const from = drop - this.ctx.currentTime + i * beat;
+      this.sweep(150, 42, 0.22, { gain: 0.85, delay: from });
+      if (i % 2) this.burst({ freq: 1900, q: 0.7, gain: 0.6, dur: 0.13, delay: from });
+      this.burst({ freq: 7500, type: "highpass", gain: 0.25, dur: 0.04, delay: from + beat / 2 });
+      for (const off of [0.25, 0.5, 0.75]) this.tone([58.3, 58.3, 46.2, 51.9][Math.floor(i / 2) % 4], drop + (i + off) * beat, beat * 0.22, { type: "sawtooth", gain: 0.3, cutoff: 420 });
+    }
+    for (const [i, freq] of [466, 0, 554, 698, 0, 554, 622, 0, 466, 370, 466, 0, 554, 0, 466, 415, 0, 523, 622, 466].entries()) if (freq) this.tone(freq, drop + i * beat / 2, beat * 0.42, { type: "square", gain: 0.09, cutoff: 2600 });
   }
 
   /** The bridal chorus on a small organ. */

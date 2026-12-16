@@ -24,6 +24,7 @@ from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store
 
 LEAVES = 900        # seconds a chicken sleeps until it goes home
+LURKS = 28800       # seconds a chicken stays under its blanket after "!lurk", unless its owner writes again
 DUEL = 9            # seconds a duel takes on stream
 DUEL_AGAIN = 45     # seconds until the same person may start the next one
 FOX = 25            # seconds the chat has to chase the fox away (the stream arrives a few seconds late)
@@ -36,7 +37,7 @@ BANG = 7            # seconds until he has aimed and shot; then comes the timeou
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
-SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24}   # seconds these scenes take; one after the other
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 16}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 ALIEN = 600         # seconds a chicken stays green after the UFO
 ANSWER = 60         # seconds for the answer to "!heirate"
@@ -52,12 +53,12 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐]️?[\U0001F3FB-\U0001F3FF]
 
 def visible(flock: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, dict[str, Any]]:
     """The chickens on stream, whoever wrote last first."""
-    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < rules["sleep"] * 60 + LEAVES and not b.get("gone_at", 0) <= now < b.get("gone", 0) and not b.get("jail")]
+    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < (LURKS if b.get("lurk") else rules["sleep"] * 60 + LEAVES) and not b.get("gone_at", 0) <= now < b.get("gone", 0) and not b.get("jail")]
     return dict(sorted(here, key=lambda x: -x[1]["at"])[:rules["max"]])
 
 
 def awake(bird: dict[str, Any], rules: dict[str, Any], now: float) -> bool:
-    return now - bird["at"] < rules["sleep"] * 60
+    return not bird.get("lurk") and now - bird["at"] < rules["sleep"] * 60
 
 
 def fox_open(flock: dict[str, Any], now: float) -> bool:
@@ -111,9 +112,10 @@ class Flock:
 
         def add(flock: dict[str, Any]) -> None:
             birds = flock.setdefault("birds", {})
-            for user in [u for u, b in birds.items() if now - b["at"] > 7200]:
+            for user in [u for u, b in birds.items() if now - b["at"] > (LURKS if b.get("lurk") else 7200)]:
                 del birds[user]
             bird = {**birds.get(message["user"], {})}
+            bird.pop("lurk", None)
             if now - bird.pop("jail", 0) < 3:
                 return   # written just before the timeout; later it means: free again
             level = message["level"]
@@ -130,6 +132,10 @@ class Flock:
             if bird and now - bird.get("acted", 0) >= 3:
                 bird.update(act=what, acted=now)
         self.store.edit("flock", do)
+
+    def lurk(self, user: str) -> None:
+        """Under the blanket until the next message."""
+        self.store.edit("flock", lambda flock: flock.get("birds", {}).get(user, {}).update(lurk=True))
 
     def duel(self, rules: dict[str, Any], user: str, wanted: str) -> str:
         """Starts a duel; returns what is wrong, or nothing."""
@@ -194,9 +200,13 @@ class Flock:
                 me["gone"] = now + BEAM_ALL + SHOT
                 birds[prey]["busy"] = now + BEAM_ALL
                 send_hunter(flock, me.get("name", name), birds[prey]["name"], now, "" if me["safe"] else user, shield=True)
+                if rules["funeral"]:
+                    bury(flock, user, me.get("name", name), now, BEAM_ALL)
                 return ""
             birds[prey]["gone"] = now + SHOT
             send_hunter(flock, name, birds[prey]["name"], now, prey)
+            if rules["funeral"]:
+                bury(flock, prey, birds[prey]["name"], now, SNIPE)
             return ""
         return self.store.edit("flock", hire)
 
@@ -335,6 +345,8 @@ class Flock:
             show = add_show(flock, "revenge", now, affair["users"], patient=True, names=[*affair["names"][:2], affair["names"][2] if affair["users"][2] in here else ""])
             flock["birds"][affair["users"][0]].update(gone_at=show["at"] + 5, gone=show["at"] + SHOW["revenge"] + 15)
             flock["couples"].remove(couple)
+            if rules["funeral"]:
+                bury(flock, affair["users"][0], affair["names"][0], now)
             return ["", *affair["names"]]
         problem, *names = self.store.edit("flock", strike)
         if not problem:
@@ -354,6 +366,18 @@ class Flock:
     def star(self, name: str, text: str, user: str = "") -> None:
         """A new sub: the chickens carry this person through the picture."""
         self.store.edit("flock", lambda flock: add_show(flock, "star", self.now(), [user], name=name[:30], text=text))
+
+    def feed(self, name: str, bits: int) -> None:
+        """Bits: it rains grain for everybody. More from the same person before it starts simply adds up."""
+        now = self.now()
+
+        def rain(flock: dict[str, Any]) -> None:
+            waiting = next((s for s in flock.get("shows", []) if s["what"] == "bits" and s["at"] > now and s["name"] == name[:30]), None)
+            if waiting:
+                waiting["bits"] += bits
+            else:
+                add_show(flock, "bits", now, [], name=name[:30], bits=bits)
+        self.store.edit("flock", rain)
 
     def boo(self, user: str, name: str) -> None:
         now = self.now()
@@ -392,10 +416,10 @@ def partner(couple: dict[str, Any], user: str) -> str:
     return couple["names"][couple["users"][0] == user]
 
 
-def add_show(flock: dict[str, Any], what: str, now: float, users: list[str], patient: bool = False, **more: Any) -> dict[str, Any] | None:
+def add_show(flock: dict[str, Any], what: str, now: float, users: list[str], patient: bool = False, delay: float = 0, **more: Any) -> dict[str, Any] | None:
     """Puts a scene at the end of the queue. None if it would have to wait too long."""
     shows = [s for s in flock.get("shows", []) if now < s["at"] + SHOW[s["what"]] + 20]
-    start = max([now, *(s["at"] + SHOW[s["what"]] for s in shows)])
+    start = max([now + delay, *(s["at"] + SHOW[s["what"]] for s in shows)])
     if start - now > SHOW_WAIT and not patient:
         return None
     show = {"id": secrets.token_hex(4), "at": start, "what": what, **more}
@@ -404,6 +428,13 @@ def add_show(flock: dict[str, Any], what: str, now: float, users: list[str], pat
         if user in flock.get("birds", {}):
             flock["birds"][user]["busy"] = start + SHOW[what] + 6
     return show
+
+
+def bury(flock: dict[str, Any], user: str, name: str, now: float, delay: float = 0) -> None:
+    """Dancing pallbearers for a chicken that was shot. At the end it climbs out of the coffin again."""
+    show = add_show(flock, "funeral", now, [user], delay=delay, name=name)
+    if show and user in flock.get("birds", {}):
+        flock["birds"][user]["gone"] = show["at"] + SHOW["funeral"] - 3
 
 
 def ufo(store: Store, rules: dict[str, Any], now: float) -> bool:
@@ -670,7 +701,7 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) ->
     affairs = [c["affair"]["users"] for c in flock.get("couples", []) if c.get("affair") and c["affair"]["at"] + SHOW["affair"] - 4 <= now]   # while the scene still runs, the overlay knows better
     rides = {a: birds[b]["name"] for a, _, b in affairs if b in birds}   # on whose back
     sad = {mate for _, mate, _ in affairs}
-    answer: dict[str, Any] = {"birds": [{"name": b["name"], "hats": b["hats"], "cup": bool(b.get("cup")), "sleeps": not awake(b, rules, now),
+    answer: dict[str, Any] = {"birds": [{"name": b["name"], "hats": b["hats"], "cup": bool(b.get("cup")), "sleeps": not awake(b, rules, now), "lurks": bool(b.get("lurk")),
                                          "act": b.get("act", "") if now - b.get("acted", 0) < 5 else "", "acted": b.get("acted", 0),
                                          "mate": mates.get(u, ""), "rides": rides.get(u, ""), "sad": u in sad, "alien": 0 <= now - b.get("alien", now + 1) < ALIEN} for u, b in birds.items()],
                               "duel": None, "fox": None, "bus": None, "snipe": None,

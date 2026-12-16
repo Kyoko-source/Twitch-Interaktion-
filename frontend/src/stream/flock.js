@@ -1,8 +1,9 @@
 // The chickens at the bottom of the stream: one for everybody who writes in the chat, with hats,
-// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js, affairs and the tank in flock-drama.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
+// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js, affairs and the tank in flock-drama.js, funerals and the rain of grain in flock-events.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
 // 1920 wide, and only while there is something to see, so Streamlabs has nothing to do otherwise.
 import { COLORS, Chicken, GROUND, H, W, clamp, hash, rand, stepTo } from "./flock-base.js";
 import { Affair, BACK, Revenge } from "./flock-drama.js";
+import { Feast, Funeral } from "./flock-events.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -12,7 +13,7 @@ export class Flock {
   constructor(canvas, sound = () => {}) {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
-    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
+    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
     this.t = 0; this.last = 0; this.raf = 0; this.px = 1;
     this.loop = this.loop.bind(this);
   }
@@ -31,6 +32,8 @@ export class Flock {
         this.birds.set(b.name, bird);
       }
       bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
+      if (b.lurks && !bird.lurks && !this.first) this.sound("pop");
+      bird.lurks = Boolean(b.lurks);
       const fights = this.duel && (this.duel.a === bird || this.duel.b === bird);
       if (!fights && b.name !== data.duel?.a && b.name !== data.duel?.b) bird.cup = b.cup;   // the cup must not give away who wins
       if (b.act && b.acted !== bird.acted) {
@@ -72,13 +75,13 @@ export class Flock {
 
   /** One scene after the other, and not in the middle of something else. */
   nextShow() {
-    const s = this.shows[0], names = s.names || [s.name], late = this.t - s.since;
+    const s = this.shows[0], names = s.names || (s.what === "bits" ? [] : [s.name]), late = this.t - s.since;
     if (late > 30) { this.shows.shift(); return; }
     if (names.some((name) => this.birds.has(name) && this.taken(this.birds.get(name)))) return;
     if (late < 14 && (this.hunt || this.duel || this.police || this.bus)) return;
     this.shows.shift();
-    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge }[s.what];
-    if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s.text);
+    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast }[s.what];
+    if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s);
   }
 
   startDuel(duel) {
@@ -426,7 +429,7 @@ export class Flock {
   }
 
   /** Party mode: everybody dances, each in an own way, and drinks in between. */
-  raves(bird) { return this.party && !bird.held && !bird.leaves && !bird.fallen && bird.x > 60 && bird.x < W - 60 && this.fox?.prey !== bird && this.duel?.a !== bird && this.duel?.b !== bird && !bird.hats.includes("polizei"); }
+  raves(bird) { return this.party && !bird.held && !bird.lurks && !bird.leaves && !bird.fallen && bird.x > 60 && bird.x < W - 60 && this.fox?.prey !== bird && this.duel?.a !== bird && this.duel?.b !== bird && !bird.hats.includes("polizei"); }
 
   rave(bird) {
     const own = (bird.rhythm ??= hash(bird.name)), t = this.t + (own % 97) / 10, k = this.t * 8.4 + (own % 3) * 0.5, beat = Math.abs(Math.sin(k)), turn = t % 7.4;
@@ -603,7 +606,7 @@ export class Flock {
 
   drawBird(ctx, bird, dt) {
     const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
-    const hats = [...bird.hats.filter((h) => h !== "krone" || !bird.dress), bird.dress, bird.alien && "fühler"], hat = ["krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h));
+    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h));
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
@@ -616,6 +619,7 @@ export class Flock {
     ctx.translate(at, y);
     ctx.scale(s * (rave ? (rave.turn ? -bird.dir : bird.dir) : dance && Math.sin(t * 4.5) > 0 ? -bird.dir : bird.dir), s);
     if (bird.spin) { ctx.translate(0, -40); ctx.rotate(bird.spin * bird.dir); ctx.translate(0, 40); }
+    if (bird.tilt) ctx.rotate(bird.tilt);
     if (bird.fallen) { ctx.translate(0, -80); ctx.rotate(Math.PI * 0.95); }
     if (rave?.head !== undefined) { ctx.translate(0, -76); ctx.rotate(Math.PI); ctx.scale(rave.head, 1); }
     if (rave?.spin) { ctx.translate(0, -40); ctx.rotate(rave.spin); ctx.translate(0, 40); }
@@ -623,6 +627,7 @@ export class Flock {
     if (dance && !rave) ctx.rotate(Math.sin(t * 9) * 0.2);
     ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
     const down = asleep ? 14 : 0;
+    if (bird.lurks && asleep) { ctx.fillStyle = "#f4f1ff"; ctx.strokeStyle = "#9a93b8"; ctx.beginPath(); ctx.ellipse(-2, -2, 50, 11, 0, 0, 7); ctx.fill(); ctx.stroke(); }   // pillow
     if (!asleep) {   // legs
       ctx.strokeStyle = "#e08a1e";
       for (const side of [-1, 1]) {
@@ -641,10 +646,13 @@ export class Flock {
     ctx.fillStyle = "#e23b3b";   // comb and wattle
     if (!hat) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.ellipse(30, -51 + down, 3, 5, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill();
+    const open = this.speaker && !bird.guest && this.speaker.name === bird.name ? this.speaker.open() : null;
+    if (open === null) { ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill(); }
+    else this.drawBeak(ctx, open, down);
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
     else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
     if (!bird.burnt) this.drawHats(ctx, hats, down);
+    if (bird.lurks && asleep) this.drawBlanket(ctx, bird);
     if (rave?.drink) {
       ctx.save();
       if (rave.drinks) { ctx.translate(46, -66); ctx.rotate(-0.75 + Math.sin(t * 14) * 0.06); } else { ctx.translate(36, -30); ctx.rotate(Math.sin(t * 8) * 0.25); }
@@ -662,6 +670,26 @@ export class Flock {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  /** "!lurk": tucked in up to the neck. */
+  drawBlanket(ctx, bird) {
+    const [color, dots] = [["#4f7fe0", "#ffe25f"], ["#b0479e", "#ffd0ef"], ["#2f9b7a", "#d8ffe9"], ["#d9683a", "#ffe9c9"]][hash(bird.name) % 4], breath = Math.sin(this.t * 1.8) * 1.6;
+    ctx.fillStyle = color; ctx.strokeStyle = "rgba(20,14,30,0.9)"; ctx.lineWidth = 2.5; ctx.beginPath();
+    ctx.moveTo(-52, 1); ctx.quadraticCurveTo(-56, -30 - breath, -34, -37 - breath); ctx.quadraticCurveTo(-8, -33 - breath, 12, -38); ctx.lineTo(33, -36); ctx.quadraticCurveTo(44, -16, 42, 1); ctx.quadraticCurveTo(22, 6, 10, 1); ctx.quadraticCurveTo(-8, 7, -24, 1); ctx.quadraticCurveTo(-38, 6, -52, 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-32, -33 - breath); ctx.quadraticCurveTo(-8, -29 - breath, 12, -34); ctx.lineTo(32, -32); ctx.stroke();   // turned down
+    ctx.fillStyle = dots; for (const [x, y] of [[-38, -18], [-22, -8], [-14, -21], [2, -10], [16, -22], [28, -9]]) { ctx.beginPath(); ctx.arc(x, y, 3.4, 0, 7); ctx.fill(); }
+  }
+
+  /** Speaks: the beak goes up and down with the voice. */
+  drawBeak(ctx, open, down) {
+    ctx.save(); ctx.translate(28, -59.5 + down);
+    if (open > 0.08) { ctx.fillStyle = "#7c1d1d"; ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(13, -open * 11); ctx.lineTo(12, open * 11); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = "#f5a623"; ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 1.2;
+    for (const way of [-1, 1]) { ctx.save(); ctx.rotate(way * open * 0.72); ctx.beginPath(); ctx.moveTo(-1, way * 5.5); ctx.lineTo(17, way * 0.5); ctx.lineTo(-1, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
+    for (const [i, r] of [24, 33, 42].entries()) { ctx.globalAlpha = clamp(open * 2 - i * 0.45, 0, 1); ctx.beginPath(); ctx.arc(2, 0, r, -0.5, 0.5); ctx.stroke(); }
+    ctx.restore();
   }
 
   drawHats(ctx, hats, down) {
@@ -693,6 +721,16 @@ export class Flock {
       ctx.fillStyle = "#17171f"; ctx.beginPath(); ctx.ellipse(18, -71, 25, 4.5, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(18, -72, 13, Math.PI, 0); ctx.fill();
       ctx.beginPath(); ctx.moveTo(5, -44); ctx.lineTo(29, -44); ctx.lineTo(27, -24); ctx.quadraticCurveTo(0, -10, -24, -18); ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.fillRect(14, -47, 15, 6);
+    }
+    if (hats.includes("schlafmütze")) {
+      ctx.fillStyle = "#4f7fe0"; ctx.strokeStyle = "rgba(20,14,30,0.9)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(4, -67); ctx.lineTo(33, -67); ctx.quadraticCurveTo(30, -93, 8, -92); ctx.quadraticCurveTo(-16, -92, -24, -65); ctx.quadraticCurveTo(-12, -77, 4, -74); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-24, -63, 6, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.rect(3, -71, 31, 7); ctx.fill(); ctx.stroke();
+    }
+    if (hats.includes("anzug")) {   // black suit, white shirt, sunglasses
+      ctx.fillStyle = "#15151c"; ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(6, -46); ctx.lineTo(29, -46); ctx.lineTo(27, -24); ctx.quadraticCurveTo(0, -8, -30, -20); ctx.quadraticCurveTo(-22, -38, 6, -40); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(18, -47); ctx.lineTo(30, -47); ctx.lineTo(25, -31); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#15151c"; ctx.fillRect(23, -45, 3.5, 12); ctx.fillRect(15, -67, 19, 8); ctx.fillRect(8, -66, 10, 2.5);
     }
     if (hats.includes("stahlhelm")) {
       ctx.fillStyle = "#4d5a30"; ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-1, -64); ctx.quadraticCurveTo(0, -90, 19, -90); ctx.quadraticCurveTo(36, -88, 38, -68); ctx.quadraticCurveTo(18, -74, -1, -64); ctx.closePath(); ctx.fill(); ctx.stroke();

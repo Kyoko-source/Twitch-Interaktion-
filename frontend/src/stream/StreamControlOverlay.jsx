@@ -126,10 +126,24 @@ const SPLATS = Array.from({ length: 18 }, (_, i) => {
   const runs = [0, 1, 2].map((n) => [36 + n * 12 + odd(i * 3 + n) * 8, 26 + odd(i * 7 + n) * 44, 1.6 + odd(i + n * 9) * 2]);   // runs down the glass
   return { blob, drops, runs, style: { left: `${odd(i + 1) * 100}%`, top: `${odd(i + 40) * 82}%`, width: `${7 + odd(i + 80) * 17}vw`, animationDelay: `${(i % 6) * 0.07}s` } };
 });
+/** How far the beak is open while a text is read aloud: 0 to 1, after the real voice; null when it is over. */
+function mouth(el, on, audio) {
+  let loud = null;
+  const context = audio.ensure();
+  if (context) fetch(el.src).then((r) => r.arrayBuffer()).then((b) => context.decodeAudioData(b)).then((sound) => {
+    const data = sound.getChannelData(0), part = Math.round(sound.sampleRate / 25), found = [];
+    for (let i = 0; i < data.length; i += part) { let sum = 0; for (let j = i; j < Math.min(data.length, i + part); j++) sum += data[j] * data[j]; found.push(Math.sqrt(sum / part)); }
+    const most = Math.max(...found) || 1;
+    loud = found.map((x) => Math.min(1, (x / most) * 1.7));
+  }).catch(() => {});
+  return () => (!on() ? null : el.paused || !el.currentTime ? 0 : loud ? loud[Math.floor(el.currentTime * 25)] || 0 : Math.abs(Math.sin(el.currentTime * 13)));
+}
+
 function News({ kind, a, b, c, name, text }) {
   if (kind === "affair") return <div className="scBounty"><p><b>{a}</b> geht mit <b>{c}</b> fremd! 💔<br /><i>{b}, schreib !rache</i></p></div>;
   if (kind === "over") return <div className="scBounty"><p>Die Ehe von <b>{a}</b> und <b>{b}</b><br />ist <em>gescheitert</em> 💔</p></div>;
   if (kind === "wedding") return <div className="scBounty"><p><b>{a}</b> &amp; <b>{b}</b><br />haben geheiratet! 💍</p></div>;
+  if (kind === "bits") return <div className="scBounty"><p>💎 <b>{name}</b> 💎<br />{text}</p></div>;
   return <div className="scBounty"><p>⭐ <b>{name}</b> ⭐<br />{text}</p></div>;
 }
 
@@ -210,21 +224,22 @@ export function StreamControlOverlay() {
     speaking?.pause();
   }, []);
 
-  const speak = useCallback((id) => {
+  const speak = useCallback((id, who = "") => {
     if (muted || (id && !/^[0-9a-f]{32}$/.test(id))) return;
     const v = voice.current;
-    if (id) v.queue.push(id);
+    if (id) v.queue.push({ id, who });
     const next = () => {
       if (v.playing || adOn.current || !v.queue.length) return;
       v.now = v.queue.shift();
-      const el = v.playing = new Audio(`/api/stream-control/tts/${v.now}`);
+      const el = v.playing = new Audio(`/api/stream-control/tts/${v.now.id}`);
+      if (flock.current && v.now.who) flock.current.speaker = { name: v.now.who, open: mouth(el, () => v.playing === el, audio) };
       const done = () => { if (v.playing === el) { v.playing = null; next(); } };
       el.volume = v.volume;
       el.onended = done; el.onerror = done;
       el.play()?.catch(done);
     };
     next();
-  }, [muted]);
+  }, [audio, muted]);
 
   // Different sounds may overlap; firing the same one again restarts it.
   const playSound = useCallback((id) => {
@@ -294,7 +309,7 @@ export function StreamControlOverlay() {
       if (clip && !muted) setClips((all) => [...all, { ...clip, key: event.id, seconds: event.duration }]);
       return;
     }
-    if (event.effect === "tts") { if (event.sound) speak(event.sound); return; }
+    if (event.effect === "tts") { if (event.sound) speak(event.sound, event.video); return; }
     if (!meta) return;
     audio.ensure();
     if (event.effect === "ad") {
