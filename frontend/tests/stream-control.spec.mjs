@@ -101,6 +101,29 @@ test.describe("overlay", () => {
     await expect(clip).toHaveCount(0, { timeout: 4000 });
   });
 
+  test("a shared video also plays where sound needs a click, if necessary with YouTube's other player", async ({ page }) => {
+    const fire = feed(page), clip = page.locator(".scClip"), notes = [];
+    page.on("request", (r) => { const note = new URL(r.url()).searchParams.get("clip"); if (note) notes.push(note); });
+    // Refuses to play with sound and pauses when it is unmuted later, like Chrome without a click.
+    const player = (dead) => `<script>const tell = (m) => parent.postMessage(JSON.stringify(m), "*"); let ready = false, muted = false, playing = false;
+      addEventListener("message", (e) => { const m = JSON.parse(e.data);
+        if (m.event === "listening" && !ready) { ready = true; tell({ event: "onReady" }); }
+        if (m.func === "mute") muted = true;
+        if (m.func === "unMute") { muted = false; if (playing) { playing = false; tell({ event: "onStateChange", info: 2 }); } }
+        if (m.func === "playVideo") { playing = muted && !${dead}; tell({ event: "onStateChange", info: playing ? 1 : -1 }); } });</script>`;
+    await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ contentType: "text/html", body: player(route.request().url().includes("bbbbbbbbbbb")) }));
+    await page.route("https://www.youtube.com/**", (route) => route.fulfill({ contentType: "text/html", body: player(false) }));
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1500);
+    fire("youtube", { video: "aaaaaaaaaaa:0", duration: 3 });
+    await expect(clip).toHaveClass(/play/, { timeout: 6000 });
+    await expect(clip).toHaveCount(0, { timeout: 6000 });
+    expect(notes).toEqual(["h0.s-1.m.s1.s2.stumm.s1"]);
+    fire("youtube", { video: "bbbbbbbbbbb:0", duration: 3 });
+    await expect(clip).toHaveClass(/play/, { timeout: 14000 });
+    await expect(clip.locator("iframe")).toHaveAttribute("src", /www\.youtube\.com/);
+  });
+
   test("real YouTube", async ({ page }) => {
     test.skip(!process.env.REAL_YOUTUBE, "needs the internet");
     const fire = feed(page);
