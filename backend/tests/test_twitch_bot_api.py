@@ -78,9 +78,10 @@ class BotApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/bot/state", headers=foreign).status_code, 401)
 
     def test_party(self):
-        rules = {"who": "subs", "seconds": 120, "volume": 100, "filter": "stark"}
+        rules = {"who": "subs", "seconds": 120, "volume": 100, "filter": "stark", "parts": ["ball", "blink"], "palette": "neon", "tempo": "wild"}
         self.assertEqual(self.client.put("/api/bot/party", headers=self.auth, json=rules).json()["party"], {**rules, "left": 0, "problem": ""})
         self.assertEqual(self.client.put("/api/bot/party", headers=self.auth, json={**rules, "seconds": 9999}).status_code, 422)
+        self.assertEqual(self.client.put("/api/bot/party", headers=self.auth, json={**rules, "parts": ["quatsch"]}).status_code, 422)
         self.assertGreater(self.client.post("/api/bot/party", headers=self.auth, json={"on": True}).json()["party"]["left"], 115)
         with patch.object(stream_control, "Store", lambda: self.store):
             self.client.post("/api/bot/fire", headers=self.auth, json={"name": "stopp"})

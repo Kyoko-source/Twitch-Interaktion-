@@ -1,6 +1,8 @@
 // Canvas side of Admin Stream Control: particles, weather, light and screen effects drawn over
 // the stream. Every effect is a handler with optional init/update/draw; several can run at once.
 // Written for the older Chromium inside Streamlabs/OBS (no newer canvas or CSS APIs).
+import { PALETTES, TEMPO } from "./party-look.js";
+
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -160,6 +162,86 @@ function textBurst(e, fx, emojis, n, power = 1) {
 }
 
 // ------------------------------------------------------------------ effects
+// ---- Disco, and the parts of the party mode ----
+const look = (fx) => ({ parts: fx.opts?.parts || [], tempo: TEMPO[fx.opts?.tempo] || 1, palette: PALETTES[fx.opts?.palette] || PALETTES.bunt });
+const clock = (e, fx) => fx.s.time ?? e.time;
+
+function beams(e, c, fx) {
+  const cx = e.W / 2, cy = 70, time = clock(e, fx);
+  c.globalCompositeOperation = "lighter";
+  look(fx).palette.forEach((col, i) => {
+    const a = Math.PI / 2 + Math.sin(time * (0.7 + i * 0.13) + i * 1.7) * 0.9, len = e.H * 1.3, w = 0.16;
+    const g = c.createLinearGradient(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+    g.addColorStop(0, `rgba(${col},0.55)`); g.addColorStop(1, `rgba(${col},0)`);
+    c.globalAlpha = c.__fxAlpha * 0.8; c.fillStyle = g;
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a - w) * len, cy + Math.sin(a - w) * len); c.lineTo(cx + Math.cos(a + w) * len, cy + Math.sin(a + w) * len); c.closePath(); c.fill();
+  });
+  c.globalCompositeOperation = "source-over";
+}
+
+function sparkles(e, c, fx) {
+  const time = clock(e, fx);
+  c.globalCompositeOperation = "lighter"; c.fillStyle = "#fff";
+  for (let i = 0; i < 70; i++) {
+    const x = (Math.sin(i * 12.9898 + time * 0.6) * 0.5 + 0.5) * e.W, y = (Math.cos(i * 78.233 + time * 0.4) * 0.5 + 0.5) * e.H;
+    c.globalAlpha = c.__fxAlpha * (0.4 + 0.4 * Math.sin(time * 6 + i)); c.fillRect(x, y, 4, 4);
+  }
+  c.globalCompositeOperation = "source-over";
+}
+
+function ball(e, c, fx) {
+  const cx = e.W / 2, cy = 70, time = clock(e, fx);
+  c.globalAlpha = c.__fxAlpha;
+  const g = c.createRadialGradient(cx - 20, cy - 20, 5, cx, cy, 60);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, "#b8c0d0"); g.addColorStop(1, "#4a5060");
+  c.fillStyle = g; c.beginPath(); c.arc(cx, cy, 58, 0, TAU); c.fill();
+  for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU + time, r = (i % 4) * 12 + 10; c.fillStyle = Math.sin(time * 8 + i) > 0.5 ? "#ffffff" : "rgba(255,255,255,0.25)"; c.fillRect(cx + Math.cos(a) * r - 3, cy + Math.sin(a) * r * 0.9 - 3, 6, 6); }
+  c.strokeStyle = "#888"; c.lineWidth = 3; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, cy - 58); c.stroke();
+}
+
+/** Light bulbs around the picture and a soft coloured pulse from the edges. At most two pulses a second: fast flashing can trigger seizures. */
+function blink(e, c, fx) {
+  const { palette } = look(fx), time = clock(e, fx) * 1.1, n = Math.floor(time), k = Math.sin((time - n) * Math.PI) ** 2, u = e.W / 1920;
+  c.globalCompositeOperation = "lighter";
+  [[0, 0], [e.W, e.H], [e.W, 0], [0, e.H]].forEach(([x, y], i) => {
+    const r = e.W * 0.52, g = c.createRadialGradient(x, y, 0, x, y, r), col = palette[(n + (i >> 1)) % palette.length];
+    g.addColorStop(0, `rgba(${col},0.75)`); g.addColorStop(1, `rgba(${col},0)`);
+    c.globalAlpha = c.__fxAlpha * ((i >> 1 ? 1 - k : k) * 0.85); c.fillStyle = g; c.fillRect(0, 0, e.W, e.H);
+  });
+  c.globalCompositeOperation = "source-over";
+  const gap = 74 * u, across = Math.round(e.W / gap), down = Math.round(e.H / gap), step = Math.floor(time * 2.6);
+  let i = 0;
+  const bulb = (x, y) => {
+    const on = (i + step) % 3 === 0, col = palette[i % palette.length];
+    c.globalAlpha = c.__fxAlpha;
+    if (on) { const g = c.createRadialGradient(x, y, 2, x, y, 34 * u); g.addColorStop(0, `rgba(${col},0.9)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.beginPath(); c.arc(x, y, 34 * u, 0, TAU); c.fill(); }
+    c.fillStyle = on ? "#fffbe6" : `rgba(${col},0.55)`; c.beginPath(); c.arc(x, y, (on ? 11 : 9) * u, 0, TAU); c.fill(); i += 1;
+  };
+  for (let x = 0; x < across; x++) bulb((x + 0.5) * (e.W / across), 17 * u);
+  for (let y = 1; y < down - 1; y++) bulb(e.W - 17 * u, (y + 0.5) * (e.H / down));
+  for (let x = across - 1; x >= 0; x--) bulb((x + 0.5) * (e.W / across), e.H - 17 * u);
+  for (let y = down - 2; y > 0; y--) bulb(17 * u, (y + 0.5) * (e.H / down));
+}
+
+function lasers(e, c, fx) {
+  const { palette } = look(fx), time = clock(e, fx), len = e.W * 1.2;
+  c.globalCompositeOperation = "lighter"; c.lineCap = "round";
+  for (const [side, x] of [[1, 0], [-1, e.W]]) for (let i = 0; i < 6; i++) {
+    const a = -0.12 - (Math.sin(time * 0.9 + i * 0.55 + (side > 0 ? 0 : 1.3)) * 0.5 + 0.5) * 1.1, tx = x + Math.cos(a) * len * side, ty = e.H * 0.96 + Math.sin(a) * len, col = palette[(i + (side > 0 ? 0 : 3)) % palette.length];
+    for (const [wide, strong] of [[16, 0.16], [7, 0.4], [2.5, 1]]) { c.globalAlpha = c.__fxAlpha * strong; c.strokeStyle = wide < 3 ? "#fff" : `rgb(${col})`; c.lineWidth = wide; c.beginPath(); c.moveTo(x, e.H * 0.96); c.lineTo(tx, ty); c.stroke(); }
+  }
+  c.globalCompositeOperation = "source-over";
+}
+
+function fog(e, c, fx) {
+  const { palette } = look(fx), time = clock(e, fx);
+  for (let i = 0; i < 12; i++) {
+    const r = e.W * (0.13 + (i % 4) * 0.035), x = ((i * 0.383 + time * (0.012 + (i % 3) * 0.006)) % 1.3 - 0.15) * e.W, y = e.H * (0.98 - (i % 3) * 0.05) + Math.sin(time * 0.5 + i) * 18, g = c.createRadialGradient(x, y, 0, x, y, r), col = i % 2 ? "235,235,250" : palette[i % palette.length];
+    g.addColorStop(0, `rgba(${col},0.42)`); g.addColorStop(1, `rgba(${col},0)`);
+    c.globalAlpha = c.__fxAlpha; c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+}
+
 export const HANDLERS = {
   "confetti-cannon": {
     init: (e, fx) => { fx.s.shots = [0, 0.45, 1, 1.7, 2.5, 3.4]; fx.s.i = 0; },
@@ -210,29 +292,18 @@ export const HANDLERS = {
   stars: { update: (e, fx, dt) => emit(fx, "s", 34, dt, () => part({ kind: Math.random() < 0.3 ? "emoji" : "star", emoji: "✨", x: rand(0, e.W), y: rand(0, e.H), size: rand(10, 34), color: pick(["#fff6c4", "#ffffff", "#ffe27a", "#bfefff"]), vr: rand(-1, 1), max: rand(0.8, 1.6), fade: 0.4 })), composite: "lighter" },
   hearts: { update: (e, fx, dt) => emit(fx, "h", 16, dt, () => part({ kind: "emoji", emoji: pick(["💖", "❤️", "💕", "💗", "💘"]), x: rand(0, e.W), y: e.H + 40, vy: -rand(160, 320), sway: 70, swayF: rand(1, 3), size: rand(36, 84), max: 9 })) },
   applause: { update: (e, fx, dt) => emit(fx, "a", 12, dt, () => part({ kind: "emoji", emoji: pick(["👏", "👏", "🙌", "👏🏻", "👏🏽"]), x: rand(0.05, 0.95) * e.W, y: rand(0.15, 0.9) * e.H, size: rand(50, 110), pop: true, vr: rand(-0.5, 0.5), max: 0.9, fade: 0.3 })) },
-  disco: {
+  disco: { draw: (e, c, fx) => { beams(e, c, fx); sparkles(e, c, fx); ball(e, c, fx); } },
+  // Party mode: the same disco, but every part can be switched on its own (opts.parts), with colours and speed.
+  party: {
+    update: (e, fx, dt) => {
+      const { parts, tempo, palette } = look(fx), cols = palette.map((col) => `rgb(${col})`);
+      fx.s.time = (fx.s.time || 0) + Math.max(0, dt) * tempo;   // the first frame may lie before the start
+      if (parts.includes("confetti")) emit(fx, "c", 26 * Math.sqrt(tempo), dt, () => part({ kind: "conf", x: rand(0, e.W), y: -30, vx: rand(-60, 60), vy: rand(120, 260), g: 40, sway: 60, size: rand(12, 24), vr: rand(-5, 5), flip: rand(4, 9), color: pick(cols), max: 9 }));
+      if (parts.includes("balloons")) emit(fx, "b", 1.6 * Math.sqrt(tempo), dt, () => part({ kind: "balloon", x: rand(0, e.W), y: e.H + 80, vy: -rand(110, 210), sway: 40, swayF: rand(0.8, 1.6), size: rand(34, 58), color: pick(cols), max: 16 }));
+    },
     draw: (e, c, fx) => {
-      const cx = e.W / 2, cy = 70, cols = ["255,60,160", "60,200,255", "255,220,60", "120,255,120", "180,90,255", "255,120,40"];
-      c.globalCompositeOperation = "lighter";
-      cols.forEach((col, i) => {
-        const a = Math.PI / 2 + Math.sin(e.time * (0.7 + i * 0.13) + i * 1.7) * 0.9, len = e.H * 1.3, w = 0.16;
-        const g = c.createLinearGradient(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
-        g.addColorStop(0, `rgba(${col},0.55)`); g.addColorStop(1, `rgba(${col},0)`);
-        c.globalAlpha = c.__fxAlpha * 0.8; c.fillStyle = g;
-        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a - w) * len, cy + Math.sin(a - w) * len); c.lineTo(cx + Math.cos(a + w) * len, cy + Math.sin(a + w) * len); c.closePath(); c.fill();
-      });
-      for (let i = 0; i < 70; i++) {
-        const x = (Math.sin(i * 12.9898 + e.time * 0.6) * 0.5 + 0.5) * e.W, y = (Math.cos(i * 78.233 + e.time * 0.4) * 0.5 + 0.5) * e.H;
-        c.globalAlpha = c.__fxAlpha * (0.4 + 0.4 * Math.sin(e.time * 6 + i)); c.fillStyle = "#fff"; c.fillRect(x, y, 4, 4);
-      }
-      c.globalCompositeOperation = "source-over";
-      // mirror ball
-      c.globalAlpha = c.__fxAlpha;
-      const g = c.createRadialGradient(cx - 20, cy - 20, 5, cx, cy, 60);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, "#b8c0d0"); g.addColorStop(1, "#4a5060");
-      c.fillStyle = g; c.beginPath(); c.arc(cx, cy, 58, 0, TAU); c.fill();
-      for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU + e.time, r = (i % 4) * 12 + 10; c.fillStyle = Math.sin(e.time * 8 + i) > 0.5 ? "#ffffff" : "rgba(255,255,255,0.25)"; c.fillRect(cx + Math.cos(a) * r - 3, cy + Math.sin(a) * r * 0.9 - 3, 6, 6); }
-      c.strokeStyle = "#888"; c.lineWidth = 3; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, cy - 58); c.stroke();
+      const { parts } = look(fx);
+      for (const [name, draw] of [["fog", fog], ["beams", beams], ["sparkles", sparkles], ["laser", lasers], ["blink", blink], ["ball", ball]]) if (parts.includes(name)) draw(e, c, fx);
     },
   },
   rainbow: {
@@ -643,10 +714,10 @@ export class StreamFx {
     this.sx = this.W / 1920; this.sy = this.H / 1080;
   }
 
-  add(id, dur, key = Math.random()) {
+  add(id, dur, key = Math.random(), opts = null) {
     const h = HANDLERS[id];
     if (!h) return;
-    const fx = { id, key, t: 0, dur, parts: [], acc: {}, s: {} };
+    const fx = { id, key, opts, t: 0, dur, parts: [], acc: {}, s: {} };
     h.init?.(this, fx);
     this.active.push(fx);
     if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.frame); }

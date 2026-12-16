@@ -1,20 +1,17 @@
 // What goes on next to everything else, for as long as it takes: eggs and chicks of married chickens,
 // and the karaoke stage for whoever wished for the song that is playing. No scenes, so they block nothing.
-import { GROUND, W, clamp, hash, rand, stepTo } from "./flock-base.js";
+import { GROUND, W, clamp, hash, mix, rand, stepTo } from "./flock-base.js";
 
 const CROWD = 40;   // seconds the others watch, then they go on with their own lives
 const STAGE = 46;   // height of the stage
-
-/** The colour in the middle of two others. */
-function mix(a, b) {
-  const part = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
-  return `#${[0, 1, 2].map((i) => Math.round((part(a, i) + part(b, i)) / 2).toString(16).padStart(2, "0")).join("")}`;
-}
 
 export class Families {
   constructor(flock) { this.flock = flock; this.list = []; this.nests = new Map(); this.kids = new Map(); }
 
   clear() { this.list = []; this.nests.clear(); this.kids.clear(); }
+
+  /** Chicks that still have to get on the bus. */
+  waiting() { return [...this.kids.values()].some((c) => !c.leaves && !c.inside); }
 
   alive() { return this.kids.size > 0 || this.nests.size > 0; }
 
@@ -55,6 +52,7 @@ export class Families {
     }
     for (const [id, c] of this.kids) {
       if (c.leaves) { if (stepTo(c, c.x < W / 2 ? -70 : W + 70, 190 * dt)) this.kids.delete(id); c.step += dt * 16; continue; }
+      if (f.show?.door !== undefined) { if (!c.inside && stepTo(c, f.show.door, 330 * dt)) c.inside = true; c.sleeps = c.dances = false; c.step += dt * 18; continue; }   // "Gute Nacht"
       const parents = c.near.map((name) => f.birds.get(name)).filter((b) => b && !f.taken(b) && !b.leaves && !b.sings && !b.rides), age = f.t - c.born;
       c.sleeps = parents.length > 0 && parents.every((b) => b.sleeps) && !f.party; c.dances = f.party || parents.some((b) => b.danceUntil > f.t);
       c.walking = false;
@@ -97,6 +95,7 @@ export class Families {
   front(ctx) {
     const f = this.flock, t = f.t;
     for (const c of this.kids.values()) {
+      if (c.inside) continue;
       const size = 0.62 + c.grown * 0.28, s = f.scale * size, age = t - c.born, hop = c.dances ? Math.abs(Math.sin(t * 9 + c.step)) * 30 : age < 2.5 ? Math.abs(Math.sin(age * 7)) * 26 : c.walking ? Math.abs(Math.sin(c.step)) * 7 : 0, floor = GROUND + 1;
       ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(c.x, floor, 20 * s, 4 * s, 0, 0, 7); ctx.fill();
       ctx.save(); ctx.translate(c.x, floor - hop * f.scale); ctx.scale(s * c.dir, s); ctx.lineJoin = ctx.lineCap = "round";

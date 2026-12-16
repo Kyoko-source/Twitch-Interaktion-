@@ -27,7 +27,7 @@ from .twitch_bot_credits import credits_prepare
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
-from .twitch_bot_flock import add_show, bus, call_police, flock_on_stream, fox_start, send_hunter, ufo
+from .twitch_bot_flock import add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -301,6 +301,8 @@ class FlockRules(BaseModel):
     timeout: bool
     police: bool = True
     snipe_pause: int = Field(default=60, ge=0, le=3600)   # seconds from one !snipe to the next, for everybody together
+    nuke: bool = True
+    nuke_pause: int = Field(default=10, ge=0, le=600)   # minutes from one !nuklear to the next, for everybody together
     star: bool = True   # a new sub is carried through the picture
     funeral: bool = True   # for a chicken that was shot
     bits: bool = True      # it rains grain
@@ -310,7 +312,7 @@ class FlockRules(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke"]
 
 
 class CinemaRules(BaseModel):
@@ -345,6 +347,10 @@ class Party(BaseModel):
     seconds: int = Field(ge=SHORTEST, le=LONGEST)
     volume: int = Field(ge=30, le=100)
     filter: Literal["aus", "leicht", "mittel", "stark"]
+    parts: list[Literal["ball", "beams", "sparkles", "blink", "laser", "fog", "confetti", "balloons", "word", "chickens", "music"]] = Field(
+        default=["ball", "beams", "sparkles", "word", "chickens", "music"], max_length=11)
+    palette: Literal["bunt", "pink", "blau", "gold", "neon"] = "bunt"
+    tempo: Literal["ruhig", "normal", "wild"] = "normal"
 
 
 class PartyStep(BaseModel):
@@ -430,7 +436,7 @@ def state(session: str) -> dict[str, Any]:
                   "seesQueue": "user-read-playback-state" in spotify.get("scope", "")},
         "sizes": settings["sizes"],
         "combo": {**settings["combo"], "best": s.get("combo_best")},
-        "flock": {**settings["flock"], "birds": len((flock_on_stream(s.get("flock"), settings["flock"], time.time()) or {"birds": []})["birds"]),
+        "flock": {**settings["flock"], "night": asleep(s.get("flock"), time.time()), "birds": len((flock_on_stream(s.get("flock"), settings["flock"], time.time()) or {"birds": []})["birds"]),
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
@@ -672,13 +678,24 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
-    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits"):
-        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
+    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits", "nuke"):
+        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "nuke": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
                 "wedding": {"names": ["Testhuhn", "Testhenne"]}}.get(body.what, {"names": ["Testhuhn", "Testhenne", "Testhahn"]})
         if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
     elif not fox_start(store(), rules, time.time(), told=False):
         raise HTTPException(400, "Es ist gerade schon ein Fuchs da.")
+    return state(session)
+
+
+@router.post("/flock/night")
+def send_to_bed(body: PartyStep, session: str = Depends(token)) -> dict[str, Any]:
+    if not store().settings()["flock"]["on"]:
+        raise HTTPException(400, "Schalte die Hühner zuerst ein.")
+    if body.on:
+        good_night(store(), time.time())
+    else:
+        good_morning(store())
     return state(session)
 
 

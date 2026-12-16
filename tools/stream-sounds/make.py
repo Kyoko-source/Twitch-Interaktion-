@@ -123,6 +123,23 @@ def cannon():
     save("cannon", *sides, drive=2.2)
 
 
+def nuke():
+    s = 6.5
+    sides = []
+    for _ in range(2):
+        dry = np.zeros(int(s * R))
+        put(dry, band(noise(0.05), "highpass", 1200) * np.exp(-time(0.05) * 90), 0, 1.4)                   # crack
+        put(dry, sweep(170, 18, 2.4) * np.exp(-time(2.4) * 1.7), 0, 3.0)                                   # the big blow
+        put(dry, band(noise(1.6), "lowpass", 1800) * np.exp(-time(1.6) * 4), 0, 2.0)
+        put(dry, band(noise(5.5), "lowpass", 320) * np.exp(-time(5.5) * 0.75), 0.1, 3.2)                   # rumbles on
+        for at in np.sort(rng.exponential(0.9, 110)):                                                      # everything that comes down is wet
+            if at < s - 0.6:
+                d, f = rng.uniform(0.05, 0.16), rng.uniform(250, 900)
+                put(dry, band(noise(d), "bandpass", (f, f * 2.4)) * np.exp(-time(d) * 30), at + 0.25, rng.uniform(0.3, 1.3) * np.exp(-at * 0.45))
+        sides.append(np.tanh(dry * 1.6) + fftconvolve(dry, outside(4.5, 1200))[:len(dry)] * 0.5)
+    save("nuke", *sides, drive=2.4)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    shot(); charge(); ion(); shield(); cannon()
+    shot(); charge(); ion(); shield(); cannon(); nuke()

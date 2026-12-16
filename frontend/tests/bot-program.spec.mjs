@@ -31,10 +31,10 @@ async function server(page) {
     counters: [{ name: "tode", label: "Tode", emoji: "💀", value: 3, show: true }], corner: "oben-links", quotes: [{ n: 1, text: "Das war <i>Absicht</i>", at: 1 }], timers: [],
     welcome: { on: false, text: "Willkommen, {name}!", action: "" }, entrances: [], guard: { links: false, spam: false, allowed: ["twitch.tv"] }, guardProblem: "", needsRights: true,
     songs: { on: true, who: "alle", pause: 120, connected: false, account: "", since: 0, clientId: "", redirect: "https://my-aviary.de/api/bot/spotify/callback" },
-    party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", left: 0, problem: "" },
+    party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", parts: ["ball", "beams", "sparkles", "word", "chickens", "music"], palette: "bunt", tempo: "normal", left: 0, problem: "" },
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100, combo: 100, flock: 100 },
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
-    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
+    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -513,6 +513,14 @@ test("party mode in the program", async ({ page }) => {
   await page.getByRole("button", { name: "Stark" }).click();
   await page.getByRole("button", { name: "2 Minuten" }).click();
   await expect.poll(() => state.party).toMatchObject({ volume: 100, filter: "stark", seconds: 120, left: 0 });
+  await page.getByRole("button", { name: "Nur Discokugel" }).click();
+  await expect.poll(() => state.party).toMatchObject({ parts: ["ball", "music"], filter: "aus" });
+  await page.getByRole("button", { name: "Blinklichter" }).click();
+  await page.getByRole("button", { name: "Laute Musik" }).click();
+  await page.getByRole("button", { name: "Neon" }).click();
+  await page.getByRole("button", { name: "Wild" }).click();
+  await expect.poll(() => state.party).toMatchObject({ parts: ["ball", "blink"], palette: "neon", tempo: "wild" });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/party-set.png`, fullPage: true });
 });
 
 test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
@@ -729,8 +737,11 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   await page.getByRole("switch", { name: "Echter Timeout" }).click();
   await expect(page.getByText("echte Timeouts geben können")).toHaveCount(0);
   await page.locator("#snipe_pause").fill("90");
-  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByRole("button", { name: "Speichern" }).first().click();
   await expect.poll(() => state.flock.snipe_pause).toBe(90);
+  await page.locator("#nuke_pause").fill("25");
+  await page.getByRole("button", { name: "Speichern" }).last().click();
+  await expect.poll(() => state.flock.nuke_pause).toBe(25);
   await page.getByRole("button", { name: "← Alle Extras" }).click();
   await page.locator("#extra-combo").click();
   await expect(page.getByText("x23 mit KEKW<b>")).toBeVisible();
@@ -740,8 +751,8 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-combo.png` });
   await page.getByRole("button", { name: "Löschen" }).click();
   await expect(page.getByText("Noch keiner")).toBeVisible();
-  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30 };
-  expect(calls).toEqual([["PUT", "flock", rules], ["POST", "flock/test", { what: "bus" }], ["PUT", "flock", { ...rules, fox_minutes: 40 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90 }],
+  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30 };
+  expect(calls).toEqual([["PUT", "flock", rules], ["POST", "flock/test", { what: "bus" }], ["PUT", "flock", { ...rules, fox_minutes: 40 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90, nuke_pause: 25 }],
     ["PUT", "combo", { on: true, start: 5 }], ["PUT", "combo", { on: true, start: 3 }], ["POST", "combo/reset", null]]);
   expect(errors).toEqual([]);
 });

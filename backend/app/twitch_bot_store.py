@@ -19,12 +19,13 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "entrances": {}, "guard": {"links": False, "spam": False, "allowed": ["twitch.tv", "my-aviary.de"]},
                             "rewards": {}, "songs": {"on": True, "who": "alle", "pause": 120, "show": False, "corner": "unten-links"},
                             "goal": {"on": False, "target": 300, "label": "Gemeinsames Ziel", "action": "feuerwerk", "place": "oben"}, "raffle": {"who": "alle"},
-                            "party": {"who": "mods", "seconds": 60, "volume": 80, "filter": "mittel"},
+                            "party": {"who": "mods", "seconds": 60, "volume": 80, "filter": "mittel",
+                                      "parts": ["ball", "beams", "sparkles", "word", "chickens", "music"], "palette": "bunt", "tempo": "normal"},
                             # percent of the normal size on stream
                             "sizes": {"counters": 100, "song": 100, "goal": 100, "raffle": 100, "draw": 100, "video": 100, "words": 100, "effects": 100, "combo": 100, "flock": 100, "clock": 100},
                             "combo": {"on": False, "start": 5},   # start: messages until it appears
                             # sleep, fox_minutes and ufo_minutes in minutes (twitch_bot_flock.py)
-                            "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60,
+                            "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60, "nuke": True, "nuke_pause": 10,
                                       "star": True, "funeral": True, "bits": True, "karaoke": True, "ufo": True, "ufo_minutes": 30},
                             # minutes 0: until stopped; hidden: clip id -> title (twitch_bot_cinema.py)
                             "cinema": {"minutes": 10, "mute": True, "hidden": {}},

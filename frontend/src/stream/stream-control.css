@@ -95,12 +95,12 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scParty.leicht i { opacity: 0.18; }
 .scParty.stark i { opacity: 0.45; }
 @keyframes scPartyColors {
-  0%, 100% { background-color: #ff2f92; }
-  17% { background-color: #8a3dff; }
-  34% { background-color: #1e8cff; }
-  51% { background-color: #16d9a0; }
-  68% { background-color: #ffd21e; }
-  85% { background-color: #ff6a1e; }
+  0%, 100% { background-color: var(--p0); }
+  17% { background-color: var(--p1); }
+  34% { background-color: var(--p2); }
+  51% { background-color: var(--p3); }
+  68% { background-color: var(--p4); }
+  85% { background-color: var(--p5); }
 }
 .scParty b { position: absolute; left: 0; right: 0; top: 30vh; color: #fff; font: italic 900 10vw / 1 Inter, system-ui, sans-serif; text-align: center; text-shadow: 0 0.5vw 0 #7a1fd0, 0 0 4vw #ff2f92; animation: scPartyWord 5s ease-out both; }
 @keyframes scPartyWord { 0% { opacity: 0; transform: scale(3) rotate(-8deg); } 12% { opacity: 1; transform: scale(1) rotate(-4deg); } 30% { transform: scale(1.1) rotate(-2deg); } 50% { transform: scale(1) rotate(-4deg); } 80% { opacity: 1; transform: scale(1.06) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.2) rotate(-3deg); } }
@@ -147,6 +147,8 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scDraw.won .scReel { color: #ffd84a; animation: scDone 0.5s ease-in-out infinite alternate; }
 
 /* Chickens of the chat bot: a strip at the bottom, behind the boards */
+.scBig { position: absolute; inset: 0; z-index: 0; width: 100vw; height: 100vh; }
+.scBig.nuke { z-index: 2; }
 .scFlock { position: absolute; left: 0; bottom: 0; z-index: 0; width: 100vw; height: 23.958vw; }
 
 /* Emote combo */

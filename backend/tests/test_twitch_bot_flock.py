@@ -372,6 +372,28 @@ class FlockTests(unittest.TestCase):
         self.now += 30
         self.assertEqual((self.picture()["birds"], self.picture()["families"]), ([], []))
 
+    def test_nuke(self):
+        self.write("ben", "!lurk"); self.write("mia", "!nuklear")
+        self.assertIn("Mia hat den roten Knopf gedrückt. Es trifft … Mia!", self.said[-1], "Ben is asleep")
+        self.assertEqual(self.shows(), [{"what": "nuke", "name": "Mia"}])
+        self.now += 18; self.assertEqual(set(self.birds()), {"Ben"})
+        self.now += 9; self.assertEqual(set(self.birds()), {"Mia", "Ben"})
+        self.write("tom", "!nuklear"); self.assertIn("Wieder bereit in 10 Minuten", self.said[-1])
+        self.store.change(lambda s: s["flock"].update(nuke_pause=0)); self.write("tom", "!nuklear", wait=11)
+        self.assertIn("Tom hat den roten Knopf", self.said[-1]); said = len(self.said)
+        self.store.change(lambda s: s["flock"].update(nuke=False)); self.write("tom", "!nuklear", wait=60)
+        self.assertEqual((len(self.said), self.banned), (said, []))
+
+    def test_good_night(self):
+        self.write("mia"); self.write("ben")
+        self.assertTrue(flock.good_night(self.store, self.now))
+        self.assertFalse(flock.good_night(self.store, self.now))
+        self.assertEqual((self.shows(), len(self.birds())), ([{"what": "night"}], 2))
+        self.now += 16; self.write("mia", "gute nacht!"); self.assertEqual(self.birds(), {})
+        flock.good_morning(self.store); self.assertEqual(len(self.birds()), 2)
+        flock.good_night(self.store, self.now); self.now += 901; self.write("mia")
+        self.assertIn("Mia", self.birds())
+
     def test_forgetting_ends_the_marriage(self):
         self.write("mia"); self.write("ben"); self.write("mia", "!heirate ben"); self.write("ben", "!ja")
         self.write("ben", "!vergissmich")

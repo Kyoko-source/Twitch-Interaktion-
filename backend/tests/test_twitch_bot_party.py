@@ -57,6 +57,13 @@ class PartyTests(unittest.TestCase):
         self.look(5)
         self.assertEqual((self.volume, self.store.get("party")), (29, {}))
 
+    def test_without_music(self):
+        self.store.change(lambda s: s["party"].update(parts=["ball"], palette="gold"))
+        before = self.volume
+        party_start(self.store, 60); self.look()
+        party = overlay(self.store)["party"]
+        self.assertEqual((self.volume, party["beat"], party["parts"], party["palette"]), (before, False, ["ball"], "gold"))
+
     def test_changed_by_hand_silence_and_no_spotify(self):
         party_start(self.store, 60); self.look()
         self.player["device"]["volume_percent"] = 50

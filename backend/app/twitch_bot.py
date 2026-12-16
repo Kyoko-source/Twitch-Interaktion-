@@ -29,7 +29,7 @@ from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
-from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock
+from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock, good_morning, good_night
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
@@ -74,7 +74,7 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe", "lurk", "ei"}
+            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -212,7 +212,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei", "nuklear") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "lurk" and self.settings["flock"]["on"]:
             self.flock.lurk(user_id)
@@ -445,9 +445,13 @@ class Commands:
             self.flock.boo(user_id, self.who)
         elif word == "liebe":
             self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
-        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei"):
+        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei", "nuklear"):
             rules = self.settings["flock"]
-            if word == "scheidung":
+            if word == "nuklear":
+                if not rules["nuke"]:
+                    return
+                problem = self.flock.nuke(rules, user_id, self.who)
+            elif word == "scheidung":
                 problem = self.flock.divorce(user_id)
             elif word in ("rache", "ei"):
                 problem = (self.flock.revenge if word == "rache" else self.flock.lay)(rules, user_id)
@@ -524,6 +528,14 @@ class Commands:
                 self.say(f"⏭️ Übersprungen.{f' Jetzt läuft: {now}' if now else ''}")
             except SongProblem as problem:
                 self.say(str(problem))
+        elif word == "gutenacht" and self.settings["flock"]["on"]:
+            if plain(rest) in ("stopp", "stop", "aus"):
+                good_morning(self.store)
+                self.say("☀️ Die Hühner sind wieder wach!")
+            elif good_night(self.store, time.time()):
+                self.say("🌙 Gute Nacht! Die Hühner packen ihre Koffer. Danke, dass ihr da wart! 💜")
+            else:
+                self.say("Psst, die Hühner schlafen schon. 🤫 Mit !gutenacht stopp kommen sie zurück.")
         elif word == "verlosung":
             self.lead_raffle(rest)
         elif word == "befehl":

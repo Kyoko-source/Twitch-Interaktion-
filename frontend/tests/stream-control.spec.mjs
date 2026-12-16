@@ -166,6 +166,8 @@ test.describe("overlay", () => {
     ["ufo", { name: "Ben" }, { alien: true }, ""],
     ["funeral", { name: "Ben" }, {}, ""],
     ["bits", { name: "Fan<b>", bits: 1500 }, {}, "💎 Fan<b> 💎1.500 Bits – Futter für alle!"],
+    ["nuke", { name: "Ben" }, {}, "☢️ NUKLEAR-ALARM ☢️Ben wird gleich explodieren!"],
+    ["night", {}, {}, "🌙 Gute Nacht! 🌙Danke, dass ihr da wart! 💜"],
     ["affair", { names: ["Mia<b>", "Ben", "Tom"] }, { rides: true }, "Mia<b> geht mit Tom fremd! 💔Ben, schreib !rache"],
     ["revenge", { names: ["Mia<b>", "Ben", "Tom"] }, {}, "Die Ehe von Ben und Mia<b>ist gescheitert 💔"],
   ]) test(`chickens: the scene "${what}" runs once and lets everybody go again`, async ({ page }) => {
@@ -180,12 +182,12 @@ test.describe("overlay", () => {
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
     fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
-    for (let i = 0; i < (SHOTS ? (what === "bits" ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    for (let i = 0; i < (SHOTS ? (["bits", "nuke", "night"].includes(what) ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
     if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
     if (!SHOTS && !headline) await page.waitForTimeout(16000);
     fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
     await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 15000 });
-    await page.waitForTimeout(what === "bits" ? 16000 : 6000);
+    await page.waitForTimeout(["bits", "nuke", "night"].includes(what) ? 22000 : 6000);
     for (let i = 0; i < 4; i++) { await shot(`${what}-z${i}`); await page.waitForTimeout(700); }
     fire.board({ flock: null });
     await page.waitForTimeout(1500);
@@ -302,6 +304,29 @@ test.describe("overlay", () => {
     fire.board({ party: null });
     await expect(light).toHaveCount(0);
     await expect.poll(pixels, { timeout: 5000 }).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("party mode: every part on its own, and changed in the middle", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), set = (parts, more = {}) => fire.board({ party: { id: "p1", left: 60, beat: false, filter: "aus", palette: "bunt", tempo: "normal", parts, ...more } });
+    const lit = (x, y) => page.locator(".scCanvas").evaluate((c, [px, py]) => { const d = c.getContext("2d").getImageData(Math.max(0, c.width * px - 40), Math.max(0, c.height * py - 40), 80, 80).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return n; }, [x, y]);
+    set(["blink"]);
+    await page.goto("/stream/control");
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #39415a !important; }" });
+await expect.poll(() => lit(0.01, 0.5)).toBeGreaterThan(0);
+    await expect(page.locator(".scParty b")).toHaveCount(0);
+    await expect(page.locator(".scParty i")).toHaveCount(0);
+    set(["ball"]);
+    await expect.poll(() => lit(0.01, 0.5)).toBe(0);
+    expect(await lit(0.5, 0.06)).toBeGreaterThan(0);
+    await page.waitForTimeout(700);
+    for (const [name, parts, more] of SHOTS ? [["blink", ["blink"]], ["laser", ["laser", "fog"], { palette: "neon" }], ["ball", ["ball"]], ["cozy", ["ball", "sparkles", "fog"], { palette: "gold", filter: "leicht" }], ["all", ["ball", "beams", "blink", "laser", "sparkles", "fog", "confetti", "balloons"], { filter: "mittel", tempo: "wild" }], ["pink", ["beams", "confetti", "balloons"], { palette: "pink", filter: "stark" }]] : []) {
+      set(parts, more); await page.waitForTimeout(5000); await page.screenshot({ path: `${SHOTS}/look-${name}.png` });
+    }
+    fire.board({ party: null });
+    await expect.poll(() => lit(0.5, 0.06), { timeout: 6000 }).toBe(0);
     expect(errors).toEqual([]);
   });
 

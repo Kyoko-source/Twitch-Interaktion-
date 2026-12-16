@@ -5,6 +5,12 @@ export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const hash = (text) => [...text].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7);
 
+/** The colour between two others; k: how much of the second one. */
+export function mix(a, b, k = 0.5) {
+  const part = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(part(a, i) * (1 - k) + part(b, i) * k).toString(16).padStart(2, "0")).join("")}`;
+}
+
 export class Chicken {
   constructor(name, x, lane = hash(name) % 4) {
     this.name = name; this.x = x; this.lane = lane; this.color = COLORS[hash(name) % COLORS.length];

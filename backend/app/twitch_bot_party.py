@@ -64,6 +64,9 @@ def look_at_party(store: Store, spotify: Spotify) -> float:
     if now < party["until"]:
         if not party.get("checked"):
             before, problem, loud = None, "", store.settings()["party"]["volume"]
+            if "music" not in store.settings()["party"]["parts"]:
+                put(checked=True, music=True, problem="")   # leave the music alone, and bring none along
+                return 0.5
             try:
                 if spotify.connected() and spotify.sees_queue():
                     before = loudness(spotify)
@@ -111,4 +114,4 @@ def on_stream(party: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any] | 
     now = time.time()
     if not party or now >= party["until"] or (not party.get("checked") and now - party["start"] < 5):
         return None
-    return {"id": party["id"], "left": round(party["until"] - now, 1), "beat": not party.get("music"), "filter": rules["filter"]}
+    return {"id": party["id"], "left": round(party["until"] - now, 1), "beat": not party.get("music"), **{key: rules[key] for key in ("filter", "parts", "palette", "tempo")}}

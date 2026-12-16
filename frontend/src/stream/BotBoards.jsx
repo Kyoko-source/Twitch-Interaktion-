@@ -4,12 +4,15 @@ import React, { useEffect, useRef, useState } from "react";
 
 const DRAW = 7000, SHOW = 14000, TOO_OLD = 15;   // ms, ms, seconds
 
+import { PALETTES, TEMPO } from "./party-look.js";
+
 /** Colours that flow over the whole picture. Slow on purpose: fast flashing can trigger seizures. */
-export function PartyLight({ filter, seconds }) {
+export function PartyLight({ filter, seconds, parts, palette, tempo }) {
+  const colors = Object.fromEntries((PALETTES[palette] || PALETTES.bunt).map((col, i) => [`--p${i}`, `rgb(${col})`]));
   return (
-    <div className={`scParty ${filter}`} style={{ animationDuration: `${seconds}s` }}>
-      {filter !== "aus" && <i />}
-      <b>🪩 PARTY! 🪩</b>
+    <div className={`scParty ${filter}`} style={{ animationDuration: `${seconds}s`, ...colors }}>
+      {filter !== "aus" && <i style={{ animationDuration: `${12 / (TEMPO[tempo] || 1)}s` }} />}
+      {parts.includes("word") && <b>🪩 PARTY! 🪩</b>}
     </div>
   );
 }

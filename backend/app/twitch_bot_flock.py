@@ -37,7 +37,7 @@ BANG = 7            # seconds until he has aimed and shot; then comes the timeou
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
-SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29}   # seconds these scenes take; one after the other
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 ALIEN = 600         # seconds a chicken stays green after the UFO
 EGG = 20            # messages from the chat until an egg hatches
@@ -45,6 +45,8 @@ EGG_SAME = 5        # seconds until the next message of the same person warms it
 EGG_AGAIN = 300     # seconds between two eggs of a couple
 KIDS = 3            # chicks per couple
 GROWN = 3600        # seconds until a chick has grown as big as it gets
+NIGHT = 15          # seconds after "Gute Nacht" until everybody sits in the bus
+MORNING = 900       # seconds after which they come back on their own
 ANSWER = 60         # seconds for the answer to "!heirate"
 FORGIVEN = 300      # seconds the betrayed one has for "!rache"
 ASK_AGAIN = 120     # seconds until the same person may ask again
@@ -56,8 +58,15 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐]️?[\U0001F3FB-\U0001F3FF]
 
 # ---- Chickens ----
 
+def asleep(flock: dict[str, Any], now: float) -> bool:
+    """They said good night and left."""
+    return bool(flock.get("night")) and now < flock["night"] + MORNING
+
+
 def visible(flock: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, dict[str, Any]]:
     """The chickens on stream, whoever wrote last first."""
+    if asleep(flock, now) and now >= flock["night"] + NIGHT:
+        return {}
     here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < (LURKS if b.get("lurk") else rules["sleep"] * 60 + LEAVES) and not b.get("gone_at", 0) <= now < b.get("gone", 0) and not b.get("jail")]
     return dict(sorted(here, key=lambda x: -x[1]["at"])[:rules["max"]])
 
@@ -239,6 +248,29 @@ class Flock:
                 bury(flock, prey, birds[prey]["name"], now, SNIPE)
             return ""
         return self.store.edit("flock", hire)
+
+    def nuke(self, rules: dict[str, Any], user: str, name: str) -> str:
+        """"!nuklear": any chicken that is awake, even one's own, grows until it explodes. Returns what is wrong, or nothing."""
+        now = self.now()
+
+        def press(flock: dict[str, Any]) -> list[str]:
+            left = rules["nuke_pause"] * 60 - (now - flock.get("nuked", 0))
+            if left > 0:
+                return [f"☢️ der Sprengkopf lädt noch. Wieder bereit in {some(math.ceil(left / 60), 'Minute', 'Minuten')}."]
+            free = [u for u, b in visible(flock, rules, now).items() if awake(b, rules, now) and not busy(b, now)]
+            if not free:
+                return ["gerade ist kein Huhn frei."]
+            prey = random.choice(free)
+            show = add_show(flock, "nuke", now, [prey], name=flock["birds"][prey]["name"])
+            if not show:
+                return ["gerade ist schon viel los. Versuch es gleich noch einmal."]
+            flock["nuked"] = now
+            flock["birds"][prey].update(gone_at=show["at"] + 17, gone=show["at"] + SHOW["nuke"])
+            return ["", show["name"]]
+        problem, *prey = self.store.edit("flock", press)
+        if not problem:
+            self.say(f"☢️ NUKLEAR-ALARM! {name} hat den roten Knopf gedrückt. Es trifft … {prey[0]}! 🐔💣")
+        return problem
 
     def propose(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
         """"!heirate NAME"; returns what is wrong, or nothing."""
@@ -505,6 +537,20 @@ def ufo(store: Store, rules: dict[str, Any], now: float) -> bool:
             flock["birds"][user]["alien"] = show["at"] + SHOW["ufo"]
         return bool(show)
     return store.edit("flock", pick)
+
+
+def good_night(store: Store, now: float) -> bool:
+    """Everybody packs and leaves by bus. False if they are gone already."""
+    def leave(flock: dict[str, Any]) -> bool:
+        if asleep(flock, now):
+            return False
+        flock["night"] = add_show(flock, "night", now, [], patient=True)["at"]
+        return True
+    return store.edit("flock", leave)
+
+
+def good_morning(store: Store) -> None:
+    store.edit("flock", lambda flock: flock.update(night=0, shows=[s for s in flock.get("shows", []) if s["what"] != "night"]))
 
 
 def bus(store: Store, name: str, people: int, now: float | None = None) -> None:

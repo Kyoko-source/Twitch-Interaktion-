@@ -16,6 +16,7 @@ import "./stream-control.css";
 const HOME = "https://my-aviary.de";
 const OLD_HOST = "62.238.49.219";   // Twitch and YouTube refuse to play on a page without a name
 const AD_LEAD = 1300;   // ms between the announcement of an advert and its start, so that Streamlabs can be muted first
+const PARTY = { filter: "mittel", palette: "bunt", tempo: "normal", parts: ["ball", "beams", "sparkles", "word", "chickens", "music"] };   // as long as nothing is set
 const STALE = 15;   // seconds; older events are not replayed
 
 const SAMPLE = {
@@ -144,6 +145,9 @@ function News({ kind, a, b, c, name, text }) {
   if (kind === "over") return <div className="scBounty"><p>Die Ehe von <b>{a}</b> und <b>{b}</b><br />ist <em>gescheitert</em> 💔</p></div>;
   if (kind === "wedding") return <div className="scBounty"><p><b>{a}</b> &amp; <b>{b}</b><br />haben geheiratet! 💍</p></div>;
   if (kind === "bits") return <div className="scBounty"><p>💎 <b>{name}</b> 💎<br />{text}</p></div>;
+  if (kind === "nuke") return <div className="scBounty"><p>☢️ <em>NUKLEAR-ALARM</em> ☢️<br /><b>{name}</b> wird gleich explodieren!</p></div>;
+  if (kind === "nuked") return <div className="scBounty"><p>💥 <b>{name}</b> 💥<br />ist nicht mehr ganz da.</p></div>;
+  if (kind === "night") return <div className="scBounty"><p>🌙 <b>Gute Nacht!</b> 🌙<br />Danke, dass ihr da wart! 💜</p></div>;
   return <div className="scBounty"><p>⭐ <b>{name}</b> ⭐<br />{text}</p></div>;
 }
 
@@ -186,10 +190,12 @@ export function StreamControlOverlay() {
   const [bounty, setBounty] = useState(null);
   const [news, setNews] = useState(null);
   const [beam, setBeam] = useState(null);
+  const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke" or "night"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
   const lastId = useRef(null);
+  const partyLook = useRef({ ...PARTY });
   const audio = useMemo(() => new StreamAudio(), []);
 
   useEffect(() => {
@@ -201,6 +207,7 @@ export function StreamControlOverlay() {
     flock.current.onBounty = (news) => { clearTimeout(wipe); setBounty({ ...news, key: Date.now() }); wipe = setTimeout(() => setBounty(null), 6500); };
     flock.current.onNews = (what) => { clearTimeout(wipeNews); setNews({ ...what, key: Date.now() }); wipeNews = setTimeout(() => setNews(null), 6500); };
     flock.current.onBeam = setBeam;
+    flock.current.onBig = setBig;
     return () => {
       clearTimeout(wipe); clearTimeout(wipeNews);
       flock.current.dispose();
@@ -341,15 +348,16 @@ export function StreamControlOverlay() {
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, clock: data.clock, cinema: data.cinema, party: data.party && { id: data.party.id, beat: data.party.beat, filter: data.party.filter, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
-          if (flock.current) flock.current.party = Boolean(data.party) && !sample;
+          if (flock.current) flock.current.party = Boolean(next.party?.parts.includes("chickens")) && !sample;
+          if (next.party) Object.assign(partyLook.current, next.party);   // changes show at once, even in the middle of a party
           flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
           setBoard((old) => {
-            if (next.party && old.party?.id === next.party.id) next.party = old.party;   // "left" counts down, that is not news
+            if (next.party && old.party?.id === next.party.id) next.party.left = old.party.left;   // "left" counts down, that is not news
             return JSON.stringify(old) === JSON.stringify(next) ? old : next;
           });
           if (lastId.current === null) lastId.current = data.last_id;   // nothing old on (re)load
@@ -382,11 +390,11 @@ export function StreamControlOverlay() {
   const partyId = board.party?.id || "";
   useEffect(() => {
     if (!partyId || sample) return undefined;
-    const { left, beat, filter } = board.party, key = `party-${partyId}`;
+    const { left, beat } = board.party, key = `party-${partyId}`;
     audio.ensure();
-    engine.current?.add("disco", left, key);
+    engine.current?.add("party", left, key, partyLook.current);
     const stop = beat ? audio.start("disco", left) : null;
-    setParty({ id: partyId, seconds: left, filter });
+    setParty({ id: partyId, seconds: left });
     return () => { stop?.(); engine.current?.end(key); setParty(null); };
   }, [partyId]);   // eslint-disable-line react-hooks/exhaustive-deps -- one start per party
 
@@ -451,8 +459,9 @@ export function StreamControlOverlay() {
           {raffle && <RaffleCall raffle={raffle} size={0.8} />}
         </Cinema>
       )}
-      {party && <PartyLight key={party.id} filter={party.filter} seconds={party.seconds} />}
+      {party && board.party && <PartyLight key={party.id} {...board.party} seconds={party.seconds} />}
       {layers.map((fx) => <Layer key={fx.key} fx={fx} size={size("words")} />)}
+      {big && !cinema && !ad && <canvas ref={(el) => { if (flock.current) flock.current.big = el; }} className={`scBig ${big}`} aria-hidden="true" />}
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}

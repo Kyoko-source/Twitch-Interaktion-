@@ -172,25 +172,35 @@ const SUBPAGES = {
     ];
   },
   party: () => {
-    const p = state.party, save = (change) => submit("PUT", "party", { who: p.who, seconds: p.seconds, volume: p.volume, filter: p.filter, ...change });
+    const PARTS = [["ball", "🪩 Discokugel"], ["beams", "🔦 Scheinwerfer"], ["blink", "🚨 Blinklichter"], ["laser", "⚡ Laser"], ["sparkles", "✨ Lichtpunkte"], ["fog", "🌫️ Nebel"], ["confetti", "🎊 Konfetti"], ["balloons", "🎈 Luftballons"], ["word", "🅿️ Schrift „PARTY!“"], ["chickens", "🐔 Hühner tanzen"], ["music", "🎵 Laute Musik"]];
+    const LOOKS = [["🎉 Alles", PARTS.map(([id]) => id), "mittel"], ["🪩 Nur Discokugel", ["ball", "music"], "aus"], ["🚨 Nur Blinken", ["blink", "music"], "aus"], ["⚡ Laser-Show", ["laser", "fog", "chickens", "music"], "aus"], ["🕯️ Gemütlich", ["ball", "sparkles", "fog"], "leicht"], ["🐔 Nur Hühner", ["chickens", "music"], "aus"]];
+    const same = (parts) => parts.length === state.party.parts.length && parts.every((id) => state.party.parts.includes(id));
+    const p = state.party, save = (change) => submit("PUT", "party", { who: p.who, seconds: p.seconds, volume: p.volume, filter: p.filter, parts: p.parts, palette: p.palette, tempo: p.tempo, ...change });
     const choices = (title, key, options) => pick(title, p[key], options.some(([v]) => v === p[key]) ? options : [...options, [p[key], String(p[key])]], (v) => save({ [key]: v }));
     return [
       el("p", { className: "soft" }, "Disco im ganzen Bild, wechselnde Farben und laute Spotify-Musik. Danach ist die Musik wieder so laut wie vorher."),
       el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", { className: "flat" }, p.left ? `🪩 Party läuft, noch ${p.left} Sekunden` : "🪩 Party starten"),
         el("p", { className: "soft" }, p.problem || (state.songs.connected ? "Im Chat: !party, !party 90, !party 2m und !party stopp." : "Spotify ist nicht verbunden. Die Disco bringt dann ihre eigene Musik mit."))),
         p.left ? el("button", { className: "btn danger", onclick: () => act("POST", "party", { on: false }, "Party vorbei") }, "Beenden") : el("button", { className: "btn main", onclick: () => act("POST", "party", { on: true }, "PARTY! 🎉") }, "Party!")),
+      el("div", { className: "card" }, el("h2", {}, "Fertige Looks"), el("div", { className: "choices" },
+        LOOKS.map(([label, parts, filter]) => el("button", { className: "choice", "aria-pressed": String(same(parts) && p.filter === filter), onclick: () => save({ parts, filter }) }, label)))),
+      el("div", { className: "card" }, el("h2", {}, "Was soll dabei sein?"), el("p", { className: "soft" }, "Tippe alles an, was du haben willst. Läuft die Party schon, siehst du es sofort im Stream."), el("div", { className: "choices" },
+        PARTS.map(([id, label]) => el("button", { className: "choice", "aria-pressed": String(p.parts.includes(id)), onclick: () => save({ parts: p.parts.includes(id) ? p.parts.filter((x) => x !== id) : [...p.parts, id] }) }, label)))),
+      choices("Welche Farben?", "palette", [["bunt", "🌈 Bunt"], ["pink", "💜 Pink und Lila"], ["blau", "💙 Blau"], ["gold", "💛 Gold"], ["neon", "💚 Neon"]]),
+      choices("Wie schnell?", "tempo", [["ruhig", "🐢 Ruhig"], ["normal", "🚶 Normal"], ["wild", "🚀 Wild"]]),
       choices("Wie lange, wenn nichts dabeisteht?", "seconds", [[30, "30 Sekunden"], [60, "1 Minute"], [120, "2 Minuten"], [300, "5 Minuten"]]),
       choices("Wie laut wird Spotify?", "volume", [[60, "60 %"], [80, "80 %"], [100, "100 %, volle Lautstärke"]]),
-      choices("Wie kräftig sind die Farben?", "filter", [["aus", "Nur Disco"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["stark", "Stark"]]),
+      choices("Wie kräftig färbt sich das ganze Bild?", "filter", [["aus", "Gar nicht"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["stark", "Stark"]]),
       pick("Wer darf !party schreiben?", p.who, PEOPLE, (who) => save({ who })),
       el("p", { className: "soft" }, "Für Zuschauer liegen 5 Minuten zwischen zwei Partys. Mods dürfen jederzeit."),
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!lurk", "Das Huhn schläft unter einer Decke, bis die Person wieder schreibt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."],
+      ["!nuklear", "Ein zufälliges Huhn piept, wird riesengroß und explodiert."],
       ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist."],
       ["!ei", "Ein Ehepaar legt ein Ei. Nach 20 Nachrichten im Chat schlüpft ein Küken und läuft den beiden hinterher. Höchstens drei Küken pro Paar."],
@@ -202,8 +212,11 @@ const SUBPAGES = {
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.on, "Hühner im Stream", () => save({ on: !f.on })), el("h2", { className: "grow flat" }, "Hühner im Stream zeigen")),
         commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
         el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
+      el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, f.night ? "🌙 Die Hühner schlafen" : "🌙 Gute Nacht"),
+        el("p", { className: "soft" }, f.night ? "Nach 15 Minuten kommen sie von allein zurück." : "Für das Ende vom Stream: Alle Hühner packen ihre Koffer, winken und fahren mit dem Bus weg. Mods können auch !gutenacht schreiben.")),
+        el("button", { className: "btn main", disabled: !f.on, onclick: () => submit("POST", "flock/night", { on: !f.night }, f.night ? "Guten Morgen!" : "Gute Nacht!") }, f.night ? "Wieder wecken" : "Gute Nacht sagen")),
       el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
-        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("egg", "🥚 Ei und Küken", "Gleich liegt da ein Ei"), test("karaoke", "🎤 Karaoke", "Das Testhuhn singt gleich"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("bits", "💎 Bits-Regen", "Gleich regnet es Futter"), test("funeral", "⚰️ Beerdigung", "Die Sargträger kommen gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
+        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("egg", "🥚 Ei und Küken", "Gleich liegt da ein Ei"), test("karaoke", "🎤 Karaoke", "Das Testhuhn singt gleich"), test("nuke", "☢️ Nuklear", "Geh in Deckung!"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("bits", "💎 Bits-Regen", "Gleich regnet es Futter"), test("funeral", "⚰️ Beerdigung", "Die Sargträger kommen gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
         test("bus", "🚌 Raid-Bus", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz", "Gleich kommt der Ionenstrahl"),
         test("police", "🚓 Polizei", "Die Polizei holt gleich ein Testhuhn"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
         el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
@@ -227,6 +240,10 @@ const SUBPAGES = {
       el("div", { className: "card form" }, el("h2", {}, "🎯 Der Kopfgeldjäger"), el("p", { className: "soft" }, "Mit !snipe @NAME kann ihn jeder losschicken. Die Pause gilt für alle zusammen. Solange er noch im Bild ist, geht kein neuer los."),
         field("snipe_pause", "Wie viele Sekunden Pause nach jedem !snipe?", { type: "number", small: true }, String(f.snipe_pause)),
         saveRow("Speichern", () => save({ snipe_pause: Math.min(3600, Math.max(0, Math.round(Number(value("snipe_pause", f.snipe_pause)) || 0))) }))),
+      el("div", { className: "card form" }, el("div", { className: "row" }, toggle(f.nuke, "Nuklear", () => save({ nuke: !f.nuke })), el("h2", { className: "flat" }, "☢️ Nuklear")),
+        el("p", { className: "soft below" }, "Mit !nuklear trifft es ein zufälliges Huhn. Es piept immer schneller, füllt den ganzen Bildschirm und explodiert. Einen Timeout gibt es dafür nicht. Die Pause gilt für alle zusammen, 0 heißt ohne Pause."),
+        field("nuke_pause", "Wie viele Minuten Pause nach jedem !nuklear?", { type: "number", small: true }, String(f.nuke_pause)),
+        saveRow("Speichern", () => save({ nuke_pause: Math.min(600, Math.max(0, Math.round(Number(value("nuke_pause", f.nuke_pause)) || 0))) }))),
       f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
       f.ufo && choices("Wie oft kommt das UFO ungefähr?", "ufo_minutes", [[15, "Alle 15 Minuten"], [30, "Alle 30 Minuten"], [60, "Jede Stunde"]]),

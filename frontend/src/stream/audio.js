@@ -4,7 +4,7 @@ import { DerbyAudio } from "../horses/audio.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
-const LOUD = ["shot", "charge", "ion", "shield", "cannon"];
+const LOUD = ["shot", "charge", "ion", "shield", "cannon", "nuke"];
 
 export class StreamAudio extends DerbyAudio {
   constructor() {
@@ -116,6 +116,18 @@ export class StreamAudio extends DerbyAudio {
       case "swell": this.sweep(90, 620, 1.9, { type: "triangle", gain: 0.4 }); this.sweep(140, 900, 1.9, { gain: 0.14 }); break;
       case "burst": this.sweep(240, 45, 0.28, { type: "triangle", gain: 0.6 }); this.burst({ freq: 420, q: 0.7, gain: 0.9, dur: 0.2 }); this.burst({ freq: 1500, q: 0.8, gain: 0.45, dur: 0.3, delay: 0.05 }); break;
       case "heaven": { const t = this.ctx.currentTime; for (const [i, f] of [523, 659, 784, 1047, 1319, 1568].entries()) this.tone(f, t + i * 0.16, 3.2 - i * 0.2, { gain: 0.1, vibrato: 4 }); for (const f of [262, 330, 392]) this.tone(f, t, 3.8, { type: "triangle", gain: 0.07 }); break; }
+      case "beep": this.loadLoud("nuke"); this.tone(1480, this.ctx.currentTime, 0.1, { type: "square", gain: 0.2 }); break;
+      case "beep-long": this.tone(1480, this.ctx.currentTime, 1.9, { type: "square", gain: 0.22 }); this.sweep(60, 340, 1.9, { type: "sawtooth", gain: 0.2 }); break;
+      case "nuke": this.loud("nuke"); break;
+      case "lullaby": {   // Brahms, like a music box
+        const t = this.ctx.currentTime + 0.3;
+        let at = 0;
+        for (const [f, beats] of [[330, 0.5], [330, 0.5], [392, 2], [330, 0.5], [330, 0.5], [392, 2], [330, 0.5], [392, 0.5], [523, 1], [494, 1], [440, 1], [440, 1], [392, 1], [294, 0.5], [330, 0.5], [349, 1], [294, 1], [294, 0.5], [330, 0.5], [349, 2], [294, 0.5], [349, 0.5], [494, 0.5], [440, 0.5], [392, 1], [494, 1], [523, 3]]) {
+          for (const [k, g] of [[2, 0.2], [4, 0.07], [8, 0.02]]) this.sweep(f * k, f * k * 0.999, 1.5, { gain: g, delay: 0.3 + at });
+          this.tone(f / 2, t + at, 0.5, { type: "triangle", gain: 0.06 }); at += beats * 0.62;
+        }
+        break;
+      }
       case "applause": this.roar(2.5); this.clapLoop(3); break;
       case "chick": for (let i = 0; i < 9; i++) this.sweep(rand(2300, 2900), rand(3300, 4200), 0.09, { gain: 0.16, delay: 0.15 + i * 0.19 + rand(0, 0.06) }); break;
       case "throw": this.sweep(1500, 220, 0.7, { gain: 0.3 }); break;

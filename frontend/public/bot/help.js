@@ -20,7 +20,7 @@ function commandList() {
     ["🐔 Hühner", [
       ["!tanz", "Dein Huhn tanzt.", "alle", chickens], ["!spring", "Dein Huhn springt.", "alle", chickens],
       ["!lurk", "Dein Huhn schläft unter einer Decke, bis du wieder schreibst.", "alle", chickens],
-      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
+      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!nuklear", "Ein zufälliges Huhn wird riesengroß und explodiert.", "alle", chickens || (!s.flock.nuke && "Nuklear ist aus")], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
       ["!nein", "Lehnt einen Antrag ab.", "alle", chickens], ["!scheidung", "Beendet deine Ehe.", "alle", chickens],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],
       ["!ei", "Ihr legt ein Ei. Schreibt der Chat genug, schlüpft ein Küken. Nur für Verheiratete.", "alle", chickens],
@@ -37,6 +37,7 @@ function commandList() {
       ["!timer 10", "Zählt 10 Minuten runter. Auch mit Text: !timer 5:30 Pause", "mods"], ["!timer hoch", "Zählt ab 0 hoch.", "mods"],
       ["!timer +2", "Gibt 2 Minuten dazu, mit !timer -2 weniger.", "mods"], ["!timer pause", "Hält den Timer an, mit !timer weiter läuft er wieder.", "mods"], ["!timer stopp", "Nimmt den Timer weg.", "mods"],
       ["!kino", "Startet das Clip-Kino. Mit Minuten: !kino 10", "mods"], ["!kino weiter", "Nächster Clip.", "mods"], ["!kino stopp", "Beendet das Clip-Kino.", "mods"],
+      ["!gutenacht", "Alle Hühner packen und fahren mit dem Bus weg. Zurückholen: !gutenacht stopp", "mods", chickens],
       ["!abspann", "Alle Namen laufen durchs Bild. Beenden: !abspann stopp", "mods"],
       ["!werbung trailer", "Spielt den Kanaltrailer. Auch: !werbung marelle und !werbung afterplay", "mods"], ["!werbung stopp", "Beendet die Werbung.", "mods"]]],
     ["🛡️ Für Mods", [
