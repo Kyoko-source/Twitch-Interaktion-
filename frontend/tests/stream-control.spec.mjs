@@ -271,3 +271,19 @@ test("admin tab fires effects, custom durations, ads and the stop button", async
   await expect(page.locator(".scSound")).toHaveCount(1);
   if (SHOTS) await page.locator(".streamControl").screenshot({ path: `${SHOTS}/admin.png` });
 });
+
+test("a browser source with the server's number moves to the domain, where YouTube allows more videos", async ({ page, baseURL }) => {
+  let up = false;
+  await page.route(/^https:\/\/(62\.238\.49\.219|my-aviary\.de)\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/health" && !up) return route.abort();
+    if (url.pathname.startsWith("/api/")) return route.fulfill({ json: { last_id: 0, events: [], server_time: 0 } });
+    return route.fulfill({ response: await route.fetch({ url: baseURL + url.pathname + url.search }) });
+  });
+  await page.goto("https://62.238.49.219/stream/control?muted=1");
+  await page.waitForTimeout(800);
+  expect(page.url(), "stays while the domain cannot be reached").toContain("62.238.49.219");
+  up = true;
+  await page.reload();
+  await page.waitForURL("https://my-aviary.de/stream/control?muted=1");
+});

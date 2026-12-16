@@ -8,6 +8,7 @@ import { StreamFx } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import "./stream-control.css";
 
+const HOME = "https://my-aviary.de";
 const STALE = 15;   // seconds; older events are not replayed
 
 const TEXT = {
@@ -178,6 +179,13 @@ export function StreamControlOverlay() {
     poll();
     return () => { alive = false; clearTimeout(timer); };
   }, [play]);
+
+  // YouTube refuses most music videos on a page without a real name (error 150), so a browser source
+  // that was set up with the server's number moves to the domain by itself.
+  useEffect(() => {
+    if (window.location.hostname !== "62.238.49.219" || window.top !== window) return;
+    fetch(`${HOME}/api/health`, { mode: "no-cors" }).then(() => window.location.replace(`${HOME}${window.location.pathname}${window.location.search}`)).catch(() => {});
+  }, []);
 
   // OBS keeps a browser source open for weeks: load the new version after a website update, but
   // never while something is playing.

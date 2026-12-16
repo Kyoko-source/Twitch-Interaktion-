@@ -142,6 +142,7 @@ const SUBPAGES = {
         saveRow("Verbinden", () => connectSpotify(value("clientId", s.clientId)))),
     ];
     return [
+      !s.seesQueue && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit !skip keine gewünschten Lieder mit überspringt, braucht der Bot bei Spotify einmal neue Rechte."), el("button", { className: "btn main", onclick: () => connectSpotify(s.clientId) }, "Spotify neu verbinden")),
       el("p", { className: "soft" }, "Zuschauer schreiben !song und den Titel, das Lied kommt in die Warteschlange. !song allein zeigt, was gerade läuft. Mods überspringen mit !skip."),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(s.on, "Songwünsche", () => save({ on: !s.on })), el("h2", { className: "flat" }, "Songwünsche erlauben")),
         el("p", { className: "soft below" }, "Spotify muss dafür gerade laufen. Lieder über 10 Minuten nimmt der Bot nicht an, und dasselbe Lied nur alle 30 Minuten.")),

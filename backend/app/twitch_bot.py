@@ -60,6 +60,7 @@ ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
 WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 SONG_MINUTES = 10   # longer songs are not accepted
+SKIP_AGAIN = 5   # seconds in which a second !skip does nothing
 SONG_AGAIN = 1800   # seconds until the same song may be wished for again
 TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
@@ -119,7 +120,7 @@ class Commands:
         self.last_song: dict[str, float] = {}     # user -> when the next wish is allowed
         self.last_tts: dict[str, float] = {}
         self.wished: dict[str, float] = {}        # song -> when it was wished for
-        self.last_effect = float("-inf")
+        self.last_effect = self.last_skip = float("-inf")
         self.last_by_user: dict[str, float] = {}
         self.last_info: dict[str, float] = {}
 
@@ -347,10 +348,14 @@ class Commands:
             else:
                 self.say("So geht's: !werbung marelle oder !werbung afterplay")
         elif word == "skip":
+            if self.clock() - self.last_skip < SKIP_AGAIN:
+                return True   # two mods at once, or impatience: only one song
             try:
                 if not self.songs or not self.songs.connected():
                     raise SongProblem("Spotify ist noch nicht verbunden.")
-                self.songs.skip()
+                now = self.songs.skip(frozenset(self.wished))
+                self.last_skip = self.clock()
+                self.say(f"⏭️ Übersprungen.{f' Jetzt läuft: {now}' if now else ''}")
             except SongProblem as problem:
                 self.say(str(problem))
         elif word == "befehl":

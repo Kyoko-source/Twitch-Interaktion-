@@ -15,13 +15,14 @@ from urllib.parse import urlencode
 
 import requests
 
-from .twitch_bot_client import read_json, write_json
+from .twitch_bot_client import log, read_json, write_json
 from .twitch_bot_store import Store
 
 AUTH = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
 REDIRECT = os.getenv("SPOTIFY_REDIRECT", "https://my-aviary.de/api/bot/spotify/callback")
-SCOPES = "user-modify-playback-state user-read-currently-playing"
+SETTLE = 2.5   # seconds until the player has really changed the song
+SCOPES = "user-modify-playback-state user-read-currently-playing user-read-playback-state"
 TRACK = re.compile(r"(?:https?://open\.spotify\.com/(?:intl-[a-z]+/)?track/|spotify:track:)([A-Za-z0-9]{22})(?![A-Za-z0-9])")
 
 
@@ -38,6 +39,11 @@ def authorize_url(client_id: str, state: str, verifier: str) -> str:
 
 def title(track: dict[str, Any]) -> str:
     return f"{track['name']} – {', '.join(a['name'] for a in track['artists'][:3])}"
+
+
+def uris(track: dict[str, Any]) -> set[str]:
+    """Spotify sometimes plays the same song under another number."""
+    return {u for u in (track.get("uri"), (track.get("linked_from") or {}).get("uri")) if u}
 
 
 class Spotify:
@@ -60,7 +66,11 @@ class Spotify:
         r.raise_for_status()
         with self.store.db():
             write_json(self.path, {"client_id": client_id, "account": r.json().get("display_name") or r.json().get("id", ""),
-                                   "since": time.time(), **self.fresh(token)})
+                                   "since": time.time(), "scope": token.get("scope", ""), **self.fresh(token)})
+
+    def sees_queue(self) -> bool:
+        """Sign-ins from before !skip looked after wished songs lack this permission."""
+        return "user-read-playback-state" in self.saved().get("scope", "")
 
     def disconnect(self) -> None:
         with self.store.db():
@@ -139,5 +149,24 @@ class Spotify:
         item = self.call("GET", "me/player/currently-playing").get("item")
         return title(item) if item and item.get("artists") else ""
 
-    def skip(self) -> None:
+    def skip(self, wished: frozenset[str] = frozenset()) -> str:
+        """Next song; returns what is playing then. A wished song that was next but got jumped over
+        (two bots listening to !skip, somebody pressing "next" too) is put back."""
+        ahead = (self.call("GET", "me/player/queue").get("queue") or []) if wished and self.sees_queue() else []
         self.call("POST", "me/player/next")
+        time.sleep(SETTLE)
+        if not ahead or not wished & uris(ahead[0]):
+            return self.now()
+        wish, after = ahead[0], self.call("GET", "me/player/queue")
+        playing = after.get("currently_playing") or {}
+        left = [playing, *(after.get("queue") or [])]
+        if any(uris(wish) & uris(t) for t in left):   # it plays, or the player is only slow
+            return title(playing) if playing.get("artists") else ""
+        log(f"Wunschlied übersprungen, wieder eingereiht: {title(wish)}")
+        self.add(wish)
+        time.sleep(1)
+        queue = self.call("GET", "me/player/queue").get("queue") or [{}]
+        if uris(queue[0]) & uris(wish):
+            self.call("POST", "me/player/next")
+            return title(wish)
+        return self.now()

@@ -5,7 +5,7 @@ import { CATEGORIES, EFFECTS, SOUND_LIST, VIDEOS, soundFile } from "./effects.js
 import "./stream-admin.css";
 
 export function StreamControlAdmin({ password }) {
-  const url = `${window.location.origin}/stream/control`;
+  const url = `${window.location.hostname === "62.238.49.219" ? "https://my-aviary.de" : window.location.origin}/stream/control`;   // YouTube needs the real name
   const input = useRef(null);
   const [custom, setCustom] = useState(false);
   const [duration, setDuration] = useState(10);

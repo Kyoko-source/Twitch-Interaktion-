@@ -36,6 +36,8 @@ class SpotifyTests(unittest.TestCase):
         self.store = Store(Path(folder.name))
         self.spotify = Spotify(self.store)
         self.calls, self.answers, self.tokens = [], {}, []
+        p = patch.object(twitch_bot_spotify.time, "sleep", lambda _: None)
+        p.start(); self.addCleanup(p.stop)
         for name, fake in (("request", self.request), ("post", self.post), ("get", lambda *a, **k: answer(body={"display_name": "Marelle"}))):
             p = patch.object(twitch_bot_spotify.requests, name, fake)
             p.start()
@@ -83,6 +85,23 @@ class SpotifyTests(unittest.TestCase):
         self.assertFalse(self.spotify.connected())
         self.assertEqual(self.spotify.saved(), {"client_id": "c"})
 
+    def test_skip_does_not_lose_a_wished_song(self):
+        self.sign_in(scope="user-read-playback-state")
+        old, wish, other = track("Alt", uri="o"), track("Wunsch", uri="w"), track("Nächstes", uri="n")
+        queue = lambda now, *then: answer(body={"currently_playing": now, "queue": list(then)})
+        did = lambda: [c[1].split("/")[-1] + (f"+{c[2]['uri']}" if c[2].get("uri") else "") for c in self.calls]
+        self.answers["me/player/queue"] = [queue(old, wish, other), queue(wish, other)]
+        self.assertEqual(self.spotify.skip(frozenset({"w"})), "Wunsch – Toto")
+        self.assertEqual(did(), ["queue", "next", "queue"])
+        self.calls.clear()   # jumped over: back into the queue and play it
+        self.answers["me/player/queue"] = [queue(old, wish, other), queue(other), answer(204), queue(other, wish)]
+        self.assertEqual(self.spotify.skip(frozenset({"w"})), "Wunsch – Toto")
+        self.assertEqual(did(), ["queue", "next", "queue", "queue+w", "queue", "next"])
+        self.calls.clear()   # not a wish: nothing to look after
+        self.answers["me/player/queue"] = [queue(old, other)]
+        self.spotify.skip(frozenset({"w"}))
+        self.assertEqual(did(), ["queue", "next", "currently-playing"])
+
     def test_explains_problems(self):
         self.sign_in()
         for status, words in ((404, "läuft gerade nichts"), (403, "Premium"), (429, "überlastet"), (500, "nicht richtig")):
@@ -118,7 +137,10 @@ class SpotifyTests(unittest.TestCase):
         chat("!skip")
         self.assertEqual(len(self.calls), before, "only for mods")
         chat("!skip", "mod", 3)
-        self.assertEqual(self.calls[-1][1], "me/player/next")
+        self.assertIn("Jetzt läuft", said[-1])
+        clock[0] += 2
+        bot.handle("mod2", "!skip", 3, "Mod")
+        self.assertEqual([c[1] for c in self.calls].count("me/player/next"), 1, "the second one right after it does nothing")
         self.store.change(lambda s: (s["guard"].update(links=True), s["songs"].update(who="mods")))
         self.assertEqual(chat(f"!song https://open.spotify.com/track/{ID}", "u4"), "", "allowed link, but not allowed to wish")
         self.assertIn("keine Links", chat("!song https://boese.example", "u4"))

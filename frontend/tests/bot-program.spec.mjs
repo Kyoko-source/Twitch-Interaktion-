@@ -90,6 +90,8 @@ test("bot program: sign in, own commands, effects and settings", async ({ page, 
   const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Mit Twitch anmelden" }).click();
   expect((await popup).url()).toContain("twitch.tv/activate");
+  context.on("page", (p) => p.close());   // a window in front would slow the program down
+  await (await popup).close();
   await expect(page.getByRole("heading", { name: "Hallo einsmarello!" })).toBeVisible();
   await expect(page.getByText("Mia<b>")).toBeVisible();
   await shot("2-start");
