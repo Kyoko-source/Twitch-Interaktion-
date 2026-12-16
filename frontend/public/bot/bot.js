@@ -99,7 +99,7 @@ async function startLogin(event) {
 
 // ---- Pages ----
 
-const PAGES = { start: ["🏠", "Start"], stats: ["📊", "Statistik"], commands: ["💬", "Eigene Befehle"], effects: ["✨", "Effekte & Sounds"], ads: ["📺", "Werbung"], deck: ["🎛️", "Streamdeck"], extras: ["🧩", "Extras"], settings: ["⚙️", "Einstellungen"] };
+const PAGES = { start: ["🏠", "Start"], stats: ["📊", "Statistik"], help: ["📖", "Alle Befehle"], commands: ["💬", "Eigene Befehle"], effects: ["✨", "Effekte & Sounds"], ads: ["📺", "Werbung"], deck: ["🎛️", "Streamdeck"], extras: ["🧩", "Extras"], settings: ["⚙️", "Einstellungen"] };
 const all = () => [...state.effects, ...state.sounds];
 const ago = (at) => { const s = state.now - at; return s < 60 ? "gerade eben" : s < 3600 ? `vor ${Math.floor(s / 60)} Min.` : s < 86400 ? `vor ${Math.floor(s / 3600)} Std.` : `vor ${Math.floor(s / 86400)} T.`; };
 const toggle = (on, label, onclick) => el("button", { className: "switch", role: "switch", "aria-checked": String(on), "aria-label": label, onclick });
@@ -110,7 +110,7 @@ function render() {
   const active = document.activeElement, focus = active?.id, scroll = app.querySelector("main")?.scrollTop || 0;
   const caret = active?.selectionStart;
   const status = offline ? "Keine Verbindung" : state.connected ? (state.on ? "Bot läuft" : "Bot ist aus") : "Bot nicht verbunden";
-  const main = el("main", {}, (link ? pageConnect : { start: pageStart, stats: pageStats, commands: pageCommands, effects: pageEffects, ads: pageAds, deck: pageDeck, extras: pageExtras, settings: pageSettings }[page])());
+  const main = el("main", {}, (link ? pageConnect : { start: pageStart, stats: pageStats, help: pageHelp, commands: pageCommands, effects: pageEffects, ads: pageAds, deck: pageDeck, extras: pageExtras, settings: pageSettings }[page])());
   app.replaceChildren(el("div", { className: "shell" },
     el("nav", { "aria-label": "Bereiche" },
       el("div", { className: "brand" }, el("span", {}, "🤖"), "Fyokos Handlanger"),
@@ -294,7 +294,7 @@ function pageSettings() {
 async function refresh() {
   if (!session) return;
   // On the settings page only what is shown there counts, or a busy chat would reload the preview all the time.
-  const shown = () => JSON.stringify([{ ...state, now: 0, ...(page === "settings" && { recent: 0, goal: 0, raffle: 0, party: 0, counters: 0, quotes: 0 }) }, offline]);
+  const shown = () => JSON.stringify([{ ...state, now: 0, ...((page === "settings" || page === "help") && { recent: 0, goal: 0, raffle: 0, party: 0, counters: 0, quotes: 0 }) }, offline]);
   const before = shown();
   try { state = await call("GET", "state"); offline = false; }
   catch (error) {
@@ -315,7 +315,7 @@ setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 // The program may stay open for days: load a new version by itself, but never while someone is busy.
-const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "deck.js", "ads.js", "breaks.js", "bot.css"];
+const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "deck.js", "ads.js", "breaks.js", "help.js", "bot.css"];
 let loaded = "";
 async function checkVersion() {
   try {

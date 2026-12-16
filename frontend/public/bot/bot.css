@@ -175,3 +175,14 @@ a.btn { display: inline-block; text-decoration: none; }
 .scene.add { border-style: dashed; background: none; color: var(--soft); }
 .scene.edit { border-color: #6b57a5; }
 .pickers { margin-top: 12px; }
+
+/* Alle Befehle */
+.who { flex: none; padding: 4px 11px; border-radius: 20px; background: #3a3159; font-size: 13px; font-weight: 700; }
+.who.w-alle { background: #1f4d37; color: #8ff0bb; }
+.who.w-follower { background: #1d4160; color: #9bd4ff; }
+.who.w-subs { background: #47306f; color: #d9c2ff; }
+.who.w-vips { background: #642a55; color: #ffb5e6; }
+.who.w-mods { background: #5a3d17; color: #ffd48f; }
+.list li.idle code, .list li.idle .soft, .list li.idle .who { opacity: .55; }
+.why { margin-top: 3px; color: #ffd48f; font-size: 14px; }
+.btn[aria-pressed=true] { border-color: var(--main); background: #a970ff40; }

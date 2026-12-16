@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 
 const SHOTS = process.env.BOT_SHOTS;
@@ -557,6 +558,39 @@ test("streamdeck: scenes of Streamlabs with one click", async ({ page }) => {
   await page.getByRole("button", { name: "Trennen" }).click();
   await expect(page.locator("#deck-connect")).toBeVisible();
   await expect(page.getByText("dafür gibt es ein neues Programm")).toBeVisible();   // version 1 has no own buttons
+});
+
+test("all commands and who may use them", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  const { state } = await server(page);
+  Object.assign(state, { who: "subs", off: ["pizza"], commands: [...state.commands, { name: "sieg", text: "!konfetti GG <b>{name}</b>" }] });
+  await page.goto("/bot/index.html");
+  await page.getByRole("button", { name: "Alle Befehle" }).click();
+  const row = (command) => page.locator(".list li").filter({ has: page.locator("code", { hasText: new RegExp(`^${command.replace("+", "\\+")}$`) }) });
+  await expect(row("!discord").locator(".who")).toHaveText("Alle");
+  await expect(row("!sieg").locator(".who")).toHaveText("Subs");         // fires an effect
+  await expect(row("!sieg")).toContainText("🎉 konfetti · GG <b>{name}</b>");
+  await expect(row("!timer 10").locator(".who")).toHaveText("Nur Mods");
+  await expect(row("!tanz")).toContainText("Geht gerade nicht: Hühner sind aus");
+  await expect(page.locator(".chip", { hasText: "!konfetti" })).toBeVisible();
+  await expect(page.locator(".chip", { hasText: "!pizza" })).toHaveCount(0);   // switched off
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/help.png` });
+  // Nothing that the bot understands may be missing.
+  const words = readFileSync(new URL("../../backend/app/twitch_bot.py", import.meta.url), "utf8").match(/RESERVED = \{([\s\S]*?)\}/)[1].match(/[a-z]+/g);
+  const shown = new Set((await page.locator(".list code").allTextContents()).map((t) => t.slice(1).split(" ")[0].replace("ä", "ae")));
+  expect(words.filter((w) => w !== "stop" && !shown.has(w))).toEqual([]);
+  await page.locator("#see-alle").click();
+  await expect(row("!discord")).toBeVisible();
+  await expect(row("!sieg")).toHaveCount(0);
+  await expect(page.locator(".who:not(.w-alle)")).toHaveCount(0);
+  await page.locator("#see-all").click();
+  await page.locator("#search").pressSequentially("!timer");
+  await expect(row("!timer hoch")).toBeVisible();
+  await expect(row("!discord")).toHaveCount(0);
+  await page.locator("#search").fill("");
+  state.fx.chat = false;
+  await expect(page.getByText("über Kanalpunkte aus")).toBeVisible({ timeout: 7000 });
+  await expect(row("!sound NAME").locator(".who")).toHaveText("Nur Mods");
 });
 
 test("timer, clip cinema and credits", async ({ page }) => {
