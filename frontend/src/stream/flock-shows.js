@@ -6,7 +6,7 @@ import { Chicken, GROUND, H, W, clamp, rand, stepTo } from "./flock-base.js";
 const CONFETTI = ["#ff5fd2", "#5fe3ff", "#ffe25f", "#8dff6a", "#ffffff"];
 const smooth = (k) => k * k * (3 - 2 * k);
 
-class Show {
+export class Show {
   constructor(flock, main) {
     this.flock = flock; this.main = main; this.crowd = []; this.at = flock.t; this.phase = "in"; this.hearts = []; this.over = false;
     for (const bird of main) this.hold(bird);

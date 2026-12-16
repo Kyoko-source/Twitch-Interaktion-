@@ -191,7 +191,9 @@ const SUBPAGES = {
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."],
-      ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."]];
+      ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."],
+      ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist."],
+      ["!fremdgehen @NAME", "Nur für Verheiratete: Das Huhn springt jemand anderem auf den Rücken. Der Partner hat 5 Minuten für !rache, dann kommt ein Panzer und die Ehe ist vorbei."]];
     return [
       el("p", { className: "soft" }, "Jeder, der schreibt, bekommt ein eigenes Huhn mit Namen. Es läuft unten durchs Bild."),
       f.on && f.timeout && !f.canTimeout && el("div", { className: "card warn row" }, el("div", { className: "grow" }, "Damit Fuchs und Jäger echte Timeouts geben können, braucht der Bot einmal ein neues Recht."), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden")),
@@ -200,7 +202,7 @@ const SUBPAGES = {
         commands.map(([command, text]) => el("p", { className: "below" }, el("code", {}, command), ` ${text}`)),
         el("p", { className: "soft below" }, "Mods tragen eine Krone, VIPs einen Schal, Subs eine Sonnenbrille. Bei einem Raid bringt ein Bus neue Hühner.")),
       el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
-        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
+        test("wedding", "💒 Hochzeit", "Die Hochzeit beginnt gleich"), test("affair", "💔 Fremdgehen", "Gleich gibt es einen Skandal"), test("revenge", "💥 Rache", "Der Panzer rollt an"), test("star", "⭐ Sub-Feier", "Die Feier beginnt gleich"), test("ufo", "🛸 UFO", "Das UFO kommt gleich"),
         test("bus", "🚌 Raid-Bus", "Der Bus kommt gleich"), test("snipe", "🎯 Jäger", "Der Jäger kommt gleich"), test("ion", "🛡️ Mod-Schutz", "Gleich kommt der Ionenstrahl"),
         test("police", "🚓 Polizei", "Die Polizei holt gleich ein Testhuhn"), test("fox", "🦊 Fuchs losschicken", "Der Fuchs schleicht sich an")),
         el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),

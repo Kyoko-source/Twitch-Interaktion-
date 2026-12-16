@@ -20,7 +20,7 @@ from typing import Any, Callable
 import requests
 
 from .twitch_bot_client import TIMEOUT, NotReady, Twitch, log
-from .twitch_bot_stats import BOTS
+from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store
 
 LEAVES = 900        # seconds a chicken sleeps until it goes home
@@ -36,10 +36,11 @@ BANG = 7            # seconds until he has aimed and shot; then comes the timeou
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
-SHOW = {"wedding": 17, "star": 17, "ufo": 15}   # seconds these scenes take; one after the other
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 ALIEN = 600         # seconds a chicken stays green after the UFO
 ANSWER = 60         # seconds for the answer to "!heirate"
+FORGIVEN = 300      # seconds the betrayed one has for "!rache"
 ASK_AGAIN = 120     # seconds until the same person may ask again
 COMBO_GAP = 8       # seconds without the emote until a combo is over
 COMBO_END = 8       # seconds the result stays on stream
@@ -51,7 +52,7 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐]️?[\U0001F3FB-\U0001F3FF]
 
 def visible(flock: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, dict[str, Any]]:
     """The chickens on stream, whoever wrote last first."""
-    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < rules["sleep"] * 60 + LEAVES and b.get("gone", 0) <= now and not b.get("jail")]
+    here = [(u, b) for u, b in flock.get("birds", {}).items() if now - b["at"] < rules["sleep"] * 60 + LEAVES and not b.get("gone_at", 0) <= now < b.get("gone", 0) and not b.get("jail")]
     return dict(sorted(here, key=lambda x: -x[1]["at"])[:rules["max"]])
 
 
@@ -81,6 +82,13 @@ def find_bird(birds: dict[str, dict[str, Any]], wanted: str) -> tuple[str, str |
 
 def couple_of(flock: dict[str, Any], user: str) -> dict[str, Any] | None:
     return next((c for c in flock.get("couples", []) if user in c["users"]), None)
+
+
+def how_long(seconds: float) -> str:
+    """"3 Tagen und 4 Stunden": the two biggest parts."""
+    minutes = int(seconds // 60)
+    parts = [some(minutes // 1440, "Tag", "Tagen"), some(minutes // 60 % 24, "Stunde", "Stunden"), some(minutes % 60, "Minute", "Minuten")]
+    return " und ".join([p for p in parts if not p.startswith("0 ")][:2]) or "ein paar Sekunden"
 
 
 def yes_or_no(text: str) -> bool | None:
@@ -262,8 +270,82 @@ class Flock:
         self.say(f"💔 {names[0]} und {names[1]} sind geschieden.")
         return ""
 
+    def love(self, user: str, name: str, wanted: str) -> str:
+        """How long somebody has been married, and to whom."""
+        flock, (login, other) = self.store.get("flock"), ("", None)
+        if wanted:
+            login, other = find_bird(flock.get("birds", {}), wanted)
+            other = other or next((u for c in flock.get("couples", []) for u, n in zip(c["users"], c["names"]) if n.lower() == login), None)
+        couple = couple_of(flock, other if login else user)
+        if not couple:
+            return f"💔 {login[:30]} ist gerade nicht verheiratet." if login else f"💔 @{name} du bist gerade Single. Mit !heirate NAME kannst du das ändern."
+        who = couple["names"][couple["users"].index(other if login else user)]
+        text = f"💞 {who} ist seit {how_long(self.now() - couple['at'])} mit {partner(couple, other if login else user)} verheiratet."
+        return text + (f" Aber {couple['affair']['names'][0]} geht gerade fremd! 😱" if couple.get("affair") else "")
+
+    def cheat(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
+        """"!fremdgehen NAME"; returns what is wrong, or nothing."""
+        now = self.now()
+
+        def leave(flock: dict[str, Any]) -> str:
+            birds, couple = visible(flock, rules, now), couple_of(flock, user)
+            login, other = find_bird(birds, wanted)
+            if not couple or couple["at"] > now:
+                return "dafür musst du erst verheiratet sein. 😄"
+            if not login:
+                return "so geht's: !fremdgehen NAME. Die Person braucht gerade ein Huhn im Stream."
+            mate = next(u for u in couple["users"] if u != user)
+            if couple.get("affair"):
+                return "in eurer Ehe kracht es doch schon!"
+            if user not in birds or mate not in birds:
+                return "dafür müssen eure beiden Hühner im Stream sein."
+            if other in (user, mate):
+                return "das zählt nicht als Fremdgehen. 😄"
+            if not other:
+                return "diese Person hat gerade kein Huhn im Stream."
+            trio = [user, mate, other]
+            if any(busy(birds[u], now) for u in trio):
+                return "da hat ein Huhn gerade etwas anderes vor. Warte kurz."
+            names = [birds[u]["name"] for u in trio]
+            show = add_show(flock, "affair", now, trio, names=names)
+            if not show:
+                return "gerade ist im Stream zu viel los. Warte kurz."
+            couple["affair"] = {"users": trio, "names": names, "at": show["at"]}
+            return ""
+        problem = self.store.edit("flock", leave)
+        if not problem:
+            names = couple_of(self.store.get("flock"), user)["affair"]["names"]
+            self.say(f"💔 SKANDAL! {names[0]} geht mit {names[2]} fremd! @{names[1]} du hast {FORGIVEN // 60} Minuten Zeit für !rache.")
+        return problem
+
+    def revenge(self, rules: dict[str, Any], user: str) -> str:
+        """"!rache": a tank comes for the one who cheated, and the marriage is over."""
+        now = self.now()
+
+        def strike(flock: dict[str, Any]) -> list[str]:
+            couple = couple_of(flock, user)
+            affair = couple and couple.get("affair")
+            if not affair:
+                return ["dich hat niemand betrogen. Zum Glück! 😄"]
+            if affair["users"][0] == user:
+                return ["du bist doch selbst fremdgegangen! 😳"]
+            here = visible(flock, rules, now)
+            if affair["users"][0] not in here:
+                return [f"das Huhn von {affair['names'][0]} ist gerade nicht da. Versuch es gleich noch einmal."]
+            show = add_show(flock, "revenge", now, affair["users"], patient=True, names=[*affair["names"][:2], affair["names"][2] if affair["users"][2] in here else ""])
+            flock["birds"][affair["users"][0]].update(gone_at=show["at"] + 5, gone=show["at"] + SHOW["revenge"] + 15)
+            flock["couples"].remove(couple)
+            return ["", *affair["names"]]
+        problem, *names = self.store.edit("flock", strike)
+        if not problem:
+            self.say(f"💥 RACHE! {names[1]} holt den Panzer. Lauf, {names[0]}, lauf!")
+        return problem
+
     def forget(self, user: str) -> None:
         def wipe(flock: dict[str, Any]) -> None:
+            for couple in flock.get("couples", []):
+                if user in (couple.get("affair") or {}).get("users", []):
+                    del couple["affair"]
             flock["couples"] = [c for c in flock.get("couples", []) if user not in c["users"]]
             if user in (flock.get("proposal") or {}).get("users", []):
                 flock["proposal"] = {}
@@ -406,6 +488,16 @@ def awake_birds(store: Store, rules: dict[str, Any], now: float) -> int:
     return sum(awake(b, rules, now) for b in visible(store.get("flock"), rules, now).values()) if store.get("live") else 0
 
 
+def look_at_couples(store: Store, now: float, say: Callable[[str], None]) -> None:
+    """Whoever does not take revenge in time has forgiven."""
+    def forgive(flock: dict[str, Any]) -> list[list[str]]:
+        over = [c for c in flock.get("couples", []) if c.get("affair") and now - c["affair"]["at"] > FORGIVEN]
+        return [c.pop("affair")["names"] for c in over]
+    if any(c.get("affair") for c in store.get("flock").get("couples", [])):
+        for names in store.edit("flock", forgive):
+            say(f"🕊️ {names[1]} hat {names[0]} noch einmal verziehen.")
+
+
 def look_at_ufo(store: Store, rules: dict[str, Any], now: float, say: Callable[[str], None]) -> None:
     for show in store.get("flock").get("shows", []):
         if show["what"] == "ufo" and not show["told"] and show["at"] <= now:
@@ -475,6 +567,7 @@ def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable
     look_at_hunter(store, s["flock"], now, timeout)
     look_at_fox(store, s["flock"], now, say, timeout)
     look_at_ufo(store, s["flock"], now, say)
+    look_at_couples(store, now, say)
     return 1
 
 
@@ -573,10 +666,13 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float) ->
     if not rules["on"]:
         return None
     birds, names = visible(flock, rules, now), flock.get("birds", {})
-    mates = {user: birds[other]["name"] for c in flock.get("couples", []) if c["at"] <= now for user, other in (c["users"], c["users"][::-1]) if other in birds}
+    mates = {user: birds[other]["name"] for c in flock.get("couples", []) if c["at"] <= now and not c.get("affair") for user, other in (c["users"], c["users"][::-1]) if other in birds}
+    affairs = [c["affair"]["users"] for c in flock.get("couples", []) if c.get("affair") and c["affair"]["at"] + SHOW["affair"] - 4 <= now]   # while the scene still runs, the overlay knows better
+    rides = {a: birds[b]["name"] for a, _, b in affairs if b in birds}   # on whose back
+    sad = {mate for _, mate, _ in affairs}
     answer: dict[str, Any] = {"birds": [{"name": b["name"], "hats": b["hats"], "cup": bool(b.get("cup")), "sleeps": not awake(b, rules, now),
                                          "act": b.get("act", "") if now - b.get("acted", 0) < 5 else "", "acted": b.get("acted", 0),
-                                         "mate": mates.get(u, ""), "alien": 0 <= now - b.get("alien", now + 1) < ALIEN} for u, b in birds.items()],
+                                         "mate": mates.get(u, ""), "rides": rides.get(u, ""), "sad": u in sad, "alien": 0 <= now - b.get("alien", now + 1) < ALIEN} for u, b in birds.items()],
                               "duel": None, "fox": None, "bus": None, "snipe": None,
                               "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS],
                               "shows": [{"age": now - s["at"], **{k: v for k, v in s.items() if k not in ("at", "told")}}

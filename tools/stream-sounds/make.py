@@ -109,6 +109,20 @@ def shield():
     save("shield", *sides, drive=1.3)
 
 
+def cannon():
+    s = 4.2
+    dry = np.zeros(int(s * R))
+    put(dry, band(noise(0.03), "highpass", 1500) * np.exp(-time(0.03) * 160), 0, 1.0)                 # crack of the gun
+    put(dry, sweep(130, 24, 1.0) * np.exp(-time(1.0) * 4.5), 0, 2.2)
+    put(dry, band(noise(0.9), "lowpass", 1400) * np.exp(-time(0.9) * 7), 0, 1.4)
+    put(dry, sweep(95, 20, 1.6) * np.exp(-time(1.6) * 2.6), 0.16, 2.4)                                # and the hit
+    put(dry, band(noise(2.2), "lowpass", 700) * np.exp(-time(2.2) * 2.4), 0.16, 2.2)
+    for at in rng.uniform(0.5, 2.4, 40):                                                              # dirt comes down
+        put(dry, band(noise(0.05), "bandpass", (300, 2500)) * np.exp(-time(0.05) * 90), at, rng.uniform(0.1, 0.45) * (2.8 - at) / 2.3)
+    sides = [np.tanh(dry * 1.5) + fftconvolve(dry, outside(3.2, 1800))[:len(dry)] * 0.5 for _ in range(2)]
+    save("cannon", *sides, drive=2.2)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    shot(); charge(); ion(); shield()
+    shot(); charge(); ion(); shield(); cannon()

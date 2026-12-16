@@ -307,7 +307,7 @@ class FlockRules(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge"]
 
 
 class CinemaRules(BaseModel):
@@ -667,8 +667,8 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
-    elif body.what in ("wedding", "star"):
-        more = {"names": ["Testhuhn", "Testhenne"]} if body.what == "wedding" else {"name": "Testsub", "text": "ist jetzt Sub!"}
+    elif body.what in ("wedding", "star", "affair", "revenge"):
+        more = {"name": "Testsub", "text": "ist jetzt Sub!"} if body.what == "star" else {"names": ["Testhuhn", "Testhenne", "Testhahn"][:2 if body.what == "wedding" else 3]}
         if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
     elif not fox_start(store(), rules, time.time(), told=False):

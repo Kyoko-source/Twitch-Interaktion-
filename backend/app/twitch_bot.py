@@ -73,7 +73,8 @@ TTS_PAUSE = 30   # seconds per person between two !tts
 GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
-            "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein"}
+            "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
+            "fremdgehen", "rache", "liebe"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -209,7 +210,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
@@ -436,9 +437,14 @@ class Commands:
         """What people do with their chicken on stream."""
         if word == "buh":
             self.flock.boo(user_id, self.who)
-        elif word in ("snipe", "heirate", "scheidung"):
-            problem = (self.flock.divorce(user_id) if word == "scheidung" else
-                       (self.flock.snipe if word == "snipe" else self.flock.propose)(self.settings["flock"], user_id, self.who, rest))
+        elif word == "liebe":
+            self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
+        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache"):
+            rules = self.settings["flock"]
+            if word in ("scheidung", "rache"):
+                problem = self.flock.divorce(user_id) if word == "scheidung" else self.flock.revenge(rules, user_id)
+            else:
+                problem = {"snipe": self.flock.snipe, "heirate": self.flock.propose, "fremdgehen": self.flock.cheat}[word](rules, user_id, self.who, rest)
             if problem:
                 answer = f"@{self.who} {problem}"
                 self.info(f"{word} {user_id}", level, lambda: [answer])

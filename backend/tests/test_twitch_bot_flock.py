@@ -276,6 +276,49 @@ class FlockTests(unittest.TestCase):
         self.write("ben", "!ja", wait=61)
         self.assertEqual((len(self.said), self.store.get("flock").get("couples")), (before, None), "too late")
 
+    def marry(self):
+        self.write("mia"); self.write("ben"); self.write("tom"); self.write("mia", "!heirate ben"); self.write("ben", "!ja")
+        self.now += 30
+
+    def test_affair_and_revenge(self):
+        self.write("mia"); self.write("mia", "!fremdgehen tom"); self.assertIn("erst verheiratet", self.said[-1])
+        self.marry()
+        for text, answer in (("!fremdgehen", "so geht's"), ("!fremdgehen ben", "zählt nicht"), ("!fremdgehen niemand", "kein Huhn"), ("!rache", "niemand betrogen")):
+            self.write("mia", text, wait=11)
+            self.assertIn(answer, self.said[-1])
+        self.write("mia", "!fremdgehen @Tom")
+        self.assertIn("SKANDAL! Mia geht mit Tom fremd! @Ben du hast 5 Minuten Zeit für !rache", self.said[-1])
+        self.assertEqual(self.shows(), [{"what": "affair", "names": ["Mia", "Ben", "Tom"]}])
+        self.now += 14
+        birds = self.birds()
+        self.assertEqual([(birds[n]["mate"], birds[n]["rides"], birds[n]["sad"]) for n in ("Mia", "Ben", "Tom")], [("", "Tom", False), ("", "", True), ("", "", False)])
+        self.write("mia", "!rache", wait=11); self.assertIn("selbst fremdgegangen", self.said[-1])
+        self.write("ben", "!liebe"); self.assertIn("Aber Mia geht gerade fremd", self.said[-1])
+        self.write("ben", "!rache")
+        self.assertIn("RACHE! Ben holt den Panzer", self.said[-1])
+        self.assertEqual(self.shows(), [{"what": "revenge", "names": ["Mia", "Ben", "Tom"]}])
+        self.assertIn("Mia", self.birds())
+        self.now += 10
+        self.assertNotIn("Mia", self.birds(), "nothing left of it")
+        self.now += 30
+        self.assertEqual((self.birds()["Mia"]["rides"], self.birds()["Ben"]["sad"]), ("", False))
+        self.write("ben", "!liebe"); self.assertIn("du bist gerade Single", self.said[-1])
+        self.assertEqual(self.banned, [])
+
+    def test_affair_is_forgiven(self):
+        self.marry(); self.write("ben", "!fremdgehen tom")
+        self.look(299); self.assertIn("SKANDAL", self.said[-1])
+        self.look(3); self.assertEqual(self.said[-1], "🕊️ Mia hat Ben noch einmal verziehen.")
+        self.write("ben"); self.write("mia")
+        self.assertEqual((self.birds()["Ben"]["mate"], self.birds()["Ben"]["rides"]), ("Mia", ""))
+
+    def test_how_long_married(self):
+        self.marry(); self.now += 86400 * 3 + 3600 * 4 + 60
+        self.write("mia", "!liebe"); self.assertEqual(self.said[-1], "💞 Mia ist seit 3 Tagen und 4 Stunden mit Ben verheiratet.")
+        self.write("tom", "!liebe @Ben"); self.assertEqual(self.said[-1], "💞 Ben ist seit 3 Tagen und 4 Stunden mit Mia verheiratet.")
+        self.write("tom", "!liebe niemand", wait=11); self.assertEqual(self.said[-1], "💔 niemand ist gerade nicht verheiratet.")
+        self.assertEqual([flock.how_long(s) for s in (20, 60, 3600, 3660)], ["ein paar Sekunden", "1 Minute", "1 Stunde", "1 Stunde und 1 Minute"])
+
     def test_forgetting_ends_the_marriage(self):
         self.write("mia"); self.write("ben"); self.write("mia", "!heirate ben"); self.write("ben", "!ja")
         self.write("ben", "!vergissmich")

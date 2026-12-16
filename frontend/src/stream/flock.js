@@ -1,7 +1,8 @@
 // The chickens at the bottom of the stream: one for everybody who writes in the chat, with hats,
-// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
+// duels, the fox, the raid bus, the police and the hunter; the wedding, the sub party and the UFO are in flock-shows.js, affairs and the tank in flock-drama.js. Data from backend/app/twitch_bot_flock.py. Drawn on a strip
 // 1920 wide, and only while there is something to see, so Streamlabs has nothing to do otherwise.
 import { COLORS, Chicken, GROUND, H, W, clamp, hash, rand, stepTo } from "./flock-base.js";
+import { Affair, BACK, Revenge } from "./flock-drama.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -35,7 +36,7 @@ export class Flock {
       if (b.act && b.acted !== bird.acted) {
         if (b.act === "tanz") bird.danceUntil = this.t + 4; else { bird.jumpAt = this.t; this.sound("pop"); }
       }
-      bird.acted = b.acted; bird.mate = b.mate || "";
+      bird.acted = b.acted; if (!bird.held) { bird.mate = b.mate || ""; bird.rides = b.rides || ""; bird.sad = Boolean(b.sad); }
       if (this.show?.prey !== bird) bird.alien = b.alien;   // only green once the UFO lets go
     }
     const { duel, fox, bus, snipe, police = [], shows = [] } = data || {};
@@ -71,13 +72,13 @@ export class Flock {
 
   /** One scene after the other, and not in the middle of something else. */
   nextShow() {
-    const s = this.shows[0], names = s.what === "wedding" ? s.names : [s.name], late = this.t - s.since;
+    const s = this.shows[0], names = s.names || [s.name], late = this.t - s.since;
     if (late > 30) { this.shows.shift(); return; }
     if (names.some((name) => this.birds.has(name) && this.taken(this.birds.get(name)))) return;
     if (late < 14 && (this.hunt || this.duel || this.police || this.bus)) return;
     this.shows.shift();
-    const birds = names.map((name) => this.call(name));
-    this.show = s.what === "wedding" ? new Wedding(this, ...birds) : s.what === "star" ? new Star(this, birds[0], s.text) : new Ufo(this, birds[0]);
+    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge }[s.what];
+    if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s.text);
   }
 
   startDuel(duel) {
@@ -457,7 +458,7 @@ export class Flock {
       for (const other of this.birds.values()) if (other !== bird && Math.abs(other.x - bird.x) < 95 * this.scale) bird.x = clamp(bird.x + (Math.sign(bird.x - other.x) || (bird.name < other.name ? 1 : -1)) * 45 * dt, 70, W - 70);
       return;
     }
-    if (this.follows(bird, dt)) return;
+    if (this.carried(bird) || this.follows(bird, dt)) return;
     if (bird.leaves) bird.target = bird.x < W / 2 ? -90 : W + 90;
     else if (bird.x > 70 && bird.x < W - 70 && (bird.sleeps || bird.danceUntil > this.t || bird.rest > this.t)) return;
     const way = bird.target - bird.x;
@@ -465,6 +466,14 @@ export class Flock {
     bird.dir = Math.sign(way) || 1;
     bird.x += bird.dir * Math.min(Math.abs(way), bird.speed * (bird.leaves ? 2 : 1) * dt);
     if (Math.abs(way) < 3) { bird.rest = this.t + rand(1.5, 7); bird.target = rand(110, W - 110); }
+  }
+
+  /** During an affair it sits on somebody else's back. */
+  carried(bird) {
+    const other = bird.rides && this.birds.get(bird.rides);
+    if (!other || bird.leaves || other.leaves || this.taken(other)) return false;
+    Object.assign(bird, { x: other.x, dir: other.dir, hop: BACK + (bird.lane - other.lane) * 6 / this.scale });
+    return true;
   }
 
   /** The other half of a couple, if both of them are out for a walk. */
@@ -491,6 +500,13 @@ export class Flock {
   drawCouples(ctx) {
     const s = this.scale, y = GROUND - 38 * s;
     for (const bird of this.birds.values()) {
+      if (bird.held || bird.leaves) continue;
+      if (bird.sad) this.emoji(ctx, "💔", bird.x + bird.dir * 42 * s, GROUND - 100 * s, (30 + Math.sin(this.t * 4) * 3) * s);
+      if (bird.rides && bird.hop > 30) for (let i = 0; i < 3; i++) {
+        const k = (this.t * 0.5 + i / 3) % 1;
+        ctx.globalAlpha = Math.sin(k * Math.PI); this.emoji(ctx, "❤️", bird.x + Math.sin(k * 7 + i * 2) * 34 * s, GROUND - (110 + k * 90) * s, 26 * s);
+      }
+      ctx.globalAlpha = 1;
       const mate = this.partner(bird);
       if (!mate || bird.name < mate.name || this.party || Math.abs(mate.x - bird.x) > 95 * s) continue;
       const x = (bird.x + mate.x) / 2;
@@ -528,7 +544,9 @@ export class Flock {
     if (this.show) this.show.back(ctx);
     for (const guest of this.guests) if (this.t > guest.until) guest.leaves = true;
     const cops = this.police ? this.police.cops.slice(0, this.police.out) : [];
-    const all = [...this.birds.values(), ...this.guests, ...cops].filter((b) => !b.inside).sort((a, b) => a.lane - b.lane);
+    const all = [...this.birds.values(), ...this.guests, ...cops].filter((b) => !b.inside).sort((a, b) => a.lane - b.lane || 0);
+    const above = all.filter((b) => b.hop > 30 && (b.rides || this.show?.cheat === b || this.show?.mate === b));   // sits on somebody: drawn after them
+    if (above.length) all.sort((a, b) => above.includes(a) - above.includes(b));
     for (const bird of all) {
       if (!fighters.includes(bird) && this.fox?.prey !== bird && !bird.held && !cops.includes(bird)) { bird.hop = 0; this.walk(bird, dt); }
       this.drawBird(ctx, bird, dt);
@@ -585,7 +603,7 @@ export class Flock {
 
   drawBird(ctx, bird, dt) {
     const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
-    const hats = [...bird.hats.filter((h) => h !== "krone" || !bird.dress), bird.dress, bird.alien && "fühler"], hat = ["krone", "polizei", "zylinder", "pfarrer"].some((h) => hats.includes(h));
+    const hats = [...bird.hats.filter((h) => h !== "krone" || !bird.dress), bird.dress, bird.alien && "fühler"], hat = ["krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h));
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
@@ -675,6 +693,9 @@ export class Flock {
       ctx.fillStyle = "#17171f"; ctx.beginPath(); ctx.ellipse(18, -71, 25, 4.5, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(18, -72, 13, Math.PI, 0); ctx.fill();
       ctx.beginPath(); ctx.moveTo(5, -44); ctx.lineTo(29, -44); ctx.lineTo(27, -24); ctx.quadraticCurveTo(0, -10, -24, -18); ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.fillRect(14, -47, 15, 6);
+    }
+    if (hats.includes("stahlhelm")) {
+      ctx.fillStyle = "#4d5a30"; ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-1, -64); ctx.quadraticCurveTo(0, -90, 19, -90); ctx.quadraticCurveTo(36, -88, 38, -68); ctx.quadraticCurveTo(18, -74, -1, -64); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     if (hats.includes("fühler")) {
       ctx.lineCap = "round";

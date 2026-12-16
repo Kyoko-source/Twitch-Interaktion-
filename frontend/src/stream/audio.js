@@ -4,7 +4,7 @@ import { DerbyAudio } from "../horses/audio.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
-const LOUD = ["shot", "charge", "ion", "shield"];
+const LOUD = ["shot", "charge", "ion", "shield", "cannon"];
 
 export class StreamAudio extends DerbyAudio {
   constructor() {
@@ -115,6 +115,18 @@ export class StreamAudio extends DerbyAudio {
       case "alien": for (let i = 0; i < 18; i++) this.sweep(rand(500, 2600), rand(400, 3000), 0.1, { type: "square", gain: 0.05, delay: i * 0.13 }); break;
       case "throw": this.sweep(1500, 220, 0.7, { gain: 0.3 }); break;
       case "boing": this.sweep(140, 420, 0.12, { type: "triangle", gain: 0.45 }); this.sweep(420, 150, 0.3, { type: "triangle", gain: 0.35, delay: 0.12 }); break;
+      case "affair": { const t = this.ctx.currentTime; for (const [i, f] of [233, 262, 294, 349, 392, 349, 466].entries()) this.tone(f, t + i * 0.22, i === 6 ? 1.3 : 0.2, { type: "sawtooth", gain: 0.13, cutoff: 1500, vibrato: i === 6 ? 8 : 0 }); break; }
+      case "tank": {   // engine and tracks, until it stands
+        this.loadLoud("cannon");
+        const t = this.ctx.currentTime;
+        for (const f of [41, 55, 82.5]) this.tone(f, t, 5, { type: "sawtooth", gain: 0.22, cutoff: 380, vibrato: 3 });
+        for (let i = 0; i < 44; i++) this.burst({ freq: rand(900, 1700), q: 4, gain: 0.35, dur: 0.05, delay: i * 0.11 });
+        break;
+      }
+      case "cannon-shot": this.loud("cannon"); break;
+      case "hock": this.burst({ freq: 420, q: 3, gain: 0.9, dur: 0.75, rate: 0.5 }); for (let i = 0; i < 16; i++) this.burst({ freq: rand(250, 700), q: 5, gain: 0.8, dur: 0.04, delay: 0.1 + i * 0.042 }); break;
+      case "spit": this.burst({ freq: 3200, q: 0.8, gain: 0.9, dur: 0.09 }); this.sweep(520, 160, 0.08, { gain: 0.3 }); this.burst({ freq: 700, gain: 0.7, dur: 0.12, delay: 0.4 }); break;
+      case "sad": this.sadTrombone(); break;
       case "boo": this.sweep(260, 520, 0.35, { type: "sawtooth", gain: 0.1 }); this.burst({ freq: 900, gain: 0.4, dur: 0.5 }); break;
       default: break;
     }

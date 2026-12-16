@@ -126,7 +126,9 @@ const SPLATS = Array.from({ length: 18 }, (_, i) => {
   const runs = [0, 1, 2].map((n) => [36 + n * 12 + odd(i * 3 + n) * 8, 26 + odd(i * 7 + n) * 44, 1.6 + odd(i + n * 9) * 2]);   // runs down the glass
   return { blob, drops, runs, style: { left: `${odd(i + 1) * 100}%`, top: `${odd(i + 40) * 82}%`, width: `${7 + odd(i + 80) * 17}vw`, animationDelay: `${(i % 6) * 0.07}s` } };
 });
-function News({ kind, a, b, name, text }) {
+function News({ kind, a, b, c, name, text }) {
+  if (kind === "affair") return <div className="scBounty"><p><b>{a}</b> geht mit <b>{c}</b> fremd! 💔<br /><i>{b}, schreib !rache</i></p></div>;
+  if (kind === "over") return <div className="scBounty"><p>Die Ehe von <b>{a}</b> und <b>{b}</b><br />ist <em>gescheitert</em> 💔</p></div>;
   if (kind === "wedding") return <div className="scBounty"><p><b>{a}</b> &amp; <b>{b}</b><br />haben geheiratet! 💍</p></div>;
   return <div className="scBounty"><p>⭐ <b>{name}</b> ⭐<br />{text}</p></div>;
 }
