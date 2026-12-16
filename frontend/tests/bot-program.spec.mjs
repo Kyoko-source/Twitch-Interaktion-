@@ -130,6 +130,7 @@ test("bot program: sign in, own commands, effects and settings", async ({ page, 
   await page.getByRole("button", { name: "hühner jetzt im Stream" }).click();
 
   await page.getByRole("button", { name: "Einstellungen" }).click();
+  await expect(page.getByRole("button", { name: /^Follower/ })).toBeVisible();
   await page.getByRole("button", { name: /^Subs/ }).click();
   await page.getByRole("button", { name: /^5 Minuten/ }).click();
   await expect(page.getByRole("button", { name: /^5 Minuten/ })).toHaveAttribute("aria-pressed", "true");

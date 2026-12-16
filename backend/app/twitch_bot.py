@@ -57,8 +57,9 @@ EFFECTS: dict[str, tuple[str, int, str]] = {
     "countdown": ("countdown", 5, "⏱️"),
 }
 ADS = {"marelle": "marelle-trailer", "afterplay": "after-play"}
-WHO = {"alle": 0, "subs": 1, "vips": 2, "mods": 3}
-WHO_TEXT = {"alle": "alle", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
+WHO = {"alle": 0, "follower": 0.5, "subs": 1, "vips": 2, "mods": 3}
+WHO_TEXT = {"alle": "alle", "follower": "Follower, Subs, VIPs und Mods", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
+FOLLOWS = 3600   # seconds until the bot asks Twitch again whether somebody still follows
 SONG_MINUTES = 10   # longer songs are not accepted
 SKIP_AGAIN = 5   # seconds in which a second !skip does nothing
 SONG_AGAIN = 1800   # seconds until the same song may be wished for again
@@ -110,10 +111,11 @@ class Commands:
     def __init__(self, store: Store, fire: Callable[..., Any], say: Callable[[str], None],
                  sounds: Callable[[], list[dict]], clock: Callable[[], float] = time.monotonic,
                  delete: Callable[[str], bool] = lambda _: False, shoutout: Callable[[str], str] = lambda _: "",
-                 songs: Spotify | None = None):
+                 songs: Spotify | None = None, follows: Callable[[str], bool] = lambda _: False):
         self.store, self.fire_event, self.say, self.sounds, self.clock = store, fire, say, sounds, clock
         self.settings, self.who = store.settings(), ""
         self.login = self.user = ""
+        self.ask_follows, self.followers = follows, {}   # user -> when Twitch last said yes
         self.stats = Stats(store)
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock, stats=self.stats)
         self.songs = songs
@@ -245,10 +247,29 @@ class Commands:
         for line in lines():
             self.say(line)
 
+    def may(self, user_id: str, level: int, who: str) -> bool:
+        """Whether somebody belongs to the group that is allowed to do this."""
+        if level >= WHO[who]:
+            return True
+        if who != "follower":
+            return False
+        now = self.clock()
+        if now - self.followers.get(user_id, float("-inf")) < FOLLOWS:
+            return True
+        try:
+            if self.ask_follows(user_id):
+                self.followers = {**{u: t for u, t in self.followers.items() if now - t < FOLLOWS}, user_id: now}
+                return True
+        except (requests.RequestException, NotReady) as error:
+            log(f"Nicht erfahren, ob jemand folgt: {error}")
+            return False
+        self.info("follow", 0, lambda: [f"@{self.who} das dürfen nur Follower. Folge dem Kanal, dann geht es sofort."])
+        return False
+
     def allowed(self, user_id: str, level: int) -> bool:
         now = self.clock()
         if level < 3:
-            if level < WHO[self.settings["who"]]:
+            if not self.may(user_id, level, self.settings["who"]):
                 return False
             wait = max(self.last_effect + GAP, self.last_by_user.get(user_id, float("-inf")) + self.settings["pause"]) - now
             if wait > 0:
@@ -284,7 +305,7 @@ class Commands:
         """!tts TEXT is read aloud on stream."""
         now = self.clock()
         if level < 3:
-            if level < WHO[self.settings["tts"]["who"]]:
+            if not self.may(user_id, level, self.settings["tts"]["who"]):
                 return
             wait = self.last_tts.get(user_id, float("-inf")) + TTS_PAUSE - now
             if wait > 0:
@@ -309,7 +330,7 @@ class Commands:
                 self.info("song", level, self.playing)
                 return
             if level < 3:
-                if level < WHO[rules["who"]]:
+                if not self.may(user_id, level, rules["who"]):
                     return
                 wait = self.last_song.get(user_id, float("-inf")) - now
                 if wait > 0:
@@ -438,7 +459,7 @@ class Commands:
         elif len(words) == 2 and words[0] == "pause" and words[1].isascii() and words[1].isdigit():
             new["pause"] = min(int(words[1]), 3600)
         elif words:
-            self.say("So geht's: !bot an · !bot aus · !bot alle / subs / vips / mods (wer darf) · !bot pause 60 (Sekunden pro Person)")
+            self.say("So geht's: !bot an · !bot aus · !bot alle / follower / subs / vips / mods (wer darf) · !bot pause 60 (Sekunden pro Person)")
             return
         s = self.store.change(lambda old: old.update(new)) if new else self.settings
         self.say(f"Bot ist {'an' if s['on'] else 'aus'}. Effekte dürfen: {WHO_TEXT[s['who']]}, jede Person alle {s['pause']} Sekunden.")
@@ -559,7 +580,7 @@ def serve(twitch: Twitch) -> None:
     twitch.find_channel(channel)
     if not chat and twitch.user_id != twitch.channel_id:
         raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
-    commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store))
+    commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store), follows=twitch.follows)
     handle = on_chat if chat else on_redemption
     rewards = RewardSync(twitch, EFFECTS, sound_list)
     tick = (lambda: chat_tick(twitch, commands)) if chat else (lambda: channel_tick(twitch, commands, rewards))

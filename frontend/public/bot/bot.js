@@ -273,7 +273,7 @@ function pageSettings() {
     el("h1", {}, "Einstellungen"),
     el("p", { className: "soft" }, "Gilt sofort, ohne Neustart."),
     el("div", { className: "card" }, el("h2", {}, "Wer darf Effekte und Sounds auslösen?"), el("div", { className: "choices" },
-      choice(state.who === "alle", "Alle", "jeder im Chat", { who: "alle" }), choice(state.who === "subs", "Subs", "dazu VIPs und Mods", { who: "subs" }),
+      choice(state.who === "alle", "Alle", "jeder im Chat", { who: "alle" }), choice(state.who === "follower", "Follower", "dazu Subs, VIPs, Mods", { who: "follower" }), choice(state.who === "subs", "Subs", "dazu VIPs und Mods", { who: "subs" }),
       choice(state.who === "vips", "VIPs", "dazu Mods", { who: "vips" }), choice(state.who === "mods", "Mods", "nur Mods", { who: "mods" }))),
     el("div", { className: "card" }, el("h2", {}, "Wie lange muss jeder danach warten?"), el("div", { className: "choices" },
       times.map(([seconds, label, hint]) => choice(state.pause === seconds, label, hint, { pause: seconds }))),

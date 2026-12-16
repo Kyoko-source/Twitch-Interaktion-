@@ -83,6 +83,25 @@ class CommandTests(unittest.TestCase):
         self.chat("!bot pause viel", level=3)
         self.assertIn("So geht's", self.said[-1])
 
+    def test_followers_only(self):
+        asked, following = [], {"fan"}
+        self.bot.ask_follows = lambda user: asked.append(user) or user in following
+        self.store.change(lambda s: (s.update(who="follower"), s["tts"].update(who="follower")))
+        self.chat("!pizza", "fan"); self.chat("!pizza", "fan"); self.chat("!pizza", "fremd"); self.chat("!pizza", "sub", 1)
+        self.assertEqual((len(self.fired), asked), (3, ["fan", "fremd"]), "asks once, and never for subs")
+        self.assertIn("nur Follower", self.said[-1])
+        following.add("fremd")
+        self.chat("!pizza", "fremd")
+        self.assertEqual(len(self.fired), 4, "works right after following")
+        self.chat("!bot follower", "mod", 3)
+        self.assertIn("Effekte dürfen: Follower", self.said[-1])
+
+        def broken(_):
+            raise twitch_bot.NotReady("weg")
+        self.bot.ask_follows = broken
+        self.chat("!pizza", "neu")
+        self.assertEqual(len(self.fired), 4)
+
     def test_own_text_commands(self):
         self.chat("!befehl neu Discord Komm vorbei: https://example.org/Abc", level=3)
         self.chat("!discord")

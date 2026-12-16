@@ -162,6 +162,9 @@ class Twitch:
             "type": kind, "version": version, "condition": {"broadcaster_user_id": self.channel_id, **condition},
             "transport": {"method": "websocket", "session_id": session}})
 
+    def follows(self, user: str) -> bool:
+        return bool(self.call("GET", "channels/followers", params={"broadcaster_id": self.channel_id, "user_id": user}).get("data"))
+
     def live(self) -> dict[str, Any] | None:
         """The running broadcast, or None."""
         return (self.call("GET", "streams", params={"user_id": self.channel_id}).get("data") or [None])[0]

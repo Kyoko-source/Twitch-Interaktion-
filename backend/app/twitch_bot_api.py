@@ -183,7 +183,7 @@ def logout(session: str = Depends(token)) -> dict[str, bool]:
 
 class Settings(BaseModel):
     on: bool | None = None
-    who: Literal["alle", "subs", "vips", "mods"] | None = None
+    who: Literal["alle", "follower", "subs", "vips", "mods"] | None = None
     pause: int | None = Field(default=None, ge=0, le=3600)
     corner: Literal["oben-links", "oben-rechts", "unten-links", "unten-rechts"] | None = None
 
@@ -245,13 +245,13 @@ class Guard(BaseModel):
 
 class Songs(BaseModel):
     on: bool
-    who: Literal["alle", "subs", "vips", "mods"]
+    who: Literal["alle", "follower", "subs", "vips", "mods"]
     pause: int = Field(ge=0, le=3600)
 
 
 class Tts(BaseModel):
     on: bool
-    who: Literal["alle", "subs", "vips", "mods"]
+    who: Literal["alle", "follower", "subs", "vips", "mods"]
     voice: Literal["kerstin", "thorsten"]
     volume: int = Field(ge=10, le=100)
     blocked: list[Annotated[str, Field(max_length=40)]] = Field(max_length=200)
