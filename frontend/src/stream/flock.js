@@ -6,6 +6,7 @@ import { Affair, BACK, Revenge } from "./flock-drama.js";
 import { Feast, Funeral } from "./flock-events.js";
 import { Families, Karaoke } from "./flock-family.js";
 import { Night, Nuke } from "./flock-finale.js";
+import { Train } from "./flock-train.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -36,12 +37,13 @@ export class Flock {
       }
       if (b.hat && bird.worn !== b.hat && !this.first) { bird.jumpAt = this.t; this.sound("pop"); }   // proudly shows the new one
       bird.worn = b.hat || ""; bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
+      bird.label = b.shield?.length ? `🛡️${b.shield.map((what) => (what === "fox" ? "🦊" : "🛸")).join("")} ${b.name}` : b.name;
       if (b.lurks && !bird.lurks && !this.first) this.sound("pop");
-      bird.lurks = Boolean(b.lurks);
+      bird.lurks = Boolean(b.lurks); bird.drunk = b.drunk || 0;
       const fights = this.duel && (this.duel.a === bird || this.duel.b === bird);
       if (!fights && b.name !== data.duel?.a && b.name !== data.duel?.b) bird.cup = b.cup;   // the cup must not give away who wins
       if (b.act && b.acted !== bird.acted) {
-        if (b.act === "tanz") bird.danceUntil = this.t + 4; else { bird.jumpAt = this.t; this.sound("pop"); }
+        if (b.act === "tanz") bird.danceUntil = this.t + 4; else if (b.act === "trinken") { bird.shotAt = this.t; this.sound("gulp"); } else { bird.jumpAt = this.t; this.sound("pop"); }
       }
       bird.acted = b.acted; if (!bird.held) { bird.mate = b.mate || ""; bird.rides = b.rides || ""; bird.sad = Boolean(b.sad); }
       if (this.show?.prey !== bird) bird.alien = b.alien;   // only green once the UFO lets go
@@ -100,7 +102,7 @@ export class Flock {
     if (names.some((name) => this.birds.has(name) && this.taken(this.birds.get(name)))) return;
     if (late < 14 && (this.hunt || this.duel || this.police || this.bus)) return;
     this.shows.shift();
-    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night }[s.what];
+    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night, train: Train }[s.what];
     if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s);
   }
 
@@ -650,6 +652,7 @@ export class Flock {
     ctx.scale(s * (rave ? (rave.turn ? -bird.dir : bird.dir) : dance && Math.sin(t * 4.5) > 0 ? -bird.dir : bird.dir), s);
     if (bird.spin) { ctx.translate(0, -40); ctx.rotate(bird.spin * bird.dir); ctx.translate(0, 40); }
     if (bird.tilt) ctx.rotate(bird.tilt);
+    if (bird.drunk > 1 && !bird.held && !rave) ctx.rotate(Math.sin(t * 2.4 + bird.step * 0.2) * 0.05 * Math.min(bird.drunk, 4));   // too many shots
     if (bird.fallen) { ctx.translate(0, -80); ctx.rotate(Math.PI * 0.95); }
     if (rave?.head !== undefined) { ctx.translate(0, -76); ctx.rotate(Math.PI); ctx.scale(rave.head, 1); }
     if (rave?.spin) { ctx.translate(0, -40); ctx.rotate(rave.spin); ctx.translate(0, 40); }
@@ -687,6 +690,7 @@ export class Flock {
     if (bird.lurks && asleep) this.drawBlanket(ctx, bird);
     if (bird.bag) this.emoji(ctx, "🧳", 42, -15, 30);
     if (bird.sings && bird.lift) this.karaoke.drawMic(ctx);
+    if (t - (bird.shotAt ?? -9) < 1.4) { ctx.save(); ctx.translate(44, -64); ctx.rotate(-0.9 + Math.sin(t * 14) * 0.05); this.emoji(ctx, "🥃", 0, 0, 24); ctx.restore(); }   // "!trinken"
     if (rave?.drink) {
       ctx.save();
       if (rave.drinks) { ctx.translate(46, -66); ctx.rotate(-0.75 + Math.sin(t * 14) * 0.06); } else { ctx.translate(36, -30); ctx.rotate(Math.sin(t * 8) * 0.25); }
@@ -695,7 +699,7 @@ export class Flock {
     ctx.restore();
     if (rave?.cheer && !bird.guest) this.write(ctx, rave.cheer, at + bird.dir * 46 * s, y - 112 * s, 25, "#ffe25f");
     if (bird.cup) this.emoji(ctx, "🏆", bird.x - bird.dir * 44 * s, y - 20 * s, 32 * s);
-    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.name, bird.x, y - ((bought ? 110 : hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
+    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.label || bird.name, bird.x, y - ((bought ? 110 : hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
     if (asleep) {
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.45 + i / 3 + bird.lane / 5) % 1;

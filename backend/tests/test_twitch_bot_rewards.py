@@ -81,6 +81,13 @@ class RewardTests(unittest.TestCase):
         self.now += 700
         self.assertEqual(self.tick(lambda s: s["rewards"].pop(known)), [("change", "🍕 Pizza", 60)], "a left-over reward is taken over, not doubled")
 
+    def test_shields(self):
+        self.assertEqual(sorted(self.tick(lambda s: s["flock"].update(on=True))), [("add", "🛸 UFO-Schutz (20 Min.)", 100, 0), ("add", "🦊 Fuchs-Schutz (20 Min.)", 100, 0)])
+        self.assertEqual({r["action"]: r["cost"] for r in self.store.settings()["rewards"].values()}, {"tts": 1, "schutzfuchs": 100, "schutzufo": 100})
+        self.sounds = []; self.assertEqual(len([x for x in self.tick(lambda s: s["fx"].update(points=True)) if x[0] == "add"]), 3, "effects still cost one point")
+        self.assertEqual(self.tick(lambda s: s["flock"].update(ufo=False)), [("remove", "🛸 UFO-Schutz (20 Min.)")])
+        self.assertEqual(self.tick(lambda s: s["flock"].update(shield=False)), [("remove", "🦊 Fuchs-Schutz (20 Min.)")])
+
     def test_full(self):
         for n in range(46):
             self.twitch.list[f"x{n + 10}"] = {"id": f"x{n + 10}", "title": str(n)}

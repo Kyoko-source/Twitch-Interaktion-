@@ -148,7 +148,7 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 
 /* Chickens of the chat bot: a strip at the bottom, behind the boards */
 .scBig { position: absolute; inset: 0; z-index: 0; width: 100vw; height: 100vh; }
-.scBig.nuke { z-index: 2; }
+.scBig.nuke, .scBig.train { z-index: 2; }
 .scFlock { position: absolute; left: 0; bottom: 0; z-index: 0; width: 100vw; height: 23.958vw; }
 
 /* Emote combo */

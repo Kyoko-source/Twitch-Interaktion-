@@ -32,11 +32,11 @@ from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget,
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import link as link_discord, unlink as unlink_discord, watch_discord
-from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock, good_morning, good_night
+from .twitch_bot_flock import Combo, Flock, emotes_in, protect, watch_flock, good_morning, good_night
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_quiet import Quiet
 from .twitch_bot_recap import raid_text, recap_add, recap_drop, recap_forget, recap_game, recap_text, star_text
-from .twitch_bot_rewards import RewardSync
+from .twitch_bot_rewards import SHIELDS, RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
 from .twitch_bot_spotify import SongProblem, Spotify, title
@@ -81,7 +81,7 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht",
+            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden"}
 
 
@@ -236,7 +236,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei", "nuklear") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei", "nuklear", "trinken") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "lurk" and self.settings["flock"]["on"]:
             self.flock.lurk(user_id)
@@ -321,7 +321,7 @@ class Commands:
         return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
-                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" if s["flock"]["on"] else "")
+                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" + (", !trinken" if s["flock"]["drink"] else "") if s["flock"]["on"] else "")
                            + (" · Hüte fürs Huhn: !körner und !hüte" if s["flock"]["on"] and s["hats"]["on"] else "")
                            + (" · Was war los? !verpasst" if s["recap"]["on"] else "")
                            + (" · Torte zum Geburtstag: !geburtstag 14.3." if s["birthdays"]["on"] else "")
@@ -492,9 +492,13 @@ class Commands:
             self.flock.boo(user_id, self.who)
         elif word == "liebe":
             self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
-        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei", "nuklear"):
+        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei", "nuklear", "trinken"):
             rules = self.settings["flock"]
-            if word == "nuklear":
+            if word == "trinken":
+                if not rules["drink"]:
+                    return
+                problem = self.flock.drink(rules, user_id, self.who, rest)
+            elif word == "nuklear":
                 if not rules["nuke"]:
                     return
                 problem = self.flock.nuke(rules, user_id, self.who)
@@ -795,6 +799,10 @@ def on_redemption(event: dict[str, Any], twitch: Twitch, commands: Commands) -> 
                 done = True
             except (TtsProblem, VideoProblem) as problem:
                 log(f"Nicht eingelöst, Punkte zurück: {problem}")
+        elif settings["on"] and mine["action"] in SHIELDS:
+            done = protect(commands.store, SHIELDS[mine["action"]][0], event.get("user_id") or "", who, time.time())
+            if done:
+                commands.store.add_log(who, mine["title"])
         elif settings["on"]:
             done = commands.play(mine["action"], who, "🎁 ")
         if done:

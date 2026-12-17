@@ -20,7 +20,7 @@ function commandList() {
     ["🐔 Hühner", [
       ["!tanz", "Dein Huhn tanzt.", "alle", chickens], ["!spring", "Dein Huhn springt.", "alle", chickens],
       ["!lurk", "Dein Huhn schläft unter einer Decke, bis du wieder schreibst.", "alle", chickens],
-      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!nuklear", "Ein zufälliges Huhn wird riesengroß und explodiert.", "alle", chickens || (!s.flock.nuke && "Nuklear ist aus")], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
+      ["!duell @NAME", "Dein Huhn kämpft gegen ein anderes.", "alle", chickens], ["!snipe @NAME", "Ein Jäger schießt das Huhn ab, dazu gibt es 10 Sekunden Timeout. Vorsicht bei Mods!", "alle", chickens], ["!nuklear", "Ein zufälliges Huhn wird riesengroß und explodiert.", "alle", chickens || (!s.flock.nuke && "Nuklear ist aus")], ["!trinken", "Dein Huhn trinkt einen Shot. Mit !trinken NAME stoßt ihr zusammen an. Fünf zu schnell hintereinander, und es kommt der Zug.", "alle", chickens || (!s.flock.drink && "Trinken ist aus")], ["!heirate @NAME", "Macht einen Heiratsantrag.", "alle", chickens], ["!ja", "Nimmt einen Antrag an.", "alle", chickens],
       ["!nein", "Lehnt einen Antrag ab.", "alle", chickens], ["!scheidung", "Beendet deine Ehe.", "alle", chickens],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],
       ["!ei", "Ihr legt ein Ei. Schreibt der Chat genug, schlüpft ein Küken. Nur für Verheiratete.", "alle", chickens],

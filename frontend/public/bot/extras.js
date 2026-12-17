@@ -74,7 +74,7 @@ const pick = (title, chosen, options, save) => el("div", { className: "card" }, 
 
 // Chicken scenes that can be started at once, also from the Streamdeck: [what, emoji, name, message]
 const SCENES = [["wedding", "💒", "Hochzeit", "Die Hochzeit beginnt gleich"], ["affair", "💔", "Fremdgehen", "Gleich gibt es einen Skandal"], ["revenge", "💥", "Rache", "Der Panzer rollt an"], ["egg", "🥚", "Ei und Küken", "Gleich liegt da ein Ei"],
-  ["karaoke", "🎤", "Karaoke", "Das Testhuhn singt gleich"], ["nuke", "☢️", "Nuklear", "Geh in Deckung!"], ["star", "⭐", "Sub-Feier", "Die Feier beginnt gleich"], ["bits", "💎", "Bits-Regen", "Gleich regnet es Futter"],
+  ["karaoke", "🎤", "Karaoke", "Das Testhuhn singt gleich"], ["nuke", "☢️", "Nuklear", "Geh in Deckung!"], ["train", "🚂", "Betrunken", "Gleich kommt der Zug"], ["star", "⭐", "Sub-Feier", "Die Feier beginnt gleich"], ["bits", "💎", "Bits-Regen", "Gleich regnet es Futter"],
   ["funeral", "⚰️", "Beerdigung", "Die Sargträger kommen gleich"], ["ufo", "🛸", "UFO", "Das UFO kommt gleich"], ["bus", "🚌", "Raid-Bus", "Der Bus kommt gleich"], ["snipe", "🎯", "Jäger", "Der Jäger kommt gleich"],
   ["ion", "🛡️", "Mod-Schutz", "Gleich kommt der Ionenstrahl"], ["police", "🚓", "Polizei", "Die Polizei holt gleich ein Testhuhn"], ["fox", "🦊", "Fuchs losschicken", "Der Fuchs schleicht sich an"]];
 const CORNERS = [["oben-links", "↖ Oben links"], ["oben-rechts", "↗ Oben rechts"], ["unten-links", "↙ Unten links"], ["unten-rechts", "↘ Unten rechts"]];
@@ -202,11 +202,11 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, shield: f.shield, drink: f.drink, drink_pause: f.drink_pause, drink_fast: f.drink_fast, train_pause: f.train_pause, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!lurk", "Das Huhn schläft unter einer Decke, bis die Person wieder schreibt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber."],
-      ["!nuklear", "Ein zufälliges Huhn piept, wird riesengroß und explodiert."],
+      ["!nuklear", "Ein zufälliges Huhn piept, wird riesengroß und explodiert."], ["!trinken", "Das Huhn trinkt einen Shot. Mit !trinken NAME stoßen zwei Hühner an."],
       ["!heirate @NAME", "Ein Antrag. Antwortet die Person mit !ja, gibt es eine Hochzeit, und beide laufen danach zusammen herum. !scheidung beendet die Ehe."],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist."],
       ["!ei", "Ein Ehepaar legt ein Ei. Nach 20 Nachrichten im Chat schlüpft ein Küken und läuft den beiden hinterher. Höchstens drei Küken pro Paar."],
@@ -237,6 +237,9 @@ const SUBPAGES = {
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt von allein")),
         el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Unter „Ausprobieren“ schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
         ),
+      el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.shield, "Schutz für Kanalpunkte", () => save({ shield: !f.shield })), el("h2", { className: "flat" }, "🛡️ Schutz für 100 Kanalpunkte")),
+        el("p", { className: "soft below" }, "Bei Twitch gibt es dann zwei Belohnungen: Fuchs-Schutz und UFO-Schutz. Jede schützt das eigene Huhn 20 Minuten lang, und neben dem Namen steht ein Schild. Der Bot legt die Belohnungen selbst an und nimmt sie weg, wenn du das hier ausschaltest."),
+        !state.points.connected && el("p", { className: "below" }, "Dafür müssen unter Extras die Kanalpunkte verbunden sein.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.timeout, "Echter Timeout", () => save({ timeout: !f.timeout })), el("h2", { className: "flat" }, "⏳ Echter Timeout")),
         el("p", { className: "soft below" }, "Vom Fuchs geschnappt: 2 Minuten. Vom Jäger erschossen: 10 Sekunden. Mods bekommen keinen.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.police, "Die Hühner-Polizei", () => save({ police: !f.police })), el("h2", { className: "grow flat" }, "🚓 Die Hühner-Polizei")),
@@ -248,6 +251,13 @@ const SUBPAGES = {
         el("p", { className: "soft below" }, "Mit !nuklear trifft es ein zufälliges Huhn. Es piept immer schneller, füllt den ganzen Bildschirm und explodiert. Einen Timeout gibt es dafür nicht. Die Pause gilt für alle zusammen, 0 heißt ohne Pause."),
         field("nuke_pause", "Wie viele Minuten Pause nach jedem !nuklear?", { type: "number", small: true }, String(f.nuke_pause)),
         saveRow("Speichern", () => save({ nuke_pause: Math.min(600, Math.max(0, Math.round(Number(value("nuke_pause", f.nuke_pause)) || 0))) }))),
+      el("div", { className: "card form" }, el("div", { className: "row" }, toggle(f.drink, "Trinken", () => save({ drink: !f.drink })), el("h2", { className: "flat" }, "🥃 !trinken")),
+        el("p", { className: "soft below" }, "Mit !trinken kippt das Huhn einen Shot, mit !trinken NAME stoßen zwei Hühner an. Wer 5 Shots hintereinander zu schnell trinkt, torkelt zum Rand, läuft die Wand hoch bis an die Decke, fällt herunter, überlebt und sagt „Puh, Glück gehabt!“. Dann rast ein riesiger Zug durch. Am Ende steht groß: Don't drink and drive."),
+        field("drink_pause", "Wie viele Sekunden muss jeder zwischen zwei Shots warten?", { type: "number", small: true }, String(f.drink_pause)),
+        field("drink_fast", "Ab wie vielen Sekunden Abstand ist ein Shot nicht mehr zu schnell?", { type: "number", small: true }, String(f.drink_fast)),
+        field("train_pause", "Wie viele Minuten Pause nach jedem Zug, für alle zusammen?", { type: "number", small: true }, String(f.train_pause)),
+        el("p", { className: "soft" }, "Kommt der fünfte Shot in der Zug-Pause, schläft das Huhn nur kurz im Stehen ein. 0 heißt ohne Pause."),
+        saveRow("Speichern", () => save({ drink_pause: Math.min(600, Math.max(0, Math.round(Number(value("drink_pause", f.drink_pause)) || 0))), drink_fast: Math.min(600, Math.max(5, Math.round(Number(value("drink_fast", f.drink_fast)) || 30))), train_pause: Math.min(600, Math.max(0, Math.round(Number(value("train_pause", f.train_pause)) || 0))) }))),
       f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
       f.ufo && choices("Wie oft kommt das UFO ungefähr?", "ufo_minutes", [[15, "Alle 15 Minuten"], [30, "Alle 30 Minuten"], [60, "Jede Stunde"]]),

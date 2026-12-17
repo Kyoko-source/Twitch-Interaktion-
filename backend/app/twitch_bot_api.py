@@ -29,6 +29,7 @@ from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stre
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import DiscordProblem, connect as connect_to_discord, disconnect as leave_discord, discord_overview, genuine, interact, places, send_paper, start_vote, stop_vote, test_post
 from .twitch_bot_discord_web import call as call_discord
+from .twitch_bot_rewards import SHIELDS
 from .twitch_bot_roles import sync_roles
 from .twitch_bot_trips import trip_test
 from .twitch_bot_vote import vote_show
@@ -313,7 +314,12 @@ class FlockRules(BaseModel):
     police: bool = True
     snipe_pause: int = Field(default=60, ge=0, le=3600)   # seconds from one !snipe to the next, for everybody together
     nuke: bool = True
+    shield: bool = True   # rewards that protect from the fox or the UFO
     nuke_pause: int = Field(default=10, ge=0, le=600)   # minutes from one !nuklear to the next, for everybody together
+    drink: bool = True   # "!trinken"
+    drink_pause: int = Field(default=5, ge=0, le=600)   # seconds per person from one shot to the next
+    drink_fast: int = Field(default=30, ge=5, le=600)   # a shot sooner than this after the one before counts as too fast
+    train_pause: int = Field(default=10, ge=0, le=600)   # minutes from one train to the next, for everybody together
     star: bool = True   # a new sub is carried through the picture
     funeral: bool = True   # for a chicken that was shot
     bits: bool = True      # it rains grain
@@ -379,7 +385,7 @@ class GameVote(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train"]
 
 
 class CinemaRules(BaseModel):
@@ -515,7 +521,7 @@ def state(session: str) -> dict[str, Any]:
                    "names": list(raffle.get("entries", {}).values()), "winner": raffle.get("winner", "")},
         "stats": settings["stats"], "tts": settings["tts"], "video": settings["video"],
         "fx": {**settings["fx"], "problem": s.get("fx_points").get("problem", ""),
-               "shown": sum(1 for r in settings["rewards"].values() if r.get("auto"))},
+               "shown": sum(1 for r in settings["rewards"].values() if r.get("auto") and r["action"] not in SHIELDS)},
         "ad": ad_now(s), "ads": [{"id": k, "label": v, "seconds": stream_control.LENGTHS[k]} for k, v in stream_control.VIDEOS.items()],
         "cinema": {**settings["cinema"], "hidden": [{"id": k, "title": v} for k, v in settings["cinema"]["hidden"].items()],
                    "run": cinema_on_stream(s.get("cinema")), "problem": s.get("cinema").get("problem", "")},
@@ -807,9 +813,9 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         store().edit("flock", lambda flock: flock.update(demo={"what": body.what, "at": time.time(), "id": secrets.token_hex(4)}))
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
-            raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
-    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits", "nuke"):
-        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "nuke": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
+            raise HTTPException(400, "Es ist gerade schon viel los, oder alle Hühner sind vor dem UFO geschützt.")
+    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits", "nuke", "train"):
+        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "nuke": {"name": "Testhuhn"}, "train": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
                 "wedding": {"names": ["Testhuhn", "Testhenne"]}}.get(body.what, {"names": ["Testhuhn", "Testhenne", "Testhahn"]})
         if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")

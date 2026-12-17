@@ -36,6 +36,49 @@ class FlockTests(unittest.TestCase):
         self.now += wait
         return flock.look(self.store, self.now, self.said.append, lambda user, *more: self.banned.append((user, *more) if more else user))
 
+    def test_shields_for_channel_points(self):
+        self.write("mia"); self.write("ben"); self.write("mod", level=3); settled = []
+        self.store.change(lambda s: s["rewards"].update(f={"title": "F", "cost": 100, "action": "schutzfuchs", "auto": True}, u={"title": "U", "cost": 100, "action": "schutzufo", "auto": True}))
+        twitch = SimpleNamespace(settle=lambda *args: settled.append(args[2]))
+
+        def redeem(reward, user):
+            with patch.object(twitch_bot.time, "time", lambda: self.now):
+                twitch_bot.on_redemption({"id": "x", "user_id": f"nr-{user}", "user_login": user, "user_name": user.title(), "reward": {"id": reward}}, twitch, self.bot)
+        redeem("f", "mia"); redeem("f", "mod"); self.assertEqual(settled, [True, False]); self.assertEqual(self.said, [])
+        self.look(); self.look(); self.assertEqual(len(self.said), 2); self.assertIn("@Mia dein Huhn ist jetzt 20 Minuten lang vor dem Fuchs", self.said[0]); self.assertIn("Punkte zurück", self.said[1])
+        self.assertEqual({n: b["shield"] for n, b in self.birds().items()}, {"Mia": ["fox"], "Ben": [], "Mod": []})
+        rules = self.store.settings()["flock"]
+        for _ in range(8):   # always Ben, never Mia
+            self.write("mia"); self.write("ben"); self.assertTrue(flock.fox_start(self.store, rules, self.now)); self.now += 26; self.assertEqual(flock.fox_bites(self.store, rules, self.now)["user"], "nr-ben"); self.now += 100
+        for user in ("mia", "ben", "mod", "mia"):
+            redeem("u", user)
+        self.look(); self.assertIn("40 Minuten lang vor dem UFO", self.said[-1]); self.write("mia"); self.assertFalse(flock.ufo(self.store, rules, self.now))
+        self.now += 1201; self.write("mia"); self.write("ben"); self.assertEqual(self.birds()["Mia"]["shield"], ["ufo"]); self.assertTrue(flock.ufo(self.store, rules, self.now))
+        self.assertEqual(self.store.get("flock")["shows"][-1]["name"], "Ben"); self.write("mia", "!vergissmich"); self.assertEqual(self.birds()["Mia"]["shield"], [])
+        self.store.change(lambda s: s["flock"].update(ufo=False)); redeem("u", "ben"); self.assertFalse(settled[-1])
+
+    def test_drinking_until_the_train_comes(self):
+        self.write("mia"); self.write("ben")
+        self.write("mia", "!trinken"); self.assertEqual(self.birds()["Mia"]["act"], "trinken"); self.assertEqual(self.birds()["Mia"]["drunk"], 1); self.assertEqual(self.said, [])
+        self.write("mia", "!trinken", wait=2); self.assertIn("schluckt noch", self.said[-1])
+        self.write("mia", "!trinken ben", wait=6); self.assertIn("Mia und Ben stoßen an", self.said[-1])
+        self.assertEqual((self.birds()["Mia"]["drunk"], self.birds()["Ben"]["drunk"]), (2, 1))
+        self.write("mia", "!trinken mia", wait=6); self.assertIn("allein geht auch", self.said[-1])
+        self.write("mia", "!trinken", wait=6); self.write("mia", "!trinken", wait=6); self.assertIn("Mia schwankt", self.said[-1])
+        self.write("mia", "!trinken", wait=6)
+        shows = self.store.get("flock")["shows"]; self.assertEqual((shows[-1]["what"], shows[-1]["name"]), ("train", "Mia")); self.assertIn("zu viel getrunken", self.said[-1])
+        self.now += 18; self.assertNotIn("Mia", self.birds())
+        self.now += 10; self.write("ben", "!trinken", wait=31)   # too slow: starts again
+        self.assertEqual(self.birds()["Ben"]["drunk"], 1)
+        for _ in range(4):
+            self.write("ben", "!trinken", wait=6)
+        self.assertIn("gerade fährt kein Zug", self.said[-1]); self.assertEqual(len(self.store.get("flock")["shows"]), 1)
+        self.store.change(lambda s: s["flock"].update(train_pause=0, drink_pause=0, drink_fast=60))
+        for _ in range(5):
+            self.write("ben", "!trinken", wait=1)
+        self.assertEqual(self.store.get("flock")["shows"][-1]["name"], "Ben")
+        self.store.change(lambda s: s["flock"].update(drink=False)); n = len(self.said); self.write("mia", "!trinken", wait=60); self.assertEqual(len(self.said), n)
+
     def test_hats_sleep_and_room(self):
         self.write("mod", level=3, sub=True); self.write("vip", level=2); self.write("sub", level=1); self.write("mia"); self.write("nightbot")
         self.assertEqual({n: b["hats"] for n, b in self.birds().items()}, {"Mod": ["krone", "brille"], "Vip": ["schal"], "Sub": ["brille"], "Mia": []})

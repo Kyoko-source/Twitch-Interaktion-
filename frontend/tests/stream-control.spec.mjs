@@ -168,6 +168,7 @@ test.describe("overlay", () => {
     ["bits", { name: "Fan<b>", bits: 1500 }, {}, "💎 Fan<b> 💎1.500 Bits – Futter für alle!"],
     ["nuke", { name: "Ben" }, {}, "☢️ NUKLEAR-ALARM ☢️Ben wird gleich explodieren!"],
     ["night", {}, {}, "🌙 Gute Nacht! 🌙Danke, dass ihr da wart! 💜"],
+    ["train", { name: "Ben" }, {}, ""],
     ["affair", { names: ["Mia<b>", "Ben", "Tom"] }, { rides: true }, "Mia<b> geht mit Tom fremd! 💔Ben, schreib !rache"],
     ["revenge", { names: ["Mia<b>", "Ben", "Tom"] }, {}, "Die Ehe von Ben und Mia<b>ist gescheitert 💔"],
   ]) test(`chickens: the scene "${what}" runs once and lets everybody go again`, async ({ page }) => {
@@ -182,12 +183,12 @@ test.describe("overlay", () => {
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
     fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
-    for (let i = 0; i < (SHOTS ? (["bits", "nuke", "night"].includes(what) ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    for (let i = 0; i < (SHOTS ? (["bits", "nuke", "night", "train"].includes(what) ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
     if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
     if (!SHOTS && !headline) await page.waitForTimeout(16000);
     fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
     await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 15000 });
-    await page.waitForTimeout(["bits", "nuke", "night"].includes(what) ? 22000 : 6000);
+    await page.waitForTimeout(["bits", "nuke", "night", "train"].includes(what) ? 22000 : 6000);
     for (let i = 0; i < 4; i++) { await shot(`${what}-z${i}`); await page.waitForTimeout(700); }
     fire.board({ flock: null });
     await page.waitForTimeout(1500);

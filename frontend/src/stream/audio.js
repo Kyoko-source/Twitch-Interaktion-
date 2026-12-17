@@ -119,6 +119,9 @@ export class StreamAudio extends DerbyAudio {
       case "beep": this.loadLoud("nuke"); this.tone(1480, this.ctx.currentTime, 0.1, { type: "square", gain: 0.2 }); break;
       case "beep-long": this.tone(1480, this.ctx.currentTime, 1.9, { type: "square", gain: 0.22 }); this.sweep(60, 340, 1.9, { type: "sawtooth", gain: 0.2 }); break;
       case "nuke": this.loud("nuke"); break;
+      case "gulp": this.sweep(320, 140, 0.12, { type: "sine", gain: 0.3 }); this.sweep(280, 120, 0.12, { type: "sine", gain: 0.25, delay: 0.2 }); break;
+      case "horn": for (const f of [311, 370, 466]) this.sweep(f, f * 0.97, 1.3, { type: "sawtooth", gain: 0.06 }); break;
+      case "train": for (const f of [311, 370, 466]) this.sweep(f * 1.06, f * 0.8, 1.5, { type: "sawtooth", gain: 0.05 }); this.burst({ freq: 160, type: "lowpass", gain: 0.9, dur: 1.8, rate: 0.5 }); break;
       case "birthday": {   // "Happy Birthday" like a music box: [pitch, beats]
         let t = this.ctx.currentTime + 0.1;
         for (const [f, beats] of [[392, 0.75], [392, 0.25], [440, 1], [392, 1], [523, 1], [494, 2], [392, 0.75], [392, 0.25], [440, 1], [392, 1], [587, 1], [523, 2],

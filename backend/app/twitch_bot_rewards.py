@@ -1,4 +1,5 @@
-"""Keeps one channel-point reward on Twitch for every effect and sound that is switched on.
+"""Keeps one channel-point reward on Twitch for every effect and sound that is switched on, and for the two
+shields that protect a chicken from the fox and the UFO.
 
 Switched off means deleted, not hidden: hidden rewards would still count towards Twitch's limit of 50
 per channel. Each reward has its own pause, and Twitch itself shows viewers the countdown.
@@ -16,16 +17,20 @@ from .twitch_bot_store import plain
 
 LIMIT, COST, PAUSE = 50, 1, 60
 RETRY, RECHECK = 60, 600   # seconds
+SHIELDS = {"schutzfuchs": ("fox", "🦊 Fuchs-Schutz (20 Min.)"), "schutzufo": ("ufo", "🛸 UFO-Schutz (20 Min.)")}   # action: from what, title
+SHIELD_COST = 100
 
 
 def wanted(settings: dict[str, Any], effects: dict[str, tuple], sounds: list[dict]) -> dict[str, dict[str, Any]]:
     """name -> title and pause of every reward that should be on Twitch."""
-    fx = settings["fx"]
+    fx, flock = settings["fx"], settings["flock"]
+    shields = {action: {"title": title, "cooldown": 0, "cost": SHIELD_COST} for action, (what, title) in SHIELDS.items()
+               if flock["on"] and flock["shield"] and flock[what]}
     if not fx["points"]:
-        return {}
+        return shields
     items = [(plain(word), word, e[2]) for word, e in effects.items()] + [(plain(s["label"]), s["label"], s.get("emoji", "")) for s in sounds]
-    return {name: {"title": f"{emoji} {label[:1].upper()}{label[1:]}".strip()[:45], "cooldown": fx["cooldowns"].get(name, PAUSE)}
-            for name, label, emoji in items if name not in settings["off"]}
+    return {**shields, **{name: {"title": f"{emoji} {label[:1].upper()}{label[1:]}".strip()[:45], "cooldown": fx["cooldowns"].get(name, PAUSE)}
+            for name, label, emoji in items if name not in settings["off"]}}
 
 
 class RewardSync:
@@ -37,7 +42,7 @@ class RewardSync:
     def tick(self) -> None:
         settings, sounds = self.store.settings(), self.sounds()
         mine = {r["action"]: {"title": r["title"], "cooldown": r["cooldown"], "id": i} for i, r in settings["rewards"].items() if r.get("auto")}
-        if settings["fx"]["points"] and not sounds and any(name not in {plain(w) for w in self.effects} for name in mine):
+        if settings["fx"]["points"] and not sounds and any(name not in {*SHIELDS, *(plain(w) for w in self.effects)} for name in mine):
             return   # the sound list is only unreachable for a moment: keep the rewards
         goal = wanted(settings, self.effects, sounds)
         if not goal and not mine:
@@ -92,17 +97,18 @@ class RewardSync:
         return ""
 
     def create(self, new: dict[str, Any]) -> str:
+        cost = new.get("cost", COST)
         try:
-            return self.twitch.add_reward(new["title"], COST, pause=new["cooldown"])
+            return self.twitch.add_reward(new["title"], cost, pause=new["cooldown"])
         except NotReady as error:
             if "DUPLICATE" not in str(error):
                 raise
         new["title"] = f"{new['title'][:39]} (Bot)"   # somebody else's reward already has this name
-        return self.twitch.add_reward(new["title"], COST, pause=new["cooldown"])
+        return self.twitch.add_reward(new["title"], cost, pause=new["cooldown"])
 
     def remember(self, reward: str, name: str, new: dict[str, Any]) -> None:
         self.store.change(lambda s: s["rewards"].update({reward: {
-            "title": new["title"], "cost": COST, "action": name, "auto": True, "cooldown": new["cooldown"]}}))
+            "title": new["title"], "cost": new.get("cost", COST), "action": name, "auto": True, "cooldown": new["cooldown"]}}))
 
     def forget(self, reward: str) -> None:
         self.store.change(lambda s: s["rewards"].pop(reward, None))
