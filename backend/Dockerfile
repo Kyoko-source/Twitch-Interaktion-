@@ -6,8 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+COPY requirements.txt requirements-bot.txt ./
+RUN pip install --upgrade pip && pip install -r requirements.txt -r requirements-bot.txt
 
 COPY app ./app
 

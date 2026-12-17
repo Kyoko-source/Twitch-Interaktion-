@@ -1,14 +1,13 @@
 """Trips, trading cards, the vote, roles and the weekly paper on Discord."""
 import json
-import random
 import time
 import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from app import stream_control, twitch_bot_api, twitch_bot_cards as cards, twitch_bot_discord as discord, twitch_bot_hats as hats, twitch_bot_paper as paper, twitch_bot_recap as recap   # noqa: F401
-from app import twitch_bot_roles as roles, twitch_bot_trips as trips, twitch_bot_vote as vote
+from app import stream_control, twitch_bot_api, twitch_bot_cards as cards, twitch_bot_discord as discord, twitch_bot_hats as hats, twitch_bot_paper as paper   # noqa: F401
+from app import twitch_bot_roles as roles, twitch_bot_shots as shots, twitch_bot_trips as trips, twitch_bot_vote as vote
 from app.twitch_bot_discord import DiscordProblem
 from app.twitch_bot_show import overlay
 from app.twitch_bot_stats import TZ
@@ -113,54 +112,79 @@ class FunTests(unittest.TestCase):
         with cards.table(self.store) as db:
             return cards.mine(db, user, book)
 
-    def test_pack_and_pictures(self):
-        self.join(); pack = self.ask("päckchen")["data"]["embeds"]
-        self.assertEqual(len(pack), 4); self.assertEqual(len({e["url"] for e in pack}), 1); self.assertEqual(pack[0]["description"].count("neu!"), 4)
-        self.assertEqual(sum(self.have("nr-mia").values()), 4); self.assertIn("in 20 Std.", self.ask("päckchen")["data"]["content"])
-        self.now += 73000; self.ask("päckchen"); self.assertEqual(sum(self.have("nr-mia").values()), 8)
+    def stream(self, number, pictures=10, dark=()):
+        """A broadcast during which the bot takes pictures; when it is over, the cards are made."""
+        from PIL import Image
+        import io
+
+        def get(url, **_):
+            colour = (20, 20, 20) if len(taken) in dark else None
+            picture = Image.new("RGB", (1920, 1080), colour) if colour else Image.effect_noise((1920, 1080), 60).convert("RGB")
+            out = io.BytesIO(); picture.save(out, "JPEG"); taken.append(url)
+            return type("Answer", (), {"status_code": 200, "content": out.getvalue()})()
+        taken = []
+        self.live(number=number); shots.shoot(self.store, self.now, get)
+        while len(taken) < pictures:
+            self.now += 901; shots.shoot(self.store, self.now, get)
+        self.assertIn("streamerin", taken[0])
+        self.now += 60; self.stats.on_air(None); shots.shoot(self.store, self.now, get)
+        return taken
+
+    def test_cards_from_the_stream(self):
+        self.join(); self.assertIn("Noch gibt es keine Karten", self.ask("päckchen")["data"]["content"])
+        self.live(number="s1"); self.assertIn("Gerade läuft ein Stream", self.ask("päckchen")["data"]["content"]); self.stats.on_air(None)
+        self.stream("s1", 11, dark={3})
+        made = shots.shots(self.store); self.assertEqual(len(made), 8); self.assertEqual(sorted(c["rarity"] for c in made).count("common"), 4)
+        self.assertEqual(len(list(shots.folder(self.store).iterdir())), 16, "the faces of the eight, and the eight cards")
+        self.assertTrue(all(c["title"] in shots.TITLES[c["rarity"]] for c in made))
+        pack = self.ask("päckchen")["data"]["embeds"]; self.assertEqual(len(pack), 4); self.assertEqual(pack[0]["description"].count("neu!"), 4)
+        self.assertTrue(all("/api/bot/karten/" in e["image"]["url"] for e in pack)); self.assertIn("LP ", pack[0]["description"]); self.assertIn("AGS ", pack[0]["description"])
+        self.assertIn("schon geöffnet", self.ask("päckchen")["data"]["content"]); self.assertEqual(sum(self.have("nr-mia").values()), 4)
+        self.assertIn("Stream vom", str(self.ask("karten")))
+        first = made[0]; self.assertTrue(twitch_bot_api.card_picture(first["file"]).body.startswith(b"\xff\xd8"))
+        self.assertTrue(shots.retitle(self.store, first["id"], "  Die   Neue  ")); again = shots.shots(self.store)[0]
+        self.assertEqual(again["title"], "Die Neue"); self.assertFalse((shots.folder(self.store) / f"{first['file']}.jpg").exists())
+        with self.assertRaises(Exception):
+            twitch_bot_api.card_picture("../twitch_bot")
+        overview = discord.discord_overview(self.store)["shots"]; self.assertEqual(len(overview["cards"]), 8); self.assertEqual(overview["crop"], [0, 0, 18.3, 22.2])
+        self.live(number="s2"); self.assertIn("Gerade läuft ein Stream", self.ask("päckchen")["data"]["content"])
+        self.stats.on_air(None); self.stream("s3", 3)   # too short for cards
+        self.assertEqual(len(shots.shots(self.store)), 8); self.assertEqual(len(list(shots.folder(self.store).iterdir())), 16)
+        self.join("d2", "ben"); self.assertEqual(len(self.ask("päckchen", "d2")["data"]["embeds"]), 4)
+        self.chat("mia", "!vergissmich"); self.assertEqual(self.have("nr-mia"), {}); self.assertIn("Verbinde zuerst", str(self.ask("päckchen")))
+
+    def test_old_cards_stay_in_the_album(self):
+        self.join(); self.store.set("card_series", {"list": [{"n": 1, "at": self.now, "birds": [{"user": "", "name": n} for n in cards.NOBODY], "moments": list(cards.MOMENTS)}]})
+        self.give("nr-mia", "b-1-0", "h-strohhut"); album = str(self.ask("karten"))
+        self.assertIn("Hühner, alte Serie 1: 1 von 6", album); self.assertIn("Hüte (alte Serie): 1 von 15", album)
+        self.assertEqual(cards.Book(self.store, self.now).current(), [])
         for what in cards.drawings():
             self.assertTrue((PUBLIC / "karten" / cards.drawing("karten", "-".join(what)).rsplit("/", 1)[1]).is_file(), what)
-        book, drawn = cards.Book(self.store, self.now), {"-".join(d) for d in cards.drawings()}
-        self.assertTrue({f"{c['art']}-{c['rarity']}" for c in book.cards.values()} <= drawn); self.assertEqual(len(book.current()), 27)
-        self.assertFalse(any(hats.HATS[h]["name"] in str(book.cards) for h in hats.SECRET))
-
-    def test_series(self):
-        self.join(); self.chat("streamerin", "hi"); self.chat("mia", "a"); self.chat("mia", "b"); self.bot.stats.flush()
-        self.live(); recap.recap_add(self.store, "🪩 Party von Mia"); recap.recap_add(self.store, "📊 langweilig"); recap.recap_add(self.store, "Keller gefunden", note=True)
-        self.look(); self.assertEqual(self.store.get("card_moments"), {}, "only when the stream is over")
-        self.now += 130; self.stats.on_air(None); self.look(); self.look()
-        book = cards.Book(self.store, self.now); names = [book.cards[f"{k}-1-{i}"]["name"] for k in "bm" for i in range(6)]
-        self.assertEqual(names[:3], ["🐔 Streamerin", "🐔 Mia", "🐔 Gockel Günther"]); self.assertEqual(set(names[6:8]), {"🪩 Party von Mia", "📌 Keller gefunden"}); self.assertEqual(len(set(names)), 12)
-        self.give("nr-mia", "b-1-0", "b-1-1"); self.now += 31 * 86400
-        book = cards.Book(self.store, self.now); self.assertIn("b-2-0", book.current()); self.assertNotIn("b-1-0", book.current()); self.assertIn("Serie 1: 2 von 6", str(self.ask("karten")))
-        self.give("nr-ben", "b-1-1"); self.chat("mia", "!vergissmich")
-        self.assertEqual(self.have("nr-mia"), {}); self.assertNotIn("Mia", str(self.store.get("card_series"))); self.assertIn("b-1-1", self.have("nr-ben"))
 
     def test_trade_completes_a_set(self):
-        self.two(); hat_cards = [f"h-{h}" for h in hats.SHOP]; self.give("nr-mia", *hat_cards[1:], hat_cards[1]); self.give("nr-ben", hat_cards[0])
+        self.two(); self.stream("s1", 9); ids = [c["id"] for c in shots.shots(self.store)]
+        self.give("nr-mia", *ids[1:], ids[1]); self.give("nr-ben", ids[0])
         event = {"type": 4, "guild_id": GUILD, "member": {"user": {"id": "d1"}}, "data": {"name": "tauschen", "options": [{"name": "person", "value": "d2"}, {"name": "gib", "value": "", "focused": True}]}}
-        offered = discord.interact(self.store, event, self.now)["data"]["choices"]; self.assertEqual((len(offered), offered[0]["value"]), (14, hat_cards[1])); self.assertIn("×2", offered[0]["name"])
-        event["data"]["options"][1:] = [{"name": "nimm", "value": "woll", "focused": True}]; self.assertEqual([c["value"] for c in discord.interact(self.store, event, self.now)["data"]["choices"]], ["h-wollmuetze"])
-        deal = {"person": "d2", "gib": hat_cards[1], "nimm": hat_cards[0]}
-        self.assertIn("aus der Liste", self.ask("tauschen", **{**deal, "nimm": hat_cards[5]})["data"]["content"]); self.assertIn("dir selbst", self.ask("tauschen", **{**deal, "person": "d1"})["data"]["content"])
+        offered = discord.interact(self.store, event, self.now)["data"]["choices"]; self.assertEqual((len(offered), offered[0]["value"]), (7, ids[1])); self.assertIn("×2", offered[0]["name"])
+        deal = {"person": "d2", "gib": ids[1], "nimm": ids[0]}
+        self.assertIn("aus der Liste", self.ask("tauschen", **{**deal, "nimm": ids[5]})["data"]["content"]); self.assertIn("dir selbst", self.ask("tauschen", **{**deal, "person": "d1"})["data"]["content"])
         answer = self.ask("tauschen", **deal)["data"]; yes, no = (b["custom_id"] for b in answer["components"][0]["components"]); self.assertEqual(answer["allowed_mentions"]["users"], ["d2"])
         self.assertIn("andere Person", self.press(yes, "d1")["data"]["content"]); self.join("d3", "kim"); self.assertIn("nicht für dich", self.press(no, "d3")["data"]["content"])
-        done = self.press(yes, "d2")["data"]["embeds"][0]["description"]; self.assertIn("Set komplett: Hüte!", done); self.assertIn("Hutturm", done)
-        self.assertEqual((self.have("nr-ben"), len(self.have("nr-mia"))), ({hat_cards[1]: 1}, 15)); self.assertEqual(hats.person(self.store, "nr-mia")["worn"], "hutturm")
+        grain = hats.person(self.store, "nr-mia")["grain"]
+        done = self.press(yes, "d2")["data"]["embeds"][0]["description"]; self.assertIn("Set komplett: Stream vom", done); self.assertIn("300 Körner", done)
+        self.assertEqual((self.have("nr-ben"), len(self.have("nr-mia"))), ({ids[1]: 1}, 8)); self.assertEqual(hats.person(self.store, "nr-mia")["grain"], grain + 300)
         self.assertIn("gilt nicht mehr", self.press(yes, "d2")["data"]["content"])
-        panel = hats.shop(self.store, "nr-mia"); self.assertEqual([h["name"] for h in panel["hats"][15:]], ["Hutturm"]); self.assertIn("nicht zu kaufen", self.ask("kaufen", hut="goldnest")["data"]["content"])
-        gone = self.ask("tauschen", **{**deal, "gib": hat_cards[3], "nimm": hat_cards[1]})["data"]["components"][0]["components"][1]["custom_id"]; self.assertIn("zurückgezogen", self.press(gone, "d1")["data"]["content"])
-        late = self.ask("tauschen", **{**deal, "gib": hat_cards[3], "nimm": hat_cards[1]})["data"]["components"][0]["components"][0]["custom_id"]; self.now += 90000; self.assertIn("gilt nicht mehr", self.press(late, "d2")["data"]["content"])
+        gone = self.ask("tauschen", **{**deal, "gib": ids[3], "nimm": ids[1]})["data"]["components"][0]["components"][1]["custom_id"]; self.assertIn("zurückgezogen", self.press(gone, "d1")["data"]["content"])
+        late = self.ask("tauschen", **{**deal, "gib": ids[3], "nimm": ids[1]})["data"]["components"][0]["components"][0]["custom_id"]; self.now += 90000; self.assertIn("gilt nicht mehr", self.press(late, "d2")["data"]["content"])
 
     def test_swap_until_everything_is_there(self):
-        self.join(); random.seed(4); self.assertNotIn("components", self.ask("karten")["data"]); self.assertIn("doppelte Karten", self.press("swap")["data"]["content"])
-        days = 0
-        while len(self.have("nr-mia")) < 27:
-            self.now += 73000; self.store.edit("card_series", lambda s: s["list"][-1].update(at=self.now)); self.ask("päckchen"); days += 1
-            while "components" in self.ask("karten")["data"] and len(self.have("nr-mia")) < 27:
-                before = sum(self.have("nr-mia").values()); self.press("swap"); self.assertEqual(sum(self.have("nr-mia").values()), before - 3)
-        self.assertLess(days, 30); self.assertEqual(set(hats.person(self.store, "nr-mia")["owned"]), {"hutturm", "goldnest", "filmklappe"})
-        self.give("nr-mia", *["h-strohhut"] * 5); self.assertIn("alle Karten", self.press("swap")["data"]["content"])
+        self.join(); self.stream("s1", 9); ids = [c["id"] for c in shots.shots(self.store)]
+        self.assertNotIn("components", self.ask("karten")["data"]); self.assertIn("doppelte Karten", self.press("swap")["data"]["content"])
+        self.give("nr-mia", *[ids[0]] * 9)
+        while "components" in self.ask("karten")["data"]:
+            before = sum(self.have("nr-mia").values()); self.assertIn("Neu im Album", str(self.press("swap"))); self.assertEqual(sum(self.have("nr-mia").values()), before - 3)
+        self.assertEqual(len(self.have("nr-mia")), 3)
+        self.give("nr-mia", *ids, *[ids[0]] * 4); answer = self.press("swap")["data"]; self.assertIn("alle Karten", answer.get("content"), answer)
 
     # ---- Vote ----
 

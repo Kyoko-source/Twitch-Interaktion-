@@ -39,7 +39,7 @@ async function server(page) {
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
-    discord: { trips: true, cards: true, roles: false, paper: false, friends: true, friends_count: { pairs: 3, friends: 2, enemies: 1 }, vote: { open: false, games: [], won: [], played: ["After Play", "Phasmophobia"] }, trip: { away: 2, waiting: 3 }, card: { collectors: 4, cards: 61 }, role: { regular: 3, hats: 1, duel: 1 }, announce: false, report: true, guild: "", channel: "", place: "", ping: "", connected: false, name: "", people: 0, problem: "", invite: "" },
+    discord: { trips: true, cards: true, roles: false, paper: false, friends: true, friends_count: { pairs: 3, friends: 2, enemies: 1 }, shots: { taking: 2, crop: [0, 0, 18.3, 22.2], cards: [{ id: "s1", title: "Die <b>Unbesiegbare", rarity: "legendary", lp: 180, ags: 95, image: "/bot/huhn/x.png" }] }, vote: { open: false, games: [], won: [], played: ["After Play", "Phasmophobia"] }, trip: { away: 2, waiting: 3 }, card: { collectors: 4, cards: 61 }, role: { regular: 3, hats: 1, duel: 1 }, announce: false, report: true, guild: "", channel: "", place: "", ping: "", connected: false, name: "", people: 0, problem: "", invite: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -1047,7 +1047,7 @@ test("bot program: connect Discord, choose the channel and whom to ping", async 
   await button("@Stream-Ping").click(); await expect(button("@Stream-Ping")).toHaveAttribute("aria-pressed", "true");
   await button("Testnachricht").click();
   await shot("discord-3");
-  const rules = { announce: false, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "", trips: true, cards: true, roles: false, paper: false, friends: true };
+  const rules = { announce: false, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "", trips: true, cards: true, roles: false, paper: false, friends: true, crop: [0, 0, 18.3, 22.2] };
   const ready = { ...rules, announce: true, ping: "100000000000000004" };
   expect(calls.filter(([, path]) => path !== "discord/places").slice(-4)).toEqual([
     ["PUT", "discord", rules], ["PUT", "discord", { ...rules, announce: true }], ["PUT", "discord", ready], ["POST", "discord/test", null]]);

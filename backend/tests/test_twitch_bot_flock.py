@@ -90,7 +90,7 @@ class FlockTests(unittest.TestCase):
         self.write("ben", "!wurst"); self.assertIn("Ben holt sich eine Wurst bei Mia", self.said[-1])
         self.write("ben", "!wurst", wait=10); self.assertIn("schon eine Wurst", self.said[-1])
         self.assertEqual(self.picture()["grill"]["eaters"], ["Ben"]); self.assertEqual(friends.friends_of(self.store, "nr-mia"), [("Ben", 3)])
-        self.write("ben", "!wurst"); n = len(self.said)
+        self.write("ben", "!wurst")
         for user in ("tom", "lea", "ben", "tom"):
             self.write(user, "!grillen", wait=4)
         self.assertIn("verdammt heiß", self.said[-1]); self.assertEqual(self.picture()["grill"]["heat"], 4)
@@ -104,7 +104,7 @@ class FlockTests(unittest.TestCase):
         self.store.edit("flock", lambda f: f["grill"]["eaters"].clear()); self.write("ben", "!wurst", wait=3)
         self.assertIn("😊 Ben und Tom sind jetzt Kumpels!", self.said)
         for _ in range(3):   # the hunter makes enemies
-            self.store.change(lambda s: s["flock"].update(snipe_pause=0)); self.now += 60; self.write("tom", "hi"); self.write("lea", f"!snipe tom")
+            self.store.change(lambda s: s["flock"].update(snipe_pause=0)); self.now += 60; self.write("tom", "hi"); self.write("lea", "!snipe tom")
         self.assertIn("😒 Lea und Tom können sich nicht mehr leiden!", self.said)
         self.write("tom", "!freunde", wait=30); self.assertEqual(self.said[-1], "@Tom 🤝 Ben (Freunde) · 😠 Lea (Feinde)")
         self.write("lea", "!vergissmich", wait=30); self.assertEqual(friends.friends_of(self.store, "nr-lea"), [])

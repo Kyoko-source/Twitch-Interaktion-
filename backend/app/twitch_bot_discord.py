@@ -18,7 +18,7 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from .twitch_bot_cards import album, answer_offer, card_overview, offer, open_pack, pick_card, remember_moments, swap
+from .twitch_bot_cards import album, answer_offer, card_overview, offer, open_pack, pick_card, swap
 from .twitch_bot_client import log
 from .twitch_bot_discord_web import GREY, HOME, PURPLE, DiscordProblem, Send, call, linked, links, mention, nonce, picture, reply, safe
 from .twitch_bot_flock import couple_of, how_long, partner
@@ -28,6 +28,7 @@ from .twitch_bot_hats import buy, give, person, table as hat_table, wear
 from .twitch_bot_paper import look_at_paper, print_paper
 from .twitch_bot_recap import long, recap_items, recap_text
 from .twitch_bot_roles import look_at_roles, roles_overview
+from .twitch_bot_shots import shoot, shots_overview
 from .twitch_bot_stats import Stats, some
 from .twitch_bot_store import Store, plain
 from .twitch_bot_trips import away, finds, set_out, tell_trips, trip_command, trip_overview, vote_story
@@ -53,7 +54,7 @@ COMMANDS: list[dict[str, Any]] = [{**c, "contexts": [0], "integration_types": [0
      "options": [option("hut", "Welcher Hut?", choices=[{"name": f"{HATS[h]['name']} · {HATS[h]['price']} Körner", "value": h} for h in SHOP])]},
     {"name": "hut", "description": "Setzt deinem Huhn einen von deinen Hüten auf", "options": [option("name", "Welcher Hut?", autocomplete=True)]},
     {"name": "expedition", "description": "Schickt dein Huhn auf eine Reise, auch wenn kein Stream läuft"},
-    {"name": "päckchen", "description": "Öffnet dein Päckchen mit vier Sammelkarten, einmal am Tag"},
+    {"name": "päckchen", "description": "Öffnet nach jedem Stream dein Päckchen mit vier Karten von Marelle"},
     {"name": "karten", "description": "Zeigt deine Sammelkarten oder die von jemand anderem", "options": [{"type": 6, "name": "person", "description": "Wessen Karten?"}]},
     {"name": "tauschen", "description": "Bietet jemandem eine Karte gegen eine andere an", "options": [
         {"type": 6, "name": "person", "description": "Mit wem?", "required": True}, option("gib", "Welche Karte gibst du her?", autocomplete=True), option("nimm", "Welche Karte möchtest du dafür?", autocomplete=True)]},
@@ -136,7 +137,7 @@ def discord_overview(store: Store) -> dict[str, Any]:
     with links(store) as db:
         people = db.execute("SELECT COUNT(*) FROM discord_link").fetchone()[0]
     return {"connected": bool(saved), "name": saved.get("name", ""), "people": people, "problem": store.get("discord_problem").get("text", ""),
-            "vote": vote_overview(store), "trip": trip_overview(store), "card": card_overview(store), "role": roles_overview(store), "friends_count": friends_overview(store),
+            "vote": vote_overview(store), "trip": trip_overview(store), "card": card_overview(store), "shots": shots_overview(store), "role": roles_overview(store), "friends_count": friends_overview(store),
             "invite": f"https://discord.com/oauth2/authorize?client_id={saved['app']}&scope=bot+applications.commands&permissions={RIGHTS}" if saved else ""}
 
 
@@ -458,7 +459,7 @@ def look_after(store: Store, now: float) -> str:
     """Everything that has to happen by itself. One thing that fails does not stop the others. Returns what is wrong."""
     saved, problem = store.get("discord"), ""
     for step in (offer_commands, lambda s: end_vote(s, now), lambda s: announce(s, now, call), lambda s: tell_trips(s, saved["token"], call, now),
-                 lambda s: look_at_roles(s, call, now), lambda s: look_at_paper(s, call, now), remember_moments, lambda s: tell_friends(s, saved["token"], call)) if saved else ():
+                 lambda s: look_at_roles(s, call, now), lambda s: look_at_paper(s, call, now), lambda s: shoot(s, now), lambda s: tell_friends(s, saved["token"], call)) if saved else ():
         try:
             step(store)
         except DiscordProblem as error:

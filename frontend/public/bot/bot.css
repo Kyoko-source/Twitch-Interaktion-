@@ -222,3 +222,6 @@ a.btn { display: inline-block; text-decoration: none; }
 .onTablet .fader input[type=range] { height: 56px; }
 .onTablet .fader input::-webkit-slider-runnable-track { height: 18px; border-radius: 9px; }
 .onTablet .fader input::-webkit-slider-thumb { width: 46px; height: 46px; margin-top: -14px; }
+.cardGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.cardShot { display: grid; gap: 6px; }
+.cardShot img, .cardTest img { max-width: 100%; height: auto; border-radius: 10px; }

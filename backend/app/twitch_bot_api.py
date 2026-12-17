@@ -5,6 +5,7 @@ channel itself and the bot account get in.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import secrets
@@ -41,6 +42,7 @@ from .twitch_bot_hats import NoEntry, buy, launch, overview as hats_overview, sa
 from .twitch_bot_quiet import put_question, talk_open, talk_start
 from .twitch_bot_recap import recap_add, recap_drop, recap_overview
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
+from .twitch_bot_shots import folder as shot_folder, retitle, try_out
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
 
@@ -382,6 +384,15 @@ class DiscordRules(BaseModel):
     roles: bool = False
     paper: bool = False
     friends: bool = True   # new best friends and arch enemies are posted
+    crop: list[float] = Field(default=[0, 0, 18.3, 22.2], min_length=4, max_length=4)   # where the camera is: left, top, width, height in percent
+
+
+class CardCrop(BaseModel):
+    crop: list[float] = Field(min_length=4, max_length=4)
+
+
+class CardTitle(BaseModel):
+    title: str = Field(min_length=1, max_length=40)
 
 
 class GameVote(BaseModel):
@@ -965,6 +976,35 @@ def show_game_vote(session: str = Depends(token)) -> dict[str, Any]:
 def send_paper_now(request: Request, session: str = Depends(token)) -> dict[str, Any]:
     ratelimit.hit(request, "bot-discord-test", 5, 60)
     ask_discord(send_paper)
+    return state(session)
+
+
+@router.get("/karten/{name}.jpg")
+def card_picture(name: str) -> Response:
+    """A card for Discord. The names are random, so nobody can guess the cards of a stream before the packs."""
+    if not re.fullmatch(r"[0-9a-f]{16}", name):
+        raise HTTPException(404)
+    path = shot_folder(store()) / f"{name}.jpg"
+    if not path.is_file():
+        raise HTTPException(404)
+    return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+@router.post("/discord/cards/test")
+def try_card(body: CardCrop, request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    """Cuts the camera out of the stream right now, as the bot would, and makes a card of it."""
+    ratelimit.hit(request, "bot-card-test", 20, 600)
+    try:
+        face, card = try_out(store(), [max(0.0, min(100.0, v)) for v in body.crop])
+    except (ValueError, requests.RequestException, OSError) as problem:
+        raise HTTPException(400, str(problem) if isinstance(problem, ValueError) else "Twitch hat gerade kein Bild vom Stream geschickt.")
+    return {"face": "data:image/jpeg;base64," + base64.b64encode(face).decode(), "card": "data:image/jpeg;base64," + base64.b64encode(card).decode()}
+
+
+@router.put("/discord/cards/{card}")
+def rename_card(card: str, body: CardTitle, session: str = Depends(token)) -> dict[str, Any]:
+    if not retitle(store(), card, body.title):
+        raise HTTPException(404, "Diese Karte gibt es nicht mehr.")
     return state(session)
 
 
