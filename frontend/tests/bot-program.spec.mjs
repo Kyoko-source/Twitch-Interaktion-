@@ -39,6 +39,7 @@ async function server(page) {
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
+    discord: { announce: false, report: true, guild: "", channel: "", place: "", ping: "", connected: false, name: "", people: 0, problem: "", invite: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -79,6 +80,12 @@ async function server(page) {
     if (path === "sizes") state.sizes = body;
     if (path === "hats/panel") state.hats.panel = true;
     if (path === "flock" || path === "combo" || path === "hats") Object.assign(state[path], body);
+    if (path === "discord/places") return route.fulfill({ json: [{ id: "100000000000000001", name: "Marelles <b>Stall", channels: [{ id: "100000000000000002", name: "stream-info" }, { id: "100000000000000003", name: "chat" }], roles: [{ id: "100000000000000004", name: "Stream-Ping" }] }] });
+    if (path === "discord/token") {
+      if (body.token === "falsch") return route.fulfill({ status: 400, json: { detail: "Das ist kein Bot-Token." } });
+      Object.assign(state.discord, { connected: true, name: "Fyoko", invite: "https://discord.com/oauth2/authorize?client_id=5&scope=bot" });
+    }
+    if (path === "discord" && request.method() === "PUT") Object.assign(state.discord, body);
     if (path === "birthdays" || path === "recap" || path === "quiet") Object.assign(state[path], body);
     if (path === "quiet/questions") state.quiet.own = [{ id: "q", text: body.text, options: [body.one, body.two] }];
     if (path === "quiet/ask") state.quiet.asking = true;
@@ -1008,5 +1015,33 @@ test("bot program: birthdays, quiet chat and recap", async ({ page }) => {
   const rules = { on: true, minutes: 5, polls: true, builtin: true };
   expect(calls).toEqual([["POST", "birthdays/test", null], ["PUT", "quiet", rules], ["PUT", "quiet", { ...rules, minutes: 10 }],
     ["POST", "quiet/questions", { text: "Keller oder Dachboden?", one: "Keller", two: "Dachboden" }], ["POST", "quiet/ask", null], ["POST", "recap/notes", { text: "Boss besiegt" }]]);
+  expect(errors).toEqual([]);
+});
+
+test("bot program: connect Discord, choose the channel and whom to ping", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => d.accept());
+  const { calls } = await server(page);
+  const shot = async (name) => { if (SHOTS) { await page.setViewportSize({ width: 1080, height: 1500 }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click(); await page.locator("#extra-discord").click();
+  await shot("discord-1");
+  await page.locator("#token").fill("falsch"); await button("Verbinden").click();
+  await expect(page.locator("#toast")).toHaveText("Das ist kein Bot-Token.");
+  await page.locator("#token").fill("gut"); await button("Verbinden").click();
+  await expect(page.getByText("client_id=5")).toBeVisible();
+  await button("Kanäle anzeigen").click(); await expect(page.getByText("Marelles <b>Stall")).toBeVisible();
+  await shot("discord-2");
+  await button("#stream-info").click(); await expect(page.getByText("Gerade: #stream-info auf Marelles <b>Stall")).toBeVisible();
+  await page.getByRole("switch", { name: "Stream ansagen" }).click();
+  await button("@Stream-Ping").click(); await expect(button("@Stream-Ping")).toHaveAttribute("aria-pressed", "true");
+  await button("Testnachricht").click();
+  await shot("discord-3");
+  expect(calls.filter(([, path]) => path !== "discord/places").slice(-4)).toEqual([
+    ["PUT", "discord", { announce: false, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "" }],
+    ["PUT", "discord", { announce: true, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "" }],
+    ["PUT", "discord", { announce: true, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "100000000000000004" }],
+    ["POST", "discord/test", null]]);
   expect(errors).toEqual([]);
 });

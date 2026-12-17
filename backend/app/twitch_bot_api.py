@@ -27,6 +27,7 @@ from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_ne
 from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
+from .twitch_bot_discord import DiscordProblem, connect as connect_to_discord, disconnect as leave_discord, discord_overview, genuine, interact, places, test_post
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
@@ -351,6 +352,19 @@ class Note(BaseModel):
     text: str = Field(min_length=1, max_length=160)
 
 
+class DiscordToken(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class DiscordRules(BaseModel):
+    announce: bool
+    report: bool   # what happened, once the stream is over
+    guild: str = Field(pattern=r"^([0-9]{15,22})?$")
+    channel: str = Field(pattern=r"^([0-9]{15,22})?$")
+    place: str = Field(max_length=220)
+    ping: str = Field(pattern=r"^(here|everyone|[0-9]{15,22})?$")
+
+
 class FlockTest(BaseModel):
     what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke"]
 
@@ -481,6 +495,7 @@ def state(session: str) -> dict[str, Any]:
         "hats": {**settings["hats"], **hats_overview(s)},
         "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
         "recap": {**settings["recap"], **recap_overview(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
+        "discord": {**settings["discord"], **discord_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
@@ -859,6 +874,54 @@ def ask_now(session: str = Depends(token)) -> dict[str, Any]:
     if not talk_start(store(), store().settings()["quiet"], time.time()):
         raise HTTPException(409, "Gerade läuft schon eine Frage.")
     return state(session)
+
+
+def ask_discord(what: Any, *args: Any) -> Any:
+    try:
+        return what(store(), *args)
+    except DiscordProblem as problem:
+        raise HTTPException(400, str(problem))
+
+
+@router.put("/discord/token")
+def connect_discord(body: DiscordToken, request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-discord", 10, 600)
+    ask_discord(connect_to_discord, body.token)
+    return state(session)
+
+
+@router.delete("/discord")
+def disconnect_discord(session: str = Depends(token)) -> dict[str, Any]:
+    leave_discord(store())
+    return state(session)
+
+
+@router.get("/discord/places", dependencies=[Depends(token)])
+def discord_places() -> list[dict[str, Any]]:
+    return ask_discord(places)
+
+
+@router.put("/discord")
+def save_discord(body: DiscordRules, session: str = Depends(token)) -> dict[str, Any]:
+    if body.announce and not body.channel:
+        raise HTTPException(400, "Wähle zuerst einen Kanal aus.")
+    return edit(session, lambda s: s["discord"].update(body.model_dump()))
+
+
+@router.post("/discord/test")
+def test_discord(request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-discord-test", 5, 60)
+    ask_discord(test_post)
+    return state(session)
+
+
+@router.post("/discord/interactions")
+async def discord_interactions(request: Request) -> dict[str, Any]:
+    """Commands from Discord, signed with the key of the app."""
+    raw, head = await request.body(), request.headers
+    if len(raw) > 100_000 or not await run_in_threadpool(genuine, store(), head.get("x-signature-ed25519", ""), head.get("x-signature-timestamp", ""), raw):
+        raise HTTPException(401, "invalid request signature")
+    return await run_in_threadpool(interact, store(), json.loads(raw))
 
 
 @router.put("/cinema")

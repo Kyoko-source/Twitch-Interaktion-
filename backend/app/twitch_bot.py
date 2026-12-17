@@ -30,6 +30,7 @@ from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, c
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
+from .twitch_bot_discord import link as link_discord, unlink as unlink_discord, watch_discord
 from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock, good_morning, good_night
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_quiet import Quiet
@@ -79,7 +80,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht",
-            "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz"}
+            "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -244,6 +245,12 @@ class Commands:
         elif word == "geburtstag" and self.settings["birthdays"]["on"]:
             self.info(f"geburtstag {user_id} {rest}", level, lambda: [f"@{name} {birthday_answer(self.store, user_id, name, rest)}"])
             self.celebrate(user_id, self.login, name)   # in case it is today
+        elif word == "verbinden" and self.store.get("discord"):
+            if rest and link_discord(self.store, user_id, name, rest):
+                self.say(f"🐔 @{name} dein Huhn ist jetzt mit Discord verbunden. Schreib dort /huhn!")
+            else:
+                self.info(f"verbinden {user_id}", level, lambda: [f"@{name} " + ("der Code stimmt nicht oder ist abgelaufen. Auf Discord bekommst du mit /verbinden einen neuen."
+                                                                                if rest else "schreib auf unserem Discord /verbinden, dann bekommst du einen Code.")])
         elif word == "verpasst" and self.settings["recap"]["on"]:
             self.info(f"verpasst {user_id}", level, lambda: [recap_text(self.store, name)])
         elif word == "ziel":
@@ -259,6 +266,7 @@ class Commands:
             forget_hats(self.store, user_id)
             birthday_forget(self.store, user_id)
             recap_forget(self.store, name)
+            unlink_discord(self.store, user=user_id)
             self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner, Hüte und dein Geburtstag sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
             if self.stats.remember(user_id):
@@ -991,5 +999,6 @@ if __name__ == "__main__":
         threading.Thread(target=watch_party, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_flock, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_extras, args=(Store(),), daemon=True).start()
+        threading.Thread(target=watch_discord, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")

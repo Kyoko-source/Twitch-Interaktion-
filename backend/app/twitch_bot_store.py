@@ -38,8 +38,10 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             # grain for a message, for 100 bits and for a sub; minutes: how often a secret hat flies by (twitch_bot_hats.py)
                             "hats": {"on": False, "message": 5, "bits": 100, "sub": 250, "secret": True, "minutes": 90},
                             # cake on stream (twitch_bot_birthday.py), !verpasst (twitch_bot_recap.py), questions when the chat is quiet (twitch_bot_quiet.py)
-                            "birthdays": {"on": True}, "recap": {"on": True}, "quiet": {"on": False, "minutes": 5, "polls": True, "builtin": True, "own": []}, "people": []}   # people: former bot accounts, may still use the program
-GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet")   # fixed fields inside, so new ones get their default
+                            "birthdays": {"on": True}, "recap": {"on": True}, "quiet": {"on": False, "minutes": 5, "polls": True, "builtin": True, "own": []},
+                            # place: name of the server and channel; ping: "", "here", "everyone" or the number of a role (twitch_bot_discord.py)
+                            "discord": {"announce": False, "report": True, "guild": "", "channel": "", "place": "", "ping": ""}, "people": []}   # people: former bot accounts, may still use the program
+GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 
