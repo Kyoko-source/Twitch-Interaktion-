@@ -1,12 +1,12 @@
 // Packs the panel for the Twitch developer console: node tools/hat-extension/build.mjs  ->  game-releases/twitch-bot/hut-laden.zip
-// A zip without compression is enough for three small files and needs no extra tool.
+// A zip without compression is enough for a few small files and needs no extra tool.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 
 const here = new URL(".", import.meta.url), out = new URL("../../game-releases/twitch-bot/", here);
 const local = [], central = [];
 let offset = 0;
-for (const name of ["panel.html", "panel.css", "panel.js"]) {
+for (const name of ["panel.html", "config.html", "panel.css", "panel.js"]) {
   const data = readFileSync(new URL(name, here)), file = Buffer.from(name), fields = Buffer.alloc(26);
   fields.writeUInt16LE(20, 0); fields.writeUInt16LE(0x5c21, 8);   // version needed; a fixed date (2026-01-01), so the same files give the same zip
   fields.writeUInt32LE(crc32(data), 10); fields.writeUInt32LE(data.length, 14); fields.writeUInt32LE(data.length, 18); fields.writeUInt16LE(file.length, 22);
