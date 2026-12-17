@@ -11,6 +11,7 @@ import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } fro
 import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
+import { HatHunt } from "./HatHunt.jsx";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
@@ -348,7 +349,7 @@ export function StreamControlOverlay() {
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
@@ -464,6 +465,7 @@ export function StreamControlOverlay() {
       {big && !cinema && !ad && <canvas ref={(el) => { if (flock.current) flock.current.big = el; }} className={`scBig ${big}`} aria-hidden="true" />}
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
+      {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
       {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}
       {sample && moved.part === "combo" && <Combo combo={SAMPLE_COMBO} size={size("combo")} onEnd={() => {}} />}
       {!cinema && ["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt || c === clockAt).map((corner) => (

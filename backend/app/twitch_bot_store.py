@@ -34,8 +34,10 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "tts": {"on": True, "who": "mods", "voice": "thorsten", "volume": 80, "blocked": []},
                             "video": {"on": True, "seconds": 30, "volume": 50, "small": False},
                             # how viewers fire effects and sounds; cooldowns: seconds per reward (twitch_bot_rewards.py)
-                            "fx": {"chat": True, "points": False, "cooldowns": {}}, "stats": {"summary": True}, "people": []}   # people: former bot accounts, may still use the program
-GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats")   # fixed fields inside, so new ones get their default
+                            "fx": {"chat": True, "points": False, "cooldowns": {}}, "stats": {"summary": True},
+                            # grain for a message, for 100 bits and for a sub; minutes: how often a secret hat flies by (twitch_bot_hats.py)
+                            "hats": {"on": False, "message": 5, "bits": 100, "sub": 250, "secret": True, "minutes": 90}, "people": []}   # people: former bot accounts, may still use the program
+GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 

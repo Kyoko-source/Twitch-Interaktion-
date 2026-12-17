@@ -8,7 +8,7 @@ let seeAs = "";   // "" shows everything, otherwise only what this group may use
 /** [title, [[command, what it does, who, why it does not work right now], ...]] */
 function commandList() {
   const s = state, effects = s.fx.chat ? s.who : "mods";
-  const songs = !s.songs.connected ? "Spotify ist nicht verbunden" : !s.songs.on && "Songwünsche sind aus", chickens = !s.flock.on && "Hühner sind aus";
+  const songs = !s.songs.connected ? "Spotify ist nicht verbunden" : !s.songs.on && "Songwünsche sind aus", chickens = !s.flock.on && "Hühner sind aus", hats = chickens || (!s.hats.on && "Der Hut-Laden ist aus");
   return [
     ["✨ Effekte und Sounds", [
       ["!effekte", "Zeigt die Namen aller Effekte.", effects === "mods" ? "mods" : "alle"], ["!sounds", "Zeigt die Namen aller Sounds.", effects === "mods" ? "mods" : "alle"],
@@ -25,6 +25,9 @@ function commandList() {
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],
       ["!ei", "Ihr legt ein Ei. Schreibt der Chat genug, schlüpft ein Küken. Nur für Verheiratete.", "alle", chickens],
       ["!fremdgehen @NAME", "Dein Huhn geht fremd. Nur für Verheiratete.", "alle", chickens], ["!rache", "Wurdest du betrogen, kommt ein Panzer. Danach ist die Ehe vorbei.", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
+    ["🎩 Hüte", [
+      ["!körner", "Zeigt deine Körner und deine Hüte.", "alle", hats], ["!hüte", "Zeigt alle Hüte und was sie kosten.", "alle", hats], ["!kaufen NAME", "Kauft einen Hut und setzt ihn deinem Huhn auf.", "alle", hats],
+      ["!hut NAME", "Setzt einen von deinen Hüten auf. Abnehmen: !hut ab", "alle", hats], ["!claim", "Schnappt dir den geheimen Hut, der gerade durchs Bild fliegt.", "alle", hats || (!s.hats.secret && "Geheime Hüte sind aus")]]],
     ["🎉 Mitmachen", [
       ["!los", "Macht bei der Verlosung mit.", s.raffle.who, !s.raffle.open && "Gerade läuft keine Verlosung"], ["!ziel", "Zeigt, wie weit das gemeinsame Ziel ist.", "alle", !s.goal.on && "Das Ziel ist aus"],
       ["!zitat", "Zeigt ein Zitat. Mit Nummer ein bestimmtes: !zitat 3", "alle", !s.quotes.length && "Noch keine Zitate"],

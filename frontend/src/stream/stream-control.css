@@ -234,3 +234,29 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scBeam.fire u { position: absolute; bottom: -3vw; left: 0; width: 46vw; height: 9vw; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(120, 215, 255, 0.85) 35%, rgba(40, 140, 255, 0.4) 65%, transparent); }
 @keyframes scBeamOn { 0% { scale: 0.02 1; } 9% { scale: 1.2 1; } 16% { scale: 1 1; } 50% { scale: 1.07 1; } 82% { scale: 1 1; opacity: 1; } 100% { scale: 0 1; opacity: 0.6; } }
 @keyframes scBeamRun { to { background-position: 0 22vh; } }
+
+/* A secret hat flies by (HatHunt.jsx) */
+.scHunt { position: absolute; inset: 0; z-index: 3; overflow: hidden; color: #fff; text-align: center; font-family: Inter, system-ui, sans-serif; }
+.scHatPath { position: absolute; left: 0; top: 0; animation: scHatPath 16s ease-in-out infinite alternate; }
+@keyframes scHatPath { 0% { transform: translate(-12vw, 8vw); } 18% { transform: translate(22vw, 22vw); } 38% { transform: translate(48vw, 5vw); } 58% { transform: translate(72vw, 24vw); } 78% { transform: translate(38vw, 30vw); } 100% { transform: translate(84vw, 7vw); } }
+.scHatPath.away { left: 45vw; top: 18vw; animation: scHatAway 2.6s ease-in both; }
+@keyframes scHatAway { 20% { transform: translate(-3vw, 2vw) rotate(-10deg); } 100% { transform: translate(70vw, -40vw) rotate(50deg); } }
+.scHatBob { position: relative; width: 11vw; animation: scHatBob 1.4s ease-in-out infinite alternate; }
+@keyframes scHatBob { from { transform: rotate(-12deg) translateY(-0.6vw); } to { transform: rotate(12deg) translateY(0.6vw); } }
+.scHatBob img { position: relative; display: block; width: 100%; filter: brightness(0) drop-shadow(0 0 0.35vw #ffe25f) drop-shadow(0 0 0.9vw #ffb700); }
+.scHatBob i, .scHatPrize i { position: absolute; left: -25%; top: -15%; width: 150%; height: 130%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 95, 0.6), rgba(255, 190, 40, 0)); }
+.scHatBob b { position: absolute; left: 0; right: 0; top: 33%; color: #ffe25f; font-size: 3.6vw; line-height: 1; font-weight: 900; }
+.scHunt p { color: #fff; }
+.scHunt > p { position: absolute; left: 50%; top: 3vw; margin: 0; padding: 0.9vw 2vw; transform: translateX(-50%); border: 0.2vw solid #ffd84a; border-radius: 5vw; background: rgba(20, 17, 31, 0.92); font-size: 2vw; font-weight: 800; white-space: nowrap; }
+.scHunt strong { color: #ffe25f; }
+.scHunt em { display: inline-block; min-width: 1.6em; margin-left: 0.5vw; color: #b9adff; font-style: normal; font-variant-numeric: tabular-nums; }
+.scHunt > p.race { border-color: #ff7a59; }
+.scHatCard { position: absolute; left: 50%; top: 42%; box-sizing: border-box; width: max-content; max-width: 70vw; padding: 2.4vw 3.4vw; transform: translate(-50%, -50%); border: 0.25vw solid #ffd84a; border-radius: 2vw; background: rgba(20, 17, 31, 0.95); animation: scHatCard 0.45s cubic-bezier(0.2, 1.4, 0.5, 1) both; }
+@keyframes scHatCard { from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } }
+.scHatCard p { max-width: 52vw; margin: 0; font-size: 2.5vw; line-height: 1.35; font-weight: 800; }
+.scHatCard span { display: block; color: #d9d2f5; font-size: 1.6vw; font-weight: 700; }
+.scHatCard h2 { margin: 0.8vw 0 0; color: #fff; font-size: 3.4vw; line-height: 1.25; font-weight: 900; overflow-wrap: anywhere; }
+.scHatCard.won h2 { margin-top: 0; color: #ffe25f; font-size: 4.2vw; }
+.scHatCard > em { display: block; margin: 0.8vw 0 0; font-size: 2.2vw; font-weight: 800; }
+.scHatPrize { position: relative; width: 14vw; margin: -1vw auto 0; }
+.scHatPrize img { position: relative; display: block; width: 100%; }

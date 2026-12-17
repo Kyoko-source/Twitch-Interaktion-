@@ -12,6 +12,7 @@ const EXTRAS = {
   songs: ["🎵", "Songwünsche", "Zuschauer wünschen Lieder auf Spotify", () => (!state.songs.connected ? "Nicht verbunden" : state.songs.on ? "An" : "Aus")],
   party: ["🪩", "Partymodus", "Disco, bunte Farben und laute Musik", () => (state.party.left ? `Läuft noch ${state.party.left} Sek.` : "!party")],
   flock: ["🐔", "Hühner", "Wer schreibt, bekommt ein Huhn im Stream", () => (state.flock.on ? `An · ${state.flock.birds} im Stream` : "Aus")],
+  hats: ["🎩", "Hut-Laden", "Zuschauer sammeln Körner und kaufen Hüte", () => (!state.hats.on ? "Aus" : !state.flock.on ? "Hühner sind aus" : `An · ${state.hats.bought} Hüte vergeben`)],
   combo: ["🔥", "Kombo-Zähler", "Viele schicken dasselbe Emote", () => (state.combo.on ? `An${state.combo.best.n ? ` · Rekord: x${state.combo.best.n}` : ""}` : "Aus")],
   goal: ["🎯", "Gemeinsames Ziel", "Der Chat füllt zusammen einen Balken", () => (state.goal.on ? `${state.goal.n} von ${state.goal.target}` : "Aus")],
   raffle: ["🎟️", "Verlosung", "Mitmachen mit !los, der Bot zieht live", () => (state.raffle.open ? `Läuft: ${state.raffle.names.length} dabei` : state.raffle.winner ? `Gewonnen: ${state.raffle.winner}` : "Keine")],

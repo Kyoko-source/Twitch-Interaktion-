@@ -20,6 +20,10 @@ from typing import Any, Callable
 import requests
 
 from .twitch_bot_client import TIMEOUT, NotReady, Twitch, log
+from . import twitch_bot_hats as hat_shop
+from .twitch_bot_cinema import cinema_on_stream
+from .twitch_bot_ads import ad_now
+from .twitch_bot_hat_art import HATS
 from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store
 
@@ -667,6 +671,15 @@ def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[
             warn(fox, say)
 
 
+def look_at_hats(store: Store, rules: dict[str, Any], hats: dict[str, Any], now: float, say: Callable[[str], None]) -> None:
+    hat_shop.step(store, now, say)
+    if not hats["on"] or not hats["secret"]:
+        return
+    hidden = cinema_on_stream(store.get("cinema")) or ad_now(store)   # nobody could see it
+    if its_time(store, "next_hat", hats["minutes"], now, awake_birds(store, rules, now) >= 2 and not fox_open(store.get("flock"), now) and not hidden):
+        hat_shop.launch(store, now, told=False)
+
+
 def look_at_hunter(store: Store, rules: dict[str, Any], now: float, timeout: Callable[..., None]) -> None:
     shot = store.get("flock").get("snipe") or {}
     if not shot.get("user") or now - shot["at"] < (BEAM if shot.get("shield") else BANG):
@@ -703,6 +716,7 @@ def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable
     look_at_fox(store, s["flock"], now, say, timeout)
     look_at_ufo(store, s["flock"], now, say)
     look_at_couples(store, now, say)
+    look_at_hats(store, s["flock"], s["hats"], now, say)
     return 1
 
 
@@ -824,7 +838,7 @@ def demo(answer: dict[str, Any], show: dict[str, Any], now: float) -> None:
         answer["singer"] = {"name": names[0], "title": "Beispiel-Lied"}
 
 
-def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, song: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, song: dict[str, Any] | None = None, worn: dict[str, str] | None = None) -> dict[str, Any] | None:
     """Names instead of Twitch numbers: only what is visible on stream anyway."""
     if not rules["on"]:
         return None
@@ -840,6 +854,10 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, so
                               "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS],
                               "shows": [{"age": now - s["at"], **{k: v for k, v in s.items() if k not in ("at", "told")}}
                                         for s in flock.get("shows", []) if 0 <= now - s["at"] < SHOW[s["what"]]]}
+    for bird, user in zip(answer["birds"], birds) if worn else ():
+        if user in worn:
+            bird["hat"] = worn[user]
+    answer["wardrobe"] = {hat: HATS[hat]["svg"] for hat in {b["hat"] for b in answer["birds"] if b.get("hat")}}
     answer["families"] = families(flock, birds, now)
     by = (song or {}).get("by", "")[:30]
     if rules["karaoke"] and by:

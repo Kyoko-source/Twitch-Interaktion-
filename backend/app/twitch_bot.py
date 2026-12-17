@@ -30,6 +30,7 @@ from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, c
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock, good_morning, good_night
+from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
@@ -74,7 +75,8 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht"}
+            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht",
+            "koerner", "huete", "hut", "kaufen", "claim"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -152,6 +154,12 @@ class Commands:
                 self.flock.feed(message["name"], message["bits"])
             if self.flock.answer(settings["flock"], message["user"], message["text"]):
                 return
+            if settings["hats"]["on"]:
+                earn(self.store, settings["hats"], message, self.flock.now())
+                hat = typed(self.store, message["user"], message["text"], self.flock.now())
+                if hat:
+                    self.say(won_text(message["name"], hat))
+                    return
         if settings["on"] and settings["combo"]["on"] and message.get("emotes") and message["login"].lower() not in BOTS:
             self.combo.seen(settings["combo"], message["user"], message["emotes"])
         if settings["on"] and settings["goal"]["on"] and message["login"].lower() not in BOTS:
@@ -218,6 +226,8 @@ class Commands:
             self.flock.lurk(user_id)
             own = self.settings["commands"].get("lurk", "")   # from before this was a command of the bot
             self.info(f"lurk {user_id}", level, lambda: [own.replace("{name}", name) or f"💤 {name} kuschelt sich in die Decke. Viel Spaß beim Lurken!"])
+        elif word in ("koerner", "huete", "hut", "kaufen", "claim") and self.settings["flock"]["on"] and self.settings["hats"]["on"]:
+            self.hat(word, user_id, rest, level)
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
         elif word == "stats":
@@ -228,7 +238,8 @@ class Commands:
         elif word == "vergissmich":
             self.stats.forget(user_id)
             self.flock.forget(user_id)
-            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
+            forget_hats(self.store, user_id)
+            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner und Hüte sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
             if self.stats.remember(user_id):
                 self.say(f"@{name} ab jetzt zähle ich dich wieder mit.")
@@ -279,6 +290,7 @@ class Commands:
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
                            + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" if s["flock"]["on"] else "")
+                           + (" · Hüte fürs Huhn: !körner und !hüte" if s["flock"]["on"] and s["hats"]["on"] else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -469,6 +481,19 @@ class Commands:
                 self.stats.add("duel", self.store.get("flock")["duel"]["won"])
         else:
             self.flock.act(user_id, word)
+
+    def hat(self, word: str, user_id: str, rest: str, level: int) -> None:
+        """Grain, the shop, and a secret hat that flies by."""
+        if word == "claim":
+            text = claim(self.store, user_id, self.who, self.flock.now())
+            if text:
+                self.info(f"claim {user_id}", level, lambda: [f"@{self.who} {text}"])
+        elif word == "huete":
+            self.info(word, level, lambda: split_lines("", hat_answer(self.store, word, user_id, rest).split(" ")))
+        elif word == "kaufen":   # never held back, the grain is gone
+            self.say(f"@{self.who} {hat_answer(self.store, word, user_id, rest)}")
+        else:
+            self.info(f"{word} {user_id}", level, lambda: [f"@{self.who} {hat_answer(self.store, word, user_id, rest)}"])
 
     def goal_lines(self) -> list[str]:
         goal = self.settings["goal"]
@@ -758,6 +783,7 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
         on_notice(event, commands.stats)
         settings = commands.store.settings()
         if settings["on"] and settings["flock"]["on"]:
+            thank(commands.store, settings["hats"], event)
             if event.get("notice_type") == "raid":
                 commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
             elif settings["flock"]["star"] and (star := new_star(event)):
@@ -799,6 +825,7 @@ def serve(twitch: Twitch) -> None:
     twitch.find_channel(channel)
     if not chat and twitch.user_id != twitch.channel_id:
         raise NotReady("Für Kanalpunkte muss der Kanal selbst verbunden sein.")
+    store.set("channel_id", {"id": twitch.channel_id})   # the hat shop only works in this channel
     commands = Commands(store, stream_control.add_event, twitch.say, sound_list, delete=twitch.delete, shoutout=twitch.shoutout, songs=Spotify(store), follows=twitch.follows)
     handle = on_chat if chat else on_redemption
     rewards = RewardSync(twitch, EFFECTS, sound_list)

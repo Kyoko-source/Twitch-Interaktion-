@@ -5,6 +5,7 @@ channel itself and the bot account get in.
 """
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
@@ -12,7 +13,8 @@ from threading import Lock
 from typing import Annotated, Any, Literal
 
 import requests
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -28,6 +30,7 @@ from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
 from .twitch_bot_flock import add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
+from .twitch_bot_hats import NoEntry, buy, launch, overview as hats_overview, save_panel, shop, viewer, wear
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -311,6 +314,19 @@ class FlockRules(BaseModel):
     ufo_minutes: int = Field(default=30, ge=5, le=120)
 
 
+class HatRules(BaseModel):
+    on: bool
+    message: int = Field(ge=1, le=100)
+    bits: int = Field(ge=0, le=1000)   # for 100 bits
+    sub: int = Field(ge=0, le=5000)
+    secret: bool
+    minutes: int = Field(ge=15, le=600)
+
+
+class HatPanel(BaseModel):
+    secret: str = Field(max_length=200)
+
+
 class FlockTest(BaseModel):
     what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke"]
 
@@ -438,6 +454,7 @@ def state(session: str) -> dict[str, Any]:
         "combo": {**settings["combo"], "best": s.get("combo_best")},
         "flock": {**settings["flock"], "night": asleep(s.get("flock"), time.time()), "birds": len((flock_on_stream(s.get("flock"), settings["flock"], time.time()) or {"birds": []})["birds"]),
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
+        "hats": {**settings["hats"], **hats_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
@@ -657,6 +674,65 @@ def reset_combo(session: str = Depends(token)) -> dict[str, Any]:
 @router.put("/flock")
 def save_flock(body: FlockRules, session: str = Depends(token)) -> dict[str, Any]:
     return edit(session, lambda s: s["flock"].update(body.model_dump()))
+
+
+@router.put("/hats")
+def save_hats(body: HatRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["hats"].update(body.model_dump()))
+
+
+@router.put("/hats/panel")
+def connect_hat_panel(body: HatPanel, session: str = Depends(token)) -> dict[str, Any]:
+    try:
+        save_panel(store(), body.secret)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    return state(session)
+
+
+@router.post("/hats/fly")
+def fly_hat(session: str = Depends(token)) -> dict[str, Any]:
+    settings = store().settings()
+    if not settings["flock"]["on"] or not settings["hats"]["on"]:
+        raise HTTPException(409, "Schalte zuerst die Hühner und den Hut-Laden ein.")
+    if ad_now(store()) or cinema_on_stream(store().get("cinema")):
+        raise HTTPException(409, "Gerade läuft Werbung oder das Clip-Kino, da sieht niemand den Hut.")
+    if not launch(store(), time.time(), told=False):
+        raise HTTPException(409, "Es fliegt gerade schon ein Hut.")
+    return state(session)
+
+
+@router.post("/panel")
+async def hat_panel(request: Request, response: Response) -> dict[str, Any]:
+    """The shop below the stream. It runs on a Twitch address and proves with Twitch's signature who is asking.
+    Sent as plain text, so the browser does not have to ask for permission first."""
+    response.headers.update({"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+    try:
+        ratelimit.hit(request, "hat-panel", 60, 60)
+    except HTTPException as error:
+        return {"error": str(error.detail)}
+    raw = await request.body()
+    try:
+        body = json.loads(raw) if len(raw) < 5000 else None
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return {"error": "Bitte lade die Seite neu."}
+    return await run_in_threadpool(serve_panel, body)
+
+
+def serve_panel(body: dict[str, Any]) -> dict[str, Any]:
+    s = store()
+    try:
+        user = viewer(s, str(body.get("token", "")))
+    except NoEntry as error:
+        return {"error": str(error)}
+    settings, do, problem = s.settings(), body.get("do"), ""
+    if not settings["hats"]["on"] or not settings["flock"]["on"]:
+        return {"error": "Der Hut-Laden hat gerade geschlossen."}
+    if do in ("buy", "wear"):
+        problem = (buy if do == "buy" else wear)(s, user, str(body.get("hat", ""))) if user else "Verbinde dich zuerst mit Twitch."
+    return {**shop(s, user), "problem": problem}
 
 
 @router.post("/flock/test")

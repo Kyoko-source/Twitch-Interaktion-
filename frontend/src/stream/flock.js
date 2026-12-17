@@ -16,7 +16,7 @@ export class Flock {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
     this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
-    this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.families = new Families(this); this.karaoke = new Karaoke(this);
+    this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.wardrobe = new Map(); this.families = new Families(this); this.karaoke = new Karaoke(this);
     this.loop = this.loop.bind(this);
   }
 
@@ -26,6 +26,7 @@ export class Flock {
   update(data, scale = 1) {
     if (scale !== this.scale) { this.scale = scale; this.labels.clear(); }
     const list = data?.birds || [], names = new Set(list.map((b) => b.name));
+    for (const [id, svg] of Object.entries(data?.wardrobe || {})) this.hang(id, svg);
     for (const b of list) {
       let bird = this.birds.get(b.name);
       if (!bird) {
@@ -33,7 +34,8 @@ export class Flock {
         bird.acted = this.first ? b.acted : 0;
         this.birds.set(b.name, bird);
       }
-      bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
+      if (b.hat && bird.worn !== b.hat && !this.first) { bird.jumpAt = this.t; this.sound("pop"); }   // proudly shows the new one
+      bird.worn = b.hat || ""; bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
       if (b.lurks && !bird.lurks && !this.first) this.sound("pop");
       bird.lurks = Boolean(b.lurks);
       const fights = this.duel && (this.duel.a === bird || this.duel.b === bird);
@@ -57,6 +59,19 @@ export class Flock {
     this.families.update(data?.families || [], this.first); this.karaoke.update(data?.singer, this.first);
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
+  }
+
+  /** A hat from the shop. Drawn once as a small picture, because scaling an SVG anew for every frame is slow. */
+  hang(id, svg) {
+    if (this.wardrobe.has(id)) return;
+    const img = new Image();
+    this.wardrobe.set(id, null);
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = 200; c.height = 260;
+      c.getContext("2d").drawImage(img, 0, 0, 200, 260);
+      this.wardrobe.set(id, c);
+    };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
   alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.hunt || this.show || this.shows.length || this.blood.length || this.pools.length || this.feathers.length || this.families.alive()); }
@@ -620,7 +635,8 @@ export class Flock {
 
   drawBird(ctx, bird, dt) {
     const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
-    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h));
+    const bought = bird.worn && !bird.dress && !bird.guest && !(bird.lurks && bird.sleeps) && this.wardrobe.get(bird.worn);
+    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bought || bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h)) || Boolean(bought);
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
@@ -667,6 +683,7 @@ export class Flock {
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
     else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
     if (!bird.burnt) this.drawHats(ctx, hats, down);
+    if (!bird.burnt && bought) ctx.drawImage(bought, -6, -109 + down, 50, 65);   // the head of the drawing is at (50, 98) of 100 x 130
     if (bird.lurks && asleep) this.drawBlanket(ctx, bird);
     if (bird.bag) this.emoji(ctx, "🧳", 42, -15, 30);
     if (bird.sings && bird.lift) this.karaoke.drawMic(ctx);
@@ -678,7 +695,7 @@ export class Flock {
     ctx.restore();
     if (rave?.cheer && !bird.guest) this.write(ctx, rave.cheer, at + bird.dir * 46 * s, y - 112 * s, 25, "#ffe25f");
     if (bird.cup) this.emoji(ctx, "🏆", bird.x - bird.dir * 44 * s, y - 20 * s, 32 * s);
-    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.name, bird.x, y - ((hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
+    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.name, bird.x, y - ((bought ? 110 : hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
     if (asleep) {
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.45 + i / 3 + bird.lane / 5) % 1;

@@ -35,6 +35,7 @@ async function server(page) {
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100, combo: 100, flock: 100 },
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
+    hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -73,7 +74,8 @@ async function server(page) {
     if (path === "cinema" && body.do === "hide") state.cinema.hidden = [{ id: "Slug", title: "Das <i>war</i> knapp" }];
     if (path === "credits" && "ending" in body) state.credits = body;
     if (path === "sizes") state.sizes = body;
-    if (path === "flock" || path === "combo") Object.assign(state[path], body);
+    if (path === "hats/panel") state.hats.panel = true;
+    if (path === "flock" || path === "combo" || path === "hats") Object.assign(state[path], body);
     if (path === "combo/reset") state.combo.best = {};
     if (path === "goal") Object.assign(state.goal, body);
     if (path === "raffle" && body.do === "start") Object.assign(state.raffle, { id: "r", open: true, prize: body.prize, names: ["Mia<b>", "Ben"] });
@@ -587,7 +589,7 @@ test("all commands and who may use them", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/help.png` });
   // Nothing that the bot understands may be missing.
   const words = readFileSync(new URL("../../backend/app/twitch_bot.py", import.meta.url), "utf8").match(/RESERVED = \{([\s\S]*?)\}/)[1].match(/[a-z]+/g);
-  const shown = new Set((await page.locator(".list code").allTextContents()).map((t) => t.slice(1).split(" ")[0].replace("ä", "ae")));
+  const shown = new Set((await page.locator(".list code").allTextContents()).map((t) => t.slice(1).split(" ")[0].replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")));
   expect(words.filter((w) => w !== "stop" && !shown.has(w))).toEqual([]);
   await page.locator("#see-alle").click();
   await expect(row("!discord")).toBeVisible();
@@ -945,5 +947,30 @@ test("streamdeck on the tablet: QR code, scenes and own buttons", async ({ page,
   await expect(tablet.getByText("Der PC antwortet nicht")).toBeVisible();
   await expect(tablet.locator("#scene-s2")).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem("bot.tablet"))).toBe(null);
+  expect(errors).toEqual([]);
+});
+
+test("hat shop: open it, change the grain, send a secret hat, connect the panel", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { calls, state } = await server(page);
+  state.flock.on = true;
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/");
+  await page.getByRole("button", { name: /Extras/ }).first().click();
+  await page.locator("#extra-hats").click();
+  await expect(page.locator("#hat-fly")).toBeDisabled();
+  await page.getByRole("switch", { name: "Hut-Laden" }).click();
+  await expect(page.locator("#hat-fly")).toBeEnabled();
+  await page.locator("#hat-sub").fill("400");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => state.hats.sub).toBe(400);
+  await page.locator("#hat-fly").click();
+  await page.locator("#hat-secret").fill("c2VjcmV0");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await expect(page.getByText("✅ Der Laden unter dem Stream")).toBeVisible();
+  const rules = { on: true, message: 5, bits: 100, sub: 250, secret: true, minutes: 90 };
+  expect(calls).toEqual([["PUT", "hats", rules], ["PUT", "hats", { ...rules, sub: 400 }], ["POST", "hats/fly", null], ["PUT", "hats/panel", { secret: "c2VjcmV0" }]]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-hats.png`, fullPage: true });
   expect(errors).toEqual([]);
 });
