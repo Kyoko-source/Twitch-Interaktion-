@@ -195,6 +195,32 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: a grill, sausages, a fire and the firefighter", async ({ page }) => {
+    test.setTimeout(120000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+    const birds = ["Mia", "Ben", "Tom", "Lea"].map((name) => ({ name, hats: [], cup: false, sleeps: false, act: "", acted: 0, mate: "", alien: false, rides: "" }));
+    const flock = (grill) => ({ flock: { duel: null, fox: null, bus: null, police: [], snipe: null, shows: [], birds, grill } });
+    const grill = { id: "g1", age: 0, name: "Mia", heat: 0, need: 5, eaters: [], fire: null };
+    await page.goto("/stream/control");
+    fire.board(flock(null));
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board(flock(grill));
+    for (let i = 0; i < 8; i++) { await page.waitForTimeout(500); await shot(`grill-a${i}`); }
+    fire.board(flock({ ...grill, heat: 3, eaters: ["Ben", "Tom"] }));
+    for (let i = 0; i < 10; i++) { await page.waitForTimeout(500); await shot(`grill-b${i}`); }
+    fire.board(flock({ ...grill, heat: 5, eaters: ["Ben", "Tom"], fire: 0 }));
+    for (let i = 0; i < 34; i++) { await page.waitForTimeout(500); await shot(`grill-c${String(i).padStart(2, "0")}`); }
+    fire.board(flock(null));
+    await page.waitForTimeout(2500);
+    await shot("grill-z");
+    fire.board({ flock: null });
+    await page.waitForTimeout(1000);
+    expect(errors).toEqual([]);
+  });
+
   test("chickens: an egg hatches, the chick stays with its parents, and somebody sings", async ({ page }) => {
     test.setTimeout(120000);
     const errors = [];

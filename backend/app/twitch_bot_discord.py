@@ -22,6 +22,7 @@ from .twitch_bot_cards import album, answer_offer, card_overview, offer, open_pa
 from .twitch_bot_client import log
 from .twitch_bot_discord_web import GREY, HOME, PURPLE, DiscordProblem, Send, call, linked, links, mention, nonce, picture, reply, safe
 from .twitch_bot_flock import couple_of, how_long, partner
+from .twitch_bot_friends import friends_embed, friends_of, friends_overview, network_embed, tell_friends
 from .twitch_bot_hat_art import HATS, RARITY, SHOP
 from .twitch_bot_hats import buy, give, person, table as hat_table, wear
 from .twitch_bot_paper import look_at_paper, print_paper
@@ -56,6 +57,8 @@ COMMANDS: list[dict[str, Any]] = [{**c, "contexts": [0], "integration_types": [0
     {"name": "karten", "description": "Zeigt deine Sammelkarten oder die von jemand anderem", "options": [{"type": 6, "name": "person", "description": "Wessen Karten?"}]},
     {"name": "tauschen", "description": "Bietet jemandem eine Karte gegen eine andere an", "options": [
         {"type": 6, "name": "person", "description": "Mit wem?", "required": True}, option("gib", "Welche Karte gibst du her?", autocomplete=True), option("nimm", "Welche Karte möchtest du dafür?", autocomplete=True)]},
+    {"name": "freunde", "description": "Zeigt, mit wem du befreundet bist, oder jemand anderes", "options": [{"type": 6, "name": "person", "description": "Wessen Freunde?"}]},
+    {"name": "freundschaften", "description": "Wer ist mit wem befreundet, und wer kann sich nicht leiden?"},
     {"name": "top", "description": "Zeigt die fleißigsten Leute und die reichsten Hühner"},
     {"name": "live", "description": "Läuft gerade ein Stream, und was war bisher los?"},
     {"name": "verbinden", "description": "Verbindet dein Discord mit deinem Twitch-Huhn"},
@@ -133,7 +136,7 @@ def discord_overview(store: Store) -> dict[str, Any]:
     with links(store) as db:
         people = db.execute("SELECT COUNT(*) FROM discord_link").fetchone()[0]
     return {"connected": bool(saved), "name": saved.get("name", ""), "people": people, "problem": store.get("discord_problem").get("text", ""),
-            "vote": vote_overview(store), "trip": trip_overview(store), "card": card_overview(store), "role": roles_overview(store),
+            "vote": vote_overview(store), "trip": trip_overview(store), "card": card_overview(store), "role": roles_overview(store), "friends_count": friends_overview(store),
             "invite": f"https://discord.com/oauth2/authorize?client_id={saved['app']}&scope=bot+applications.commands&permissions={RIGHTS}" if saved else ""}
 
 
@@ -208,6 +211,15 @@ def interact(store: Store, event: dict[str, Any], now: float | None = None) -> d
         return live_now(store, settings, now)
     if name == "top":
         return top(store)
+    if name in ("freunde", "freundschaften"):
+        if not settings["flock"]["friends"]:
+            return reply("Freundschaften sind gerade aus.", private=True)
+        if name == "freundschaften":
+            return reply(embed=network_embed(store))
+        who = linked(store, options["person"]) if options.get("person") else mine
+        if not who:
+            return reply("Diese Person hat ihr Huhn noch nicht verbunden. Das geht mit `/verbinden`." if options.get("person") else "Verbinde zuerst dein Twitch-Huhn. Schreib dafür `/verbinden`.", private=True)
+        return reply(embed=friends_embed(who[1], friends_of(store, who[0])))
     if not settings["hats"]["on"]:
         return reply("Der Hut-Laden ist gerade zu.", private=True)
     if name == "hüte":
@@ -446,7 +458,7 @@ def look_after(store: Store, now: float) -> str:
     """Everything that has to happen by itself. One thing that fails does not stop the others. Returns what is wrong."""
     saved, problem = store.get("discord"), ""
     for step in (offer_commands, lambda s: end_vote(s, now), lambda s: announce(s, now, call), lambda s: tell_trips(s, saved["token"], call, now),
-                 lambda s: look_at_roles(s, call, now), lambda s: look_at_paper(s, call, now), remember_moments) if saved else ():
+                 lambda s: look_at_roles(s, call, now), lambda s: look_at_paper(s, call, now), remember_moments, lambda s: tell_friends(s, saved["token"], call)) if saved else ():
         try:
             step(store)
         except DiscordProblem as error:

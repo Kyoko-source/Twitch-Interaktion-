@@ -25,6 +25,7 @@ from websockets.sync.client import connect
 
 from . import stream_control
 from .twitch_bot_cards import card_forget
+from .twitch_bot_friends import friends_forget, friends_text
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
@@ -81,7 +82,7 @@ GAP = 10   # seconds between two effects, whoever fires them
 RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "stop", "werbung", "zitat", "so", "erlauben", "song", "skip", "tts",
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
-            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken",
+            "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden"}
 
 
@@ -236,7 +237,7 @@ class Commands:
             self.enter_raffle(user_id, level, name)
         elif word == "party":
             self.party(user_id, rest, level)
-        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei", "nuklear", "trinken") and self.settings["flock"]["on"]:
+        elif word in ("tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "fremdgehen", "rache", "liebe", "ei", "nuklear", "trinken", "grillen", "wurst", "freunde") and self.settings["flock"]["on"]:
             self.chicken(word, user_id, rest, level)
         elif word == "lurk" and self.settings["flock"]["on"]:
             self.flock.lurk(user_id)
@@ -270,6 +271,7 @@ class Commands:
             recap_forget(self.store, name)
             unlink_discord(self.store, user=user_id)
             trip_forget(self.store, user_id)
+            friends_forget(self.store, user_id)
             card_forget(self.store, user_id, name)
             self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner, Hüte, Karten und dein Geburtstag sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
@@ -321,7 +323,7 @@ class Commands:
         return split_lines(("Schreib ! und einen Namen, zum Beispiel !konfetti oder !pizza. Alle Namen: !effekte und !sounds" if s["fx"]["chat"]
                             else "Effekte und Sounds gibt es über die Kanalpunkte.")
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
-                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" + (", !trinken" if s["flock"]["drink"] else "") if s["flock"]["on"] else "")
+                           + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" + (", !trinken" if s["flock"]["drink"] else "") + (", !grillen, !wurst" if s["flock"]["grill"] else "") + (", !freunde" if s["flock"]["friends"] else "") if s["flock"]["on"] else "")
                            + (" · Hüte fürs Huhn: !körner und !hüte" if s["flock"]["on"] and s["hats"]["on"] else "")
                            + (" · Was war los? !verpasst" if s["recap"]["on"] else "")
                            + (" · Torte zum Geburtstag: !geburtstag 14.3." if s["birthdays"]["on"] else "")
@@ -492,9 +494,16 @@ class Commands:
             self.flock.boo(user_id, self.who)
         elif word == "liebe":
             self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
-        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei", "nuklear", "trinken"):
+        elif word == "freunde":
+            if self.settings["flock"]["friends"]:
+                self.info(f"freunde {user_id}", level, lambda: [friends_text(self.store, user_id, self.who)])
+        elif word in ("snipe", "heirate", "scheidung", "fremdgehen", "rache", "ei", "nuklear", "trinken", "grillen", "wurst"):
             rules = self.settings["flock"]
-            if word == "trinken":
+            if word in ("grillen", "wurst"):
+                if not rules["grill"]:
+                    return
+                problem = self.flock.grill(rules, user_id, self.who) if word == "grillen" else self.flock.sausage(user_id, self.who)
+            elif word == "trinken":
                 if not rules["drink"]:
                     return
                 problem = self.flock.drink(rules, user_id, self.who, rest)

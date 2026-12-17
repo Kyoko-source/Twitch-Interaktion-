@@ -36,6 +36,25 @@ class FunTests(unittest.TestCase):
     def two(self):
         self.join("d1", "mia"); self.join("d2", "ben")
 
+    # ---- Friends ----
+
+    def test_friends(self):
+        from app import twitch_bot_friends as friends
+        self.two(); self.assertIn("Noch niemand", str(self.ask("freundschaften"))); self.assertIn("Noch niemand", str(self.ask("freunde")))
+        for _ in range(10):
+            friends.bond(self.store, ("nr-mia", "Mia"), ("nr-ben", "Ben"), "wurst", self.now)
+        for _ in range(8):
+            friends.bond(self.store, ("nr-mia", "Mia"), ("nr-tom", "Tom"), "fremd", self.now)
+        mine = self.ask("freunde")["data"]["embeds"][0]; self.assertEqual(mine["title"], "🐔 Die Freunde von Mia")
+        self.assertEqual([f["value"] for f in mine["fields"]], ["💛 **Ben** · Beste Freunde", "😡 **Tom** · Erzfeinde"])
+        self.assertIn("Die Freunde von Ben", str(self.ask("freunde", person="d2"))); self.assertIn("noch nicht verbunden", str(self.ask("freunde", person="d9")))
+        self.assertIn("**Mia** & **Tom** · Erzfeinde", str(self.ask("freundschaften")))
+        self.sent.clear(); self.look(); posted = [s[2]["embeds"][0]["title"] for s in self.sent if s[1] == f"channels/{CHANNEL}/messages"]
+        self.assertEqual(posted, ["💛 Ben und Mia sind jetzt beste Freunde!", "😡 Mia und Tom sind jetzt Erzfeinde!"])
+        self.sent.clear(); self.look(); self.assertFalse([s for s in self.sent if s[1] == f"channels/{CHANNEL}/messages"])
+        self.assertEqual(discord.discord_overview(self.store)["friends_count"], {"pairs": 2, "friends": 1, "enemies": 1})
+        self.store.change(lambda s: s["flock"].update(friends=False)); self.assertIn("gerade aus", str(self.ask("freunde")))
+
     # ---- Trips ----
 
     def test_trip(self):

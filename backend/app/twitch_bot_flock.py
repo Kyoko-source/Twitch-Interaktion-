@@ -22,6 +22,7 @@ import requests
 from .twitch_bot_client import TIMEOUT, NotReady, Twitch, log
 from . import twitch_bot_hats as hat_shop
 from .twitch_bot_cinema import cinema_on_stream
+from .twitch_bot_friends import bond
 from .twitch_bot_ads import ad_now
 from .twitch_bot_hat_art import HATS
 from .twitch_bot_recap import recap_add
@@ -44,6 +45,8 @@ BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
 SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28, "train": 25}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
+GRILL = 90          # seconds the grill burns, if nobody overdoes it
+FIRE = 24           # seconds from the fire until the firefighter has put it out and is gone
 SHOTS = 5           # shots in a row, each one too soon after the one before, and the train comes
 SHIELD = 1200       # seconds a chicken is safe from the fox or the UFO, bought with channel points
 ALIEN = 600         # seconds a chicken stays green after the UFO
@@ -204,6 +207,71 @@ class Flock:
                 bird.update(act=what, acted=now)
         self.store.edit("flock", do)
 
+    def bond(self, pairs: list[tuple[tuple[str, str], tuple[str, str], str]], quiet: bool = False) -> None:
+        """Friendship and enmity; the chat hears when two people reach a new level."""
+        for one, two, why in pairs:
+            text = bond(self.store, one, two, why, self.now())
+            if text and not quiet:
+                self.say(text)
+
+    def grill(self, rules: dict[str, Any], user: str, name: str) -> str:
+        """"!grillen": starts the grill, or makes it hotter. Too hot, and it burns. Returns what is wrong, or nothing."""
+        now = self.now()
+
+        def light(flock: dict[str, Any]) -> list[str]:
+            birds, grill = visible(flock, rules, now), flock.get("grill") or {}
+            if user not in birds:
+                return [""]
+            if grilling(grill, now):
+                if grill["fire"]:
+                    return ["der Grill brennt doch schon! 🔥"]
+                if now - grill["poked"].get(user, 0) < 3:
+                    return [""]
+                grill["poked"][user] = now
+                grill["heat"] += 1
+                if grill["heat"] >= rules["grill_fire"]:
+                    grill.update(fire=now, until=now + FIRE)
+                    flock["grilled"] = now + FIRE
+                    return ["", f"🔥🔥 Zu viele Köche! Der Grill von {grill['name']} brennt! Die Feuerwehr ist unterwegs! 🚒"]
+                return ["", f"🥵 Vorsicht, der Grill von {grill['name']} wird verdammt heiß! Noch ein !grillen und er brennt."] if grill["heat"] == rules["grill_fire"] - 1 else [""]
+            left = rules["grill_pause"] * 60 - (now - flock.get("grilled", 0))
+            if left > 0:
+                return [f"die Kohle glüht noch nach. Wieder grillen in {some(math.ceil(left / 60), 'Minute', 'Minuten')}."]
+            if busy(birds[user], now):
+                return ["dein Huhn hat gerade etwas anderes vor. Warte kurz."]
+            flock["grill"] = {"id": secrets.token_hex(4), "user": user, "name": birds[user]["name"], "at": now, "until": now + GRILL, "heat": 0, "poked": {}, "eaters": {}, "fire": 0}
+            flock["grilled"] = now + GRILL   # the pause starts when it is over
+            return ["", f"🔥 {birds[user]['name']} schmeißt den Grill an! Wer eine Wurst will, schreibt !wurst 🌭"]
+        problem, *said = self.store.edit("flock", light)
+        for line in said:
+            self.say(line)
+        if said and said[0].startswith("🔥🔥"):
+            recap_add(self.store, said[0].split("!")[1].strip() + " 🔥")
+        return problem
+
+    def sausage(self, user: str, name: str) -> str:
+        """"!wurst": one from whoever is grilling. Makes friends. Returns what is wrong, or nothing."""
+        now = self.now()
+
+        def take(flock: dict[str, Any]) -> list[str]:
+            grill = flock.get("grill") or {}
+            if not grilling(grill, now):
+                return ["gerade grillt niemand. Mit !grillen geht's los. 🔥"]
+            if grill["fire"]:
+                return ["der Grill brennt! Die Würste sind jetzt Kohle. 🔥"]
+            if grill["user"] == user:
+                return ["du bist doch der Grillmeister! 😄"]
+            if user in grill["eaters"]:
+                return ["du hattest schon eine Wurst. Lass den anderen auch was übrig! 😄"]
+            me = flock.get("birds", {}).get(user, {}).get("name", name)
+            grill["eaters"][user] = me
+            return ["", grill["user"], grill["name"], me]
+        problem, *found = self.store.edit("flock", take)
+        if not problem:
+            self.say(f"🌭 {found[2]} holt sich eine Wurst bei {found[1]}. Lecker!")
+            self.bond([((user, found[2]), (found[0], found[1]), "wurst")])
+        return problem
+
     def lurk(self, user: str) -> None:
         """Under the blanket until the next message."""
         self.store.edit("flock", lambda flock: flock.get("birds", {}).get(user, {}).update(lurk=True))
@@ -238,8 +306,12 @@ class Flock:
             birds[other]["at"] = max(birds[other]["at"], now - 1)   # wakes up, nobody sleeps through a duel
             flock["duel"] = {"id": secrets.token_hex(4), "at": now, "a": user, "b": other, "winner": winner, "names": [me["name"], birds[other]["name"]],
                              "won": birds[winner]["name"], "lost": birds[loser]["name"], "told": False}
+            met[:] = [((user, me["name"]), (other, birds[other]["name"]), "duell")]
             return ""
-        return self.store.edit("flock", fight)
+        met: list[Any] = []
+        problem = self.store.edit("flock", fight)
+        self.bond(met if not problem else [])
+        return problem
 
     def snipe(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
         """Puts a bounty on somebody's chicken; returns what is wrong, or nothing."""
@@ -266,6 +338,7 @@ class Flock:
             if left > 0:
                 return f"der Jäger macht noch {math.ceil(left)} Sekunden Pause."
             flock["sniped"] = now
+            met[:] = [((user, name), (prey, birds[prey]["name"]), "snipe")]
             me = flock["birds"].get(user, {"safe": True})
             if mod:
                 me["gone"] = now + BEAM_ALL + SHOT
@@ -279,7 +352,10 @@ class Flock:
             if rules["funeral"]:
                 bury(flock, prey, birds[prey]["name"], now, SNIPE)
             return ""
-        return self.store.edit("flock", hire)
+        met: list[Any] = []
+        problem = self.store.edit("flock", hire)
+        self.bond(met if not problem else [])
+        return problem
 
     def nuke(self, rules: dict[str, Any], user: str, name: str) -> str:
         """"!nuklear": any chicken that is awake, even one's own, grows until it explodes. Returns what is wrong, or nothing."""
@@ -328,6 +404,7 @@ class Flock:
             if busy(me, now) or (other and busy(birds[other], now)):
                 return ["da hat ein Huhn gerade etwas anderes vor. Warte kurz."]
             said = [f"🥃 {me['name']} und {birds[other]['name']} stoßen an. Prost! 🍻"] if other else []
+            met[:] = [((user, me["name"]), (other, birds[other]["name"]), "prost")] if other else []
             for who in [user, *([other] if other else [])]:
                 bird = birds[who]
                 bird["shots"] = bird.get("shots", 0) + 1 if now - bird.get("drank", 0) < rules["drink_fast"] else 1
@@ -352,12 +429,14 @@ class Flock:
                 said.append(f"🚂 {bird['name']} hatte zu viel getrunken")   # for the recap
                 break   # one train is enough
             return ["", *said]
+        met: list[Any] = []
         problem, *said = self.store.edit("flock", pour)
         for line in said:
             if line.startswith("🚂"):
                 recap_add(self.store, line)
             else:
                 self.say(line)
+        self.bond(met if not problem else [])
         return problem
 
     def propose(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
@@ -405,11 +484,13 @@ class Flock:
             if not asked or asked["users"][1] != user or now - asked["at"] >= ANSWER:
                 return []
             flock["proposal"] = {}
+            met[:] = asked["users"]
             if yes and all(u in visible(flock, rules, now) for u in asked["users"]):
                 show = add_show(flock, "wedding", now, asked["users"], patient=True, names=asked["names"])
                 flock.setdefault("couples", []).append({"users": asked["users"], "names": asked["names"], "at": show["at"] + SHOW["wedding"]})
                 return ["ja", *asked["names"]]
             return ["weg" if yes else "nein", *asked["names"]]
+        met: list[str] = []
         result = self.store.edit("flock", decide)
         if result:
             what, one, two = result
@@ -417,6 +498,7 @@ class Flock:
                       "weg": f"💔 Das Huhn von {one} ist leider nicht mehr da."}[what])
             if what == "ja":
                 recap_add(self.store, f"💒 {one} und {two} haben geheiratet")
+                self.bond([(*zip(met, (one, two)), "hochzeit")], quiet=True)   # the wedding says enough
         return bool(result)
 
     def lay(self, rules: dict[str, Any], user: str) -> str:
@@ -501,8 +583,11 @@ class Flock:
             if not show:
                 return "gerade ist im Stream zu viel los. Warte kurz."
             couple["affair"] = {"users": trio, "names": names, "at": show["at"]}
+            met[:] = [((user, names[0]), (mate, names[1]), "fremd"), ((user, names[0]), (other, names[2]), "affaere")]
             return ""
+        met: list[Any] = []
         problem = self.store.edit("flock", leave)
+        self.bond(met if not problem else [])
         if not problem:
             names = couple_of(self.store.get("flock"), user)["affair"]["names"]
             self.say(f"💔 SKANDAL! {names[0]} geht mit {names[2]} fremd! @{names[1]} du hast {FORGIVEN // 60} Minuten Zeit für !rache.")
@@ -527,8 +612,11 @@ class Flock:
             flock["couples"].remove(couple)
             if rules["funeral"]:
                 bury(flock, affair["users"][0], affair["names"][0], now)
+            met[:] = [((user, affair["names"][1]), (affair["users"][0], affair["names"][0]), "rache")]
             return ["", *affair["names"]]
+        met: list[Any] = []
         problem, *names = self.store.edit("flock", strike)
+        self.bond(met if not problem else [])
         if not problem:
             self.say(f"💥 RACHE! {names[1]} holt den Panzer. Lauf, {names[0]}, lauf!")
         return problem
@@ -595,6 +683,10 @@ class Flock:
 
 def partner(couple: dict[str, Any], user: str) -> str:
     return couple["names"][couple["users"][0] == user]
+
+
+def grilling(grill: dict[str, Any], now: float) -> bool:
+    return bool(grill) and now < grill["until"]
 
 
 def add_show(flock: dict[str, Any], what: str, now: float, users: list[str], patient: bool = False, delay: float = 0, **more: Any) -> dict[str, Any] | None:
@@ -966,6 +1058,10 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, so
             bird["hat"] = worn[user]
     answer["wardrobe"] = {hat: HATS[hat]["svg"] for hat in {b["hat"] for b in answer["birds"] if b.get("hat")}}
     answer["families"] = families(flock, birds, now)
+    grill = flock.get("grill") or {}
+    if rules.get("grill", True) and grilling(grill, now):
+        answer["grill"] = {"id": grill["id"], "age": now - grill["at"], "name": grill["name"], "heat": grill["heat"], "need": rules.get("grill_fire", 5),
+                           "eaters": list(grill["eaters"].values()), "fire": now - grill["fire"] if grill["fire"] and now >= grill["fire"] else None}
     by = (song or {}).get("by", "")[:30]
     if rules["karaoke"] and by:
         known, bird = any(b["name"] == by for b in names.values()), next((b for b in answer["birds"] if b["name"] == by), None)

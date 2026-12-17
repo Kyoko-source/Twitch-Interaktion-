@@ -6,6 +6,7 @@ import { Affair, BACK, Revenge } from "./flock-drama.js";
 import { Feast, Funeral } from "./flock-events.js";
 import { Families, Karaoke } from "./flock-family.js";
 import { Night, Nuke } from "./flock-finale.js";
+import { Grill } from "./flock-grill.js";
 import { Train } from "./flock-train.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
@@ -17,7 +18,7 @@ export class Flock {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
     this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
-    this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.wardrobe = new Map(); this.families = new Families(this); this.karaoke = new Karaoke(this);
+    this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.wardrobe = new Map(); this.families = new Families(this); this.karaoke = new Karaoke(this); this.grill = new Grill(this);
     this.loop = this.loop.bind(this);
   }
 
@@ -57,8 +58,8 @@ export class Flock {
     if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
     if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
     for (const bird of this.birds.values()) if (!names.has(bird.name) && !this.taken(bird)) bird.leaves = true;
-    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; this.families.clear(); this.karaoke.clear(); this.onBig(null); }
-    this.families.update(data?.families || [], this.first); this.karaoke.update(data?.singer, this.first);
+    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; this.families.clear(); this.karaoke.clear(); this.grill.clear(); this.onBig(null); }
+    this.families.update(data?.families || [], this.first); this.karaoke.update(data?.singer, this.first); this.grill.update(data?.grill);
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
   }
@@ -76,7 +77,7 @@ export class Flock {
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
-  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.hunt || this.show || this.shows.length || this.blood.length || this.pools.length || this.feathers.length || this.families.alive()); }
+  alive() { return this.birds.size > 0 || this.guests.length > 0 || Boolean(this.duel || this.fox || this.bus || this.police || this.hunt || this.show || this.shows.length || this.blood.length || this.pools.length || this.feathers.length || this.families.alive() || this.grill.alive()); }
 
   // ---- What happens ----
 
@@ -479,7 +480,7 @@ export class Flock {
 
   walk(bird, dt) {
     bird.walking = false;
-    if (this.karaoke.walk(bird, dt)) return;
+    if (this.karaoke.walk(bird, dt) || this.grill.walk(bird, dt)) return;
     if (this.raves(bird)) {   // room to dance
       for (const other of this.birds.values()) if (other !== bird && Math.abs(other.x - bird.x) < 95 * this.scale) bird.x = clamp(bird.x + (Math.sign(bird.x - other.x) || (bird.name < other.name ? 1 : -1)) * 45 * dt, 70, W - 70);
       return;
@@ -556,7 +557,7 @@ export class Flock {
     ctx.setTransform(px, 0, 0, px, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const fighters = this.duel ? [this.duel.a, this.duel.b] : [];
-    this.karaoke.move(dt); this.families.move(dt);
+    this.karaoke.move(dt); this.families.move(dt); this.grill.move(dt);
     if (this.duel) this.moveDuel();
     if (this.bus) this.moveBus(dt);
     if (this.fox) this.moveFox(dt);
@@ -568,7 +569,7 @@ export class Flock {
     if (this.police) this.movePolice(dt);
     if (this.police) this.drawPolice(ctx, this.police);
     if (this.bus) this.drawBus(ctx, this.bus);
-    this.karaoke.back(ctx); this.families.back(ctx);
+    this.karaoke.back(ctx); this.families.back(ctx); this.grill.back(ctx);
     if (this.show) this.show.back(ctx);
     for (const guest of this.guests) if (this.t > guest.until) guest.leaves = true;
     const cops = this.police ? this.police.cops.slice(0, this.police.out) : [];
@@ -582,7 +583,7 @@ export class Flock {
     const left = (bird) => bird.leaves && (bird.x < -70 || bird.x > W + 70);
     for (const bird of all) if (left(bird)) this.birds.delete(bird.name);
     this.guests = this.guests.filter((g) => !left(g));
-    this.drawCouples(ctx); this.families.front(ctx); this.karaoke.front(ctx);
+    this.drawCouples(ctx); this.families.front(ctx); this.karaoke.front(ctx); this.grill.front(ctx);
     if (this.show) this.show.front(ctx);
     if (this.fox) this.drawFox(ctx, this.fox);
     if (this.duel) this.drawDuel(ctx, this.duel);

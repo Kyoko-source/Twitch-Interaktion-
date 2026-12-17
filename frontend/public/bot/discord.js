@@ -33,7 +33,7 @@ async function loadPlaces() {
 }
 
 SUBPAGES.discord = () => {
-  const d = state.discord, save = (change, done) => submit("PUT", "discord", { announce: d.announce, report: d.report, guild: d.guild, channel: d.channel, place: d.place, ping: d.ping, trips: d.trips, cards: d.cards, roles: d.roles, paper: d.paper, ...change }, done);
+  const d = state.discord, save = (change, done) => submit("PUT", "discord", { announce: d.announce, report: d.report, guild: d.guild, channel: d.channel, place: d.place, ping: d.ping, trips: d.trips, cards: d.cards, roles: d.roles, paper: d.paper, friends: d.friends, ...change }, done);
   const step = (n, ...text) => el("p", { className: "below" }, el("b", {}, `${n}. `), ...text);
   if (!d.connected) return [
     el("p", { className: "soft" }, "Der Bot sagt auf eurem Discord Bescheid, wenn der Stream startet. Dazu kann dort jeder sein Huhn ansehen, es füttern und Hüte kaufen. Einrichten musst du das einmal."),
@@ -67,6 +67,8 @@ SUBPAGES.discord = () => {
       el("p", { className: "soft below" }, `Mit /expedition geht ein Huhn 2, 5 oder 10 Stunden auf Reisen und bringt Körner, seltene Funde und eine Geschichte mit. Die beliebtesten Geschichten laufen im nächsten Stream, die erste nach etwa 8 Minuten. Gerade unterwegs: ${d.trip.away}. Geschichten für den nächsten Stream: ${d.trip.waiting}.`)),
     d.channel && el("div", { className: "card" }, el("div", { className: "row" }, toggle(d.cards, "Sammelkarten", () => save({ cards: !d.cards })), el("h2", { className: "grow flat" }, "🃏 Sammelkarten")),
       el("p", { className: "soft below" }, `Mit /päckchen gibt es jeden Tag vier Karten: Hüte, eure Hühner und Momente aus dem Stream. Getauscht wird mit /tauschen. Wer ein Set voll hat, bekommt einen Sammelhut, den man nicht kaufen kann. Alle 30 Tage kommen neue Hühner und Momente dazu. Bisher: ${d.card.cards} Karten bei ${d.card.collectors} ${d.card.collectors === 1 ? "Person" : "Leuten"}.`)),
+    d.channel && el("div", { className: "card" }, el("div", { className: "row" }, toggle(d.friends, "Freundschaften posten", () => save({ friends: !d.friends })), el("h2", { className: "grow flat" }, "🤝 Freundschaften")),
+      el("p", { className: "soft below" }, `Werden zwei beste Freunde oder Erzfeinde, schreibt der Bot es in den Kanal. Mit /freunde sieht jeder seine Freunde und Feinde, mit /freundschaften alle zusammen. Bisher: ${d.friends_count?.friends ?? 0} Freundschaften, ${d.friends_count?.enemies ?? 0} Feindschaften.`)),
     d.channel && el("div", { className: "card" }, el("div", { className: "row" }, toggle(d.roles, "Rollen von selbst", () => save({ roles: !d.roles }, d.roles ? "Rollen sind aus" : "Die Rollen sind jetzt auf Discord")), el("h2", { className: "grow flat" }, "🏷️ Rollen von selbst")),
       el("p", { className: "soft below" }, "Der Bot legt drei Rollen an und vergibt sie an alle, die ihr Huhn verbunden haben."),
       el("ul", { className: "list" }, [["💜 Stammgast", "War in 5 der letzten 10 Streams im Chat", "regular"], ["🎩 Hut-Sammler", "Hat mindestens 5 Hüte", "hats"], ["⚔️ Duell-Sieger", "Hat diesen Monat die meisten Duelle gewonnen, mindestens 3", "duel"]].map(([name, text, key]) =>

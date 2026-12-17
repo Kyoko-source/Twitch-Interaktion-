@@ -79,6 +79,39 @@ class FlockTests(unittest.TestCase):
         self.assertEqual(self.store.get("flock")["shows"][-1]["name"], "Ben")
         self.store.change(lambda s: s["flock"].update(drink=False)); n = len(self.said); self.write("mia", "!trinken", wait=60); self.assertEqual(len(self.said), n)
 
+    def test_grill_sausages_fire_and_friends(self):
+        from app import twitch_bot_friends as friends
+        for user in ("mia", "ben", "tom", "lea"):
+            self.write(user)
+        self.write("ben", "!wurst"); self.assertIn("gerade grillt niemand", self.said[-1])
+        self.write("mia", "!grillen"); self.assertIn("Mia schmeißt den Grill an", self.said[-1])
+        grill = self.picture()["grill"]; self.assertEqual((grill["name"], grill["heat"], grill["eaters"], grill["fire"]), ("Mia", 0, [], None))
+        self.write("mia", "!wurst"); self.assertIn("Grillmeister", self.said[-1])
+        self.write("ben", "!wurst"); self.assertIn("Ben holt sich eine Wurst bei Mia", self.said[-1])
+        self.write("ben", "!wurst", wait=10); self.assertIn("schon eine Wurst", self.said[-1])
+        self.assertEqual(self.picture()["grill"]["eaters"], ["Ben"]); self.assertEqual(friends.friends_of(self.store, "nr-mia"), [("Ben", 3)])
+        self.write("ben", "!wurst"); n = len(self.said)
+        for user in ("tom", "lea", "ben", "tom"):
+            self.write(user, "!grillen", wait=4)
+        self.assertIn("verdammt heiß", self.said[-1]); self.assertEqual(self.picture()["grill"]["heat"], 4)
+        self.write("lea", "!grillen", wait=4); self.assertIn("brennt! Die Feuerwehr", self.said[-1]); self.assertEqual(self.picture()["grill"]["fire"], 0)
+        self.write("lea", "!wurst"); self.assertIn("Kohle", self.said[-1])
+        self.now += 25; self.assertNotIn("grill", self.picture())
+        self.write("tom", "!grillen", wait=60); self.assertIn("glüht noch nach", self.said[-1])
+        self.now += 600; self.write("tom", "!grillen"); self.assertIn("Tom schmeißt", self.said[-1])
+        for _ in range(3):   # a sausage each time: friends
+            self.store.edit("flock", lambda f: f["grill"]["eaters"].clear()); self.write("ben", "!wurst", wait=3)
+        self.store.edit("flock", lambda f: f["grill"]["eaters"].clear()); self.write("ben", "!wurst", wait=3)
+        self.assertIn("😊 Ben und Tom sind jetzt Kumpels!", self.said)
+        for _ in range(3):   # the hunter makes enemies
+            self.store.change(lambda s: s["flock"].update(snipe_pause=0)); self.now += 60; self.write("tom", "hi"); self.write("lea", f"!snipe tom")
+        self.assertIn("😒 Lea und Tom können sich nicht mehr leiden!", self.said)
+        self.write("tom", "!freunde", wait=30); self.assertEqual(self.said[-1], "@Tom 🤝 Ben (Freunde) · 😠 Lea (Feinde)")
+        self.write("lea", "!vergissmich", wait=30); self.assertEqual(friends.friends_of(self.store, "nr-lea"), [])
+        self.store.change(lambda s: s["flock"].update(friends=False)); self.assertEqual(friends.bond(self.store, ("a", "A"), ("b", "B"), "hochzeit", self.now), "")
+        self.assertEqual([friends.level(p) for p in (-60, -30, -29, -12, -11, -8, -7, 0, 3, 4, 12, 30, 60)], [0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 6, 6])
+        self.assertEqual([i["text"] for i in self.store.get("friend_news").get("items", [])], [])
+
     def test_hats_sleep_and_room(self):
         self.write("mod", level=3, sub=True); self.write("vip", level=2); self.write("sub", level=1); self.write("mia"); self.write("nightbot")
         self.assertEqual({n: b["hats"] for n, b in self.birds().items()}, {"Mod": ["krone", "brille"], "Vip": ["schal"], "Sub": ["brille"], "Mia": []})

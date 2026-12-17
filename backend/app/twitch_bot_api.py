@@ -36,7 +36,7 @@ from .twitch_bot_vote import vote_show
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
-from .twitch_bot_flock import add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
+from .twitch_bot_flock import FIRE, add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
 from .twitch_bot_hats import NoEntry, buy, launch, overview as hats_overview, save_panel, shop, viewer, wear
 from .twitch_bot_quiet import put_question, talk_open, talk_start
 from .twitch_bot_recap import recap_add, recap_drop, recap_overview
@@ -320,6 +320,10 @@ class FlockRules(BaseModel):
     drink_pause: int = Field(default=5, ge=0, le=600)   # seconds per person from one shot to the next
     drink_fast: int = Field(default=30, ge=5, le=600)   # a shot sooner than this after the one before counts as too fast
     train_pause: int = Field(default=10, ge=0, le=600)   # minutes from one train to the next, for everybody together
+    grill: bool = True   # "!grillen" and "!wurst"
+    grill_pause: int = Field(default=10, ge=0, le=600)   # minutes from the end of one grill to the next
+    grill_fire: int = Field(default=5, ge=2, le=50)   # so many "!grillen" while it burns, and it is on fire
+    friends: bool = True   # friendship between people, "!freunde"
     star: bool = True   # a new sub is carried through the picture
     funeral: bool = True   # for a chicken that was shot
     bits: bool = True      # it rains grain
@@ -377,6 +381,7 @@ class DiscordRules(BaseModel):
     cards: bool = True
     roles: bool = False
     paper: bool = False
+    friends: bool = True   # new best friends and arch enemies are posted
 
 
 class GameVote(BaseModel):
@@ -385,7 +390,7 @@ class GameVote(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train", "grill"]
 
 
 class CinemaRules(BaseModel):
@@ -809,6 +814,11 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         store().edit("flock", lambda flock: send_hunter(flock, "Testjäger", "Testmod", time.time(), shield=True))
     elif body.what == "police":
         store().edit("flock", lambda flock: call_police(flock, "Testhuhn", time.time()))
+    elif body.what == "grill":   # two guests come for a sausage, then it burns
+        def test_grill(flock: dict[str, Any]) -> None:
+            now = time.time()
+            flock["grill"] = {"id": secrets.token_hex(4), "user": "", "name": "Testhuhn", "at": now, "until": now + 14 + FIRE, "heat": 4, "poked": {}, "eaters": {"a": "Testhenne", "b": "Testhahn"}, "fire": now + 14}
+        store().edit("flock", test_grill)
     elif body.what in ("egg", "karaoke"):
         store().edit("flock", lambda flock: flock.update(demo={"what": body.what, "at": time.time(), "id": secrets.token_hex(4)}))
     elif body.what == "ufo":

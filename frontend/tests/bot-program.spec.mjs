@@ -34,12 +34,12 @@ async function server(page) {
     party: { who: "mods", seconds: 60, volume: 80, filter: "mittel", parts: ["ball", "beams", "sparkles", "word", "chickens", "music"], palette: "bunt", tempo: "normal", left: 0, problem: "" },
     sizes: { counters: 100, song: 100, goal: 100, raffle: 100, draw: 100, video: 100, words: 100, effects: 100, combo: 100, flock: 100 },
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
-    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, shield: true, birds: 0, canTimeout: false, problem: "" },
+    flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
-    discord: { trips: true, cards: true, roles: false, paper: false, vote: { open: false, games: [], won: [], played: ["After Play", "Phasmophobia"] }, trip: { away: 2, waiting: 3 }, card: { collectors: 4, cards: 61 }, role: { regular: 3, hats: 1, duel: 1 }, announce: false, report: true, guild: "", channel: "", place: "", ping: "", connected: false, name: "", people: 0, problem: "", invite: "" },
+    discord: { trips: true, cards: true, roles: false, paper: false, friends: true, friends_count: { pairs: 3, friends: 2, enemies: 1 }, vote: { open: false, games: [], won: [], played: ["After Play", "Phasmophobia"] }, trip: { away: 2, waiting: 3 }, card: { collectors: 4, cards: 61 }, role: { regular: 3, hats: 1, duel: 1 }, announce: false, report: true, guild: "", channel: "", place: "", ping: "", connected: false, name: "", people: 0, problem: "", invite: "" },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -901,7 +901,7 @@ test("bot program: chickens, fox and combo", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-combo.png` });
   await page.getByRole("button", { name: "Löschen" }).click();
   await expect(page.getByText("Noch keiner")).toBeVisible();
-  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, shield: true, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10 };
+  const rules = { on: true, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, shield: true, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true };
   expect(calls).toEqual([["PUT", "flock", rules], ["POST", "flock/test", { what: "bus" }], ["PUT", "flock", { ...rules, fox_minutes: 40 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90, nuke_pause: 25 }], ["PUT", "flock", { ...rules, fox_minutes: 40, timeout: false, snipe_pause: 90, nuke_pause: 25, train_pause: 30 }],
     ["PUT", "combo", { on: true, start: 5 }], ["PUT", "combo", { on: true, start: 3 }], ["POST", "combo/reset", null]]);
   expect(errors).toEqual([]);
@@ -1047,7 +1047,7 @@ test("bot program: connect Discord, choose the channel and whom to ping", async 
   await button("@Stream-Ping").click(); await expect(button("@Stream-Ping")).toHaveAttribute("aria-pressed", "true");
   await button("Testnachricht").click();
   await shot("discord-3");
-  const rules = { announce: false, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "", trips: true, cards: true, roles: false, paper: false };
+  const rules = { announce: false, report: true, guild: "100000000000000001", channel: "100000000000000002", place: "#stream-info auf Marelles <b>Stall", ping: "", trips: true, cards: true, roles: false, paper: false, friends: true };
   const ready = { ...rules, announce: true, ping: "100000000000000004" };
   expect(calls.filter(([, path]) => path !== "discord/places").slice(-4)).toEqual([
     ["PUT", "discord", rules], ["PUT", "discord", { ...rules, announce: true }], ["PUT", "discord", ready], ["POST", "discord/test", null]]);
