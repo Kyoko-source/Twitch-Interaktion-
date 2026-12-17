@@ -12,6 +12,7 @@ import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
 import { HatHunt } from "./HatHunt.jsx";
+import { Cake, Talk } from "./Together.jsx";
 import "./stream-control.css";
 
 const HOME = "https://my-aviary.de";
@@ -349,11 +350,11 @@ export function StreamControlOverlay() {
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, combo: data.combo, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, talk: data.talk, cake: data.cake, combo: data.combo, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
-          if (flock.current) flock.current.party = Boolean(next.party?.parts.includes("chickens")) && !sample;
+          if (flock.current) flock.current.party = Boolean(next.party?.parts.includes("chickens") || next.cake) && !sample;
           if (next.party) Object.assign(partyLook.current, next.party);   // changes show at once, even in the middle of a party
           flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
@@ -447,6 +448,7 @@ export function StreamControlOverlay() {
   const raffle = board.raffle && !board.raffle.winner ? board.raffle : sample && SAMPLE.raffle;
   // During the clip cinema only the timer and the raffle are shown, below the screen.
   const cinema = !sample && window.location.hostname !== OLD_HOST && board.cinema;
+  const talk = !sample && board.talk;
   const clock = board.clock || (sample && SAMPLE_CLOCK), clockAt = clock && clock.place;
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
@@ -466,6 +468,7 @@ export function StreamControlOverlay() {
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
+      {board.cake && !sample && !cinema && !ad && <Cake key={board.cake.id} name={board.cake.name} onStart={() => { audio.ensure(); audio.fx("birthday"); play({ id: `cake-${board.cake.id}`, effect: "confetti-cannon" }); }} />}
       {board.combo && <Combo key={board.combo.id} combo={board.combo} size={size("combo")} onEnd={() => play({ id: `combo-${board.combo.id}`, effect: "shockwave" })} />}
       {sample && moved.part === "combo" && <Combo combo={SAMPLE_COMBO} size={size("combo")} onEnd={() => {}} />}
       {!cinema && ["oben-links", "oben-rechts", "unten-links", "unten-rechts"].filter((c) => c === songAt || c === counterAt || c === clockAt).map((corner) => (
@@ -480,10 +483,11 @@ export function StreamControlOverlay() {
         </div>
       ))}
       {!cinema && clockAt === "mitte" && <div className="scClockMid"><Clock clock={clock} serverNow={serverNow} size={Math.min(1.5, size("clock"))} /></div>}
-      {!cinema && (goal || raffle) && (
+      {!cinema && (goal || raffle || talk) && (
         <div className={`scMiddle at-${place}`}>
           {goal && <Goal goal={goal} size={size("goal")} />}
           {raffle && <RaffleCall raffle={raffle} size={size("raffle")} />}
+          {talk && <Talk key={talk.id} talk={talk} size={size("raffle")} />}
         </div>
       )}
       {drawing && <RaffleDraw key={drawing.id} raffle={drawing} size={size("draw")} onDone={endDrawing}

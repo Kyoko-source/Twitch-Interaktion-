@@ -1,0 +1,31 @@
+// Cake, questions and polls on stream (src/stream/Together.jsx).
+import { test, expect } from "@playwright/test";
+const S = process.env.TOGETHER_SHOTS;
+test("cake, question and poll on stream", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  let board = {};
+  await page.route("**/api/**", (r) => r.fulfill({ json: r.request().url().includes("/api/stream-control") ? { server_time: Date.now() / 1000, last_id: 0, events: [], ...board } : [] }));
+  const flock = { birds: ["Mia", "Ben", "Kyoko"].map((name) => ({ name, hats: [], cup: false, sleeps: false, act: "", acted: 0 })) };
+  const shot = async (name) => { if (S) await page.screenshot({ path: `${S}/${name}.png` }); };
+  await page.goto("/stream/control");
+  await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+  board = { flock, cake: { id: "c", name: "EinSehrLangerName_<b>1234" } };
+  await expect(page.locator(".scCake")).toContainText("EinSehrLangerName_<b>1234");
+  await page.waitForTimeout(2500); await shot("cake");
+  expect((await page.locator(".scCake p").boundingBox()).width).toBeLessThan(1200);
+  const goal = { n: 180, target: 300, label: "Gemeinsames Ziel", place: "oben", rounds: 0 };
+  board = { flock, goal, talk: { id: "q", text: "Was habt ihr heute gegessen?", options: [], counts: [], left: 0 } };
+  await expect(page.locator(".scCake")).toHaveCount(0);
+  await expect(page.locator(".scTalk")).toContainText("Schreibt es in den Chat!");
+  await page.waitForTimeout(900); await shot("question");
+  const poll = { id: "p", text: "Würdet ihr allein in ein Spukhaus gehen?", options: ["Klar", "Nie im Leben"], counts: [3, 7], left: 42 };
+  board = { flock, goal, talk: poll };
+  await expect(page.locator(".scTalk")).toContainText("noch 42");
+  await page.waitForTimeout(900); await shot("poll");
+  board = { flock, goal, talk: { ...poll, left: 0 } };
+  await expect(page.locator(".scVote.won")).toContainText("Nie im Leben");
+  await page.waitForTimeout(500); await shot("result");
+  board = { flock }; await expect(page.locator(".scTalk")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

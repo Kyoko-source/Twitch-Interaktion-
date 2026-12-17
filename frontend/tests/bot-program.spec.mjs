@@ -36,6 +36,9 @@ async function server(page) {
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
+    birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
+    recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
+    quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
     stats: { summary: true }, goal: { on: false, target: 300, label: "Gemeinsames Ziel", action: "konfetti", place: "oben", n: 42 },
     raffle: { who: "alle", id: "", open: false, prize: "", names: [], winner: "" },
     tts: { on: true, who: "mods", voice: "kerstin", volume: 80, blocked: [] },
@@ -76,6 +79,11 @@ async function server(page) {
     if (path === "sizes") state.sizes = body;
     if (path === "hats/panel") state.hats.panel = true;
     if (path === "flock" || path === "combo" || path === "hats") Object.assign(state[path], body);
+    if (path === "birthdays" || path === "recap" || path === "quiet") Object.assign(state[path], body);
+    if (path === "quiet/questions") state.quiet.own = [{ id: "q", text: body.text, options: [body.one, body.two] }];
+    if (path === "quiet/ask") state.quiet.asking = true;
+    if (path === "birthdays/test") state.birthdays.cake = true;
+    if (path === "recap/notes") state.recap.items.unshift({ id: "x", at: 950, text: body.text, note: true });
     if (path === "combo/reset") state.combo.best = {};
     if (path === "goal") Object.assign(state.goal, body);
     if (path === "raffle" && body.do === "start") Object.assign(state.raffle, { id: "r", open: true, prize: body.prize, names: ["Mia<b>", "Ben"] });
@@ -972,5 +980,33 @@ test("hat shop: open it, change the grain, send a secret hat, connect the panel"
   const rules = { on: true, message: 5, bits: 100, sub: 250, secret: true, minutes: 90 };
   expect(calls).toEqual([["PUT", "hats", rules], ["PUT", "hats", { ...rules, sub: 400 }], ["POST", "hats/fly", null], ["PUT", "hats/panel", { secret: "c2VjcmV0" }]]);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p-hats.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("bot program: birthdays, quiet chat and recap", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => d.accept());
+  const { calls } = await server(page);
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click(); await page.locator("#extra-birthdays").click();
+  await expect(page.locator(".list li").first()).toHaveText("Mia<b>heute! 🎉");
+  await button("🎂 Torte ausprobieren").click(); await expect(button("Torte läuft …")).toBeDisabled();
+  await shot("together-birthdays");
+  await button("← Alle Extras").click(); await page.locator("#extra-quiet").click();
+  await page.getByRole("switch", { name: "Stille-Retter" }).click();
+  await button("10 Minuten").click(); await expect(button("10 Minuten")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#question").fill("Keller oder Dachboden?"); await page.locator("#one").fill("Keller"); await page.locator("#two").fill("Dachboden");
+  await button("Hinzufügen").click(); await expect(page.locator(".list li")).toContainText("Keller oder Dachboden");
+  await button("💬 Jetzt etwas fragen").click(); await expect(button("Frage läuft …")).toBeDisabled();
+  await shot("together-quiet");
+  await button("← Alle Extras").click(); await page.locator("#extra-recap").click();
+  await page.locator("#note").fill("Boss besiegt"); await button("Merken").click();
+  await expect(page.locator(".list li").first()).toContainText("📌 Boss besiegt"); await expect(page.getByText("Der <i>Keller</i> ist offen")).toBeVisible();
+  await shot("together-recap");
+  const rules = { on: true, minutes: 5, polls: true, builtin: true };
+  expect(calls).toEqual([["POST", "birthdays/test", null], ["PUT", "quiet", rules], ["PUT", "quiet", { ...rules, minutes: 10 }],
+    ["POST", "quiet/questions", { text: "Keller oder Dachboden?", one: "Keller", two: "Dachboden" }], ["POST", "quiet/ask", null], ["POST", "recap/notes", { text: "Boss besiegt" }]]);
   expect(errors).toEqual([]);
 });

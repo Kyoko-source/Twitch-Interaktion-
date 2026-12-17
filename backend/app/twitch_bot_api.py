@@ -24,6 +24,7 @@ from .twitch_bot_spotify import REDIRECT, SongProblem, Spotify, authorize_url
 from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop_quote, put_counter, put_timer
 from .twitch_bot_ads import ad_now
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_next, cinema_on_stream, cinema_start, cinema_stop
+from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
@@ -31,6 +32,8 @@ from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
 from .twitch_bot_flock import add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
 from .twitch_bot_hats import NoEntry, buy, launch, overview as hats_overview, save_panel, shop, viewer, wear
+from .twitch_bot_quiet import put_question, talk_open, talk_start
+from .twitch_bot_recap import recap_add, recap_drop, recap_overview
 from .twitch_bot_show import goal_reset, raffle_draw, raffle_start, raffle_stop
 from .twitch_bot_stats import Stats
 from .twitch_bot_store import Store, plain, put_command
@@ -327,6 +330,27 @@ class HatPanel(BaseModel):
     secret: str = Field(max_length=200)
 
 
+class OnOff(BaseModel):
+    on: bool
+
+
+class QuietRules(BaseModel):
+    on: bool
+    minutes: int = Field(ge=1, le=60)   # without a message until the bot asks something
+    polls: bool
+    builtin: bool   # the ready-made questions as well, not only the own ones
+
+
+class Question(BaseModel):
+    text: str = Field(max_length=120)
+    one: str = Field(default="", max_length=30)
+    two: str = Field(default="", max_length=30)
+
+
+class Note(BaseModel):
+    text: str = Field(min_length=1, max_length=160)
+
+
 class FlockTest(BaseModel):
     what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke"]
 
@@ -455,6 +479,8 @@ def state(session: str) -> dict[str, Any]:
         "flock": {**settings["flock"], "night": asleep(s.get("flock"), time.time()), "birds": len((flock_on_stream(s.get("flock"), settings["flock"], time.time()) or {"birds": []})["birds"]),
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "hats": {**settings["hats"], **hats_overview(s)},
+        "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
+        "recap": {**settings["recap"], **recap_overview(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
         "raffle": {**settings["raffle"], "id": raffle.get("id", ""), "open": bool(raffle.get("open")), "prize": raffle.get("prize", ""),
@@ -772,6 +798,66 @@ def send_to_bed(body: PartyStep, session: str = Depends(token)) -> dict[str, Any
         good_night(store(), time.time())
     else:
         good_morning(store())
+    return state(session)
+
+
+def nothing_in_front() -> None:
+    if ad_now(store()) or cinema_on_stream(store().get("cinema")):
+        raise HTTPException(409, "Gerade läuft Werbung oder das Clip-Kino. Versuch es danach noch einmal.")
+
+
+@router.put("/birthdays")
+def save_birthdays(body: OnOff, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["birthdays"].update(on=body.on))
+
+
+@router.post("/birthdays/test")
+def test_cake(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    cake_test(store(), store().settings()["channel"] or "Testhuhn", time.time())
+    return state(session)
+
+
+@router.put("/recap")
+def save_recap(body: OnOff, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["recap"].update(on=body.on))
+
+
+@router.post("/recap/notes")
+def add_note(body: Note, session: str = Depends(token)) -> dict[str, Any]:
+    if not body.text.strip():
+        raise HTTPException(400, "Die Notiz ist leer.")
+    if not recap_add(store(), body.text, note=True):
+        raise HTTPException(409, "Notizen gehen nur, während der Stream läuft.")
+    return state(session)
+
+
+@router.delete("/recap/notes/{item}")
+def delete_note(item: str, session: str = Depends(token)) -> dict[str, Any]:
+    recap_drop(store(), item)
+    return state(session)
+
+
+@router.put("/quiet")
+def save_quiet(body: QuietRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["quiet"].update(body.model_dump()))
+
+
+@router.post("/quiet/questions")
+def add_question(body: Question, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: put_question(s["quiet"], body.text, body.one, body.two))
+
+
+@router.delete("/quiet/questions/{question}")
+def delete_question(question: str, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["quiet"].update(own=[q for q in s["quiet"]["own"] if q["id"] != question]))
+
+
+@router.post("/quiet/ask")
+def ask_now(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    if not talk_start(store(), store().settings()["quiet"], time.time()):
+        raise HTTPException(409, "Gerade läuft schon eine Frage.")
     return state(session)
 
 

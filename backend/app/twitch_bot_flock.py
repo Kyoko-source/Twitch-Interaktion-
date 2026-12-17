@@ -24,6 +24,7 @@ from . import twitch_bot_hats as hat_shop
 from .twitch_bot_cinema import cinema_on_stream
 from .twitch_bot_ads import ad_now
 from .twitch_bot_hat_art import HATS
+from .twitch_bot_recap import recap_add
 from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store
 
@@ -274,6 +275,7 @@ class Flock:
         problem, *prey = self.store.edit("flock", press)
         if not problem:
             self.say(f"☢️ NUKLEAR-ALARM! {name} hat den roten Knopf gedrückt. Es trifft … {prey[0]}! 🐔💣")
+            recap_add(self.store, f"☢️ {prey[0]} ist explodiert")
         return problem
 
     def propose(self, rules: dict[str, Any], user: str, name: str, wanted: str) -> str:
@@ -331,6 +333,8 @@ class Flock:
             what, one, two = result
             self.say({"ja": f"💒 {two} sagt JA! Die Hochzeit von {one} und {two} beginnt. 🎉", "nein": f"💔 {two} sagt Nein. Kopf hoch, {one}!",
                       "weg": f"💔 Das Huhn von {one} ist leider nicht mehr da."}[what])
+            if what == "ja":
+                recap_add(self.store, f"💒 {one} und {two} haben geheiratet")
         return bool(result)
 
     def lay(self, rules: dict[str, Any], user: str) -> str:

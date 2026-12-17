@@ -31,8 +31,9 @@ function commandList() {
     ["🎉 Mitmachen", [
       ["!los", "Macht bei der Verlosung mit.", s.raffle.who, !s.raffle.open && "Gerade läuft keine Verlosung"], ["!ziel", "Zeigt, wie weit das gemeinsame Ziel ist.", "alle", !s.goal.on && "Das Ziel ist aus"],
       ["!zitat", "Zeigt ein Zitat. Mit Nummer ein bestimmtes: !zitat 3", "alle", !s.quotes.length && "Noch keine Zitate"],
+      ["!verpasst", "Sagt, was bisher im Stream los war.", "alle", !s.recap.on && "!verpasst ist aus"], ["!geburtstag 14.3.", "Trägt deinen Geburtstag ein. An dem Tag gibt es eine Torte im Stream. Löschen: !geburtstag weg", "alle", !s.birthdays.on && "Geburtstage sind aus"],
       ["!stats", "Zeigt deine eigenen Zahlen.", "alle"], ["!top", "Zeigt, wer diesen Monat am meisten geschrieben hat.", "alle"],
-      ["!vergissmich", "Löscht deine Zahlen und zählt dich nicht mehr.", "alle"], ["!zählmich", "Zählt dich wieder mit.", "alle"], ["!hilfe", "Erklärt kurz, was der Bot kann.", "alle"]]],
+      ["!vergissmich", "Löscht deine Zahlen, Hüte und deinen Geburtstag und zählt dich nicht mehr.", "alle"], ["!zählmich", "Zählt dich wieder mit.", "alle"], ["!hilfe", "Erklärt kurz, was der Bot kann.", "alle"]]],
     ["💬 Eigene Befehle und Zähler", [
       ...s.commands.map((c) => { const { actions, text } = parse(c.text); return [`!${c.name}`, [...actions.map((a) => { const x = all().find((y) => y.name === a); return `${x.emoji} ${x.label}`; }), text].filter(Boolean).join(" · "), actions.length ? s.who : "alle"]; }),
       ...s.counters.flatMap((c) => [[`!${c.name}`, `Zeigt, wie oft: ${c.emoji} ${c.label}. Bei Mods zählt es dabei eins hoch.`, "alle"], [`!${c.name} -`, `Zählt ${c.label} eins runter. Mit !${c.name} 5 stellst du die Zahl ein.`, "mods"]])]],
@@ -48,6 +49,7 @@ function commandList() {
       ["!so NAME", "Empfiehlt einen anderen Kanal.", "mods"], ["!erlauben NAME", "Die Person darf eine Minute lang Links schicken.", "mods"],
       ["!verlosung start PREIS", "Startet eine Verlosung.", "mods"], ["!verlosung ziehen", "Zieht, wer gewinnt.", "mods"], ["!verlosung stopp", "Beendet die Verlosung.", "mods"],
       ["!zitat neu TEXT", "Speichert ein Zitat. Löschen: !zitat weg NUMMER", "mods"],
+      ["!notiz TEXT", "Merkt sich für !verpasst, was gerade passiert ist. Letzte löschen: !notiz weg", "mods", !s.recap.on && "!verpasst ist aus"],
       ["!befehl neu NAME TEXT", "Macht einen eigenen Befehl. Löschen: !befehl weg NAME", "mods"],
       ["!bot an", "Schaltet den Bot an, mit !bot aus wieder aus.", "mods"], ["!bot subs", "Wer Effekte auslösen darf: alle, follower, subs, vips oder mods.", "mods"], ["!bot pause 60", "So viele Sekunden muss jeder zwischen zwei Effekten warten.", "mods"]]],
   ];

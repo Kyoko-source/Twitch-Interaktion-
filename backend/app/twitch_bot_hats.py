@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterator
 from jose import JWTError, jwt
 
 from .twitch_bot_hat_art import HATS, RARITY, SECRET, SHOP
+from .twitch_bot_recap import recap_add
 from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store, plain
 
@@ -82,6 +83,7 @@ def own(store: Store, user: str, name: str, hat: str) -> None:
         db.execute("INSERT OR IGNORE INTO hat_owner(user, name) VALUES (?, ?)", (user, name[:30]))
         owned = _person(db, user)["owned"]
         db.execute("UPDATE hat_owner SET owned=?, worn=? WHERE user=?", (json.dumps([*owned, *([hat] if hat not in owned else [])]), hat, user))
+    recap_add(store, f"🎩 {name} bekommt einen geheimen Hut: {HATS[hat]['name']}")
 
 
 def buy(store: Store, user: str, hat: str) -> str:

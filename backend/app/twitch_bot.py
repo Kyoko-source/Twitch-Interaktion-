@@ -27,10 +27,13 @@ from . import stream_control
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
+from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_flock import Combo, Flock, emotes_in, watch_flock, good_morning, good_night
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
+from .twitch_bot_quiet import Quiet
+from .twitch_bot_recap import raid_text, recap_add, recap_drop, recap_forget, recap_game, recap_text, star_text
 from .twitch_bot_rewards import RewardSync
 from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds_of, watch_party
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
@@ -76,7 +79,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht",
-            "koerner", "huete", "hut", "kaufen", "claim"}
+            "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -128,6 +131,7 @@ class Commands:
         self.ask_follows, self.followers = follows, {}   # user -> when Twitch last said yes
         self.stats, self.raffle = Stats(store), Raffle(store, say, clock)
         self.flock, self.combo = Flock(store, say), Combo(store)
+        self.quiet = Quiet(store, say)
         self.last_goal: dict[str, float] = {}     # user -> when a message last counted for the goal
         self.shoutout, self.extras = shoutout, Extras(store, self.play, say, delete, clock, stats=self.stats)
         self.songs = songs
@@ -148,6 +152,9 @@ class Commands:
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
+        self.quiet.heard(message)
+        if settings["on"] and settings["birthdays"]["on"]:
+            self.celebrate(message["user"], message["login"], message["name"])
         if settings["on"] and settings["flock"]["on"]:
             self.flock.seen(settings["flock"], message)
             if message.get("bits") and settings["flock"]["bits"]:
@@ -168,6 +175,11 @@ class Commands:
         if message["text"].startswith("!"):
             self.handle(message["user"], message["text"], message["level"], message["name"])
 
+    def celebrate(self, user: str, login: str, name: str) -> None:
+        if birthday_due(self.store, user, login, name, self.quiet.now()):
+            self.say(f"🎂 @{name} hat heute Geburtstag! Alles Gute! 🎉🎈 Wünscht alle ganz viel Glück! 💜")
+            recap_add(self.store, f"🎂 {name} hat Geburtstag", now=self.quiet.now())
+
     def play(self, word: str, who: str, sign: str = "") -> bool:
         """An effect or sound that did not come from a command: greeting, entrance, channel points."""
         action = find(word, self.sounds())
@@ -187,6 +199,7 @@ class Commands:
             if action:
                 self.show(action[0], max(action[1], 20), sound=action[2])
             self.say(f"🎯 Geschafft! {goal['target']} Nachrichten zusammen: {goal['label']}. Ihr seid super! 🎆")
+            recap_add(self.store, f"🎯 Ziel geschafft: {goal['label']}")
 
     def show(self, effect: str, seconds: int, **extra: Any) -> None:
         self.fire_event(effect, seconds, **extra)
@@ -228,6 +241,11 @@ class Commands:
             self.info(f"lurk {user_id}", level, lambda: [own.replace("{name}", name) or f"💤 {name} kuschelt sich in die Decke. Viel Spaß beim Lurken!"])
         elif word in ("koerner", "huete", "hut", "kaufen", "claim") and self.settings["flock"]["on"] and self.settings["hats"]["on"]:
             self.hat(word, user_id, rest, level)
+        elif word == "geburtstag" and self.settings["birthdays"]["on"]:
+            self.info(f"geburtstag {user_id} {rest}", level, lambda: [f"@{name} {birthday_answer(self.store, user_id, name, rest)}"])
+            self.celebrate(user_id, self.login, name)   # in case it is today
+        elif word == "verpasst" and self.settings["recap"]["on"]:
+            self.info(f"verpasst {user_id}", level, lambda: [recap_text(self.store, name)])
         elif word == "ziel":
             self.info(word, level, self.goal_lines)
         elif word == "stats":
@@ -239,7 +257,9 @@ class Commands:
             self.stats.forget(user_id)
             self.flock.forget(user_id)
             forget_hats(self.store, user_id)
-            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner und Hüte sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
+            birthday_forget(self.store, user_id)
+            recap_forget(self.store, name)
+            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner, Hüte und dein Geburtstag sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
             if self.stats.remember(user_id):
                 self.say(f"@{name} ab jetzt zähle ich dich wieder mit.")
@@ -291,6 +311,8 @@ class Commands:
                            + (" · Lied wünschen: !song TITEL" if s["songs"]["on"] and self.songs and self.songs.connected() else "")
                            + (" · Dein Huhn: !tanz, !spring, !duell @NAME, !snipe @NAME, !heirate @NAME" if s["flock"]["on"] else "")
                            + (" · Hüte fürs Huhn: !körner und !hüte" if s["flock"]["on"] and s["hats"]["on"] else "")
+                           + (" · Was war los? !verpasst" if s["recap"]["on"] else "")
+                           + (" · Torte zum Geburtstag: !geburtstag 14.3." if s["birthdays"]["on"] else "")
                            + (" · Außerdem:" if own else ""), own)
 
     @staticmethod
@@ -449,6 +471,7 @@ class Commands:
         if level >= 3:
             self.stats.mod(self.who, "Befehl", detail=f"!party {rest}")
         length = some(seconds // 60, "Minute", "Minuten") if seconds % 60 == 0 else some(seconds, "Sekunde", "Sekunden")
+        recap_add(self.store, f"🪩 Party von {self.who}")
         self.say(f"🪩 PARTY! {length} lang! 🎉 Alle tanzen! 💃🕺")
 
     def chicken(self, word: str, user_id: str, rest: str, level: int) -> None:
@@ -563,6 +586,8 @@ class Commands:
                 self.say("Psst, die Hühner schlafen schon. 🤫 Mit !gutenacht stopp kommen sie zurück.")
         elif word == "verlosung":
             self.lead_raffle(rest)
+        elif word == "notiz" and self.settings["recap"]["on"]:
+            self.note(rest)
         elif word == "befehl":
             self.edit_command(rest)
         elif word == "bot":
@@ -576,6 +601,15 @@ class Commands:
         else:
             return False
         return True
+
+    def note(self, rest: str) -> None:
+        """!notiz TEXT, !notiz weg"""
+        if plain(rest) == "weg":
+            self.say("Die letzte Notiz ist gelöscht." if recap_drop(self.store) else "Es gibt noch keine Notiz.")
+        elif rest:
+            self.say("📌 Gemerkt! Das steht jetzt in !verpasst." if recap_add(self.store, rest, note=True) else "Notizen gehen nur, während der Stream läuft.")
+        else:
+            self.say("So geht's: !notiz Marelle hat den Schlüssel gefunden · !notiz weg")
 
     def cinema(self, rest: str) -> None:
         """!kino, !kino 10, !kino weiter, !kino stopp"""
@@ -782,6 +816,10 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
     elif kind == "channel.chat.notification":
         on_notice(event, commands.stats)
         settings = commands.store.settings()
+        if event.get("notice_type") == "raid":
+            recap_add(commands.store, raid_text(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0)))
+        elif (star := new_star(event)) and (not star[2] or commands.stats.public(star[2], star[0])):
+            recap_add(commands.store, star_text(star[0], star[1]))
         if settings["on"] and settings["flock"]["on"]:
             thank(commands.store, settings["hats"], event)
             if event.get("notice_type") == "raid":
@@ -801,6 +839,8 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
 def chat_tick(twitch: Twitch, commands: Commands) -> None:
     commands.extras.tick(twitch.store.settings())
     commands.raffle.tick()
+    commands.quiet.tick(twitch.store.settings())
+    recap_game(twitch.store)
     try:
         summary = commands.stats.tick(twitch.live)
     except (requests.RequestException, NotReady) as error:
@@ -887,13 +927,13 @@ def watch_extras(store: Store) -> None:
             stream_control.add_event(found[0], found[1], sound=found[2])
     while True:
         problem = ""
-        for step in (cinema.step, lambda: clock_step(store, fire)):
+        for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time())):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot
                 problem = f"{type(error).__name__}: {error}"
         if problem and problem != last:
-            log(f"Kino oder Timer: {problem}")
+            log(f"Kino, Timer oder Torte: {problem}")
         last = problem
         time.sleep(1)
 

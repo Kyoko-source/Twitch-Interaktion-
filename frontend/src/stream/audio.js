@@ -119,6 +119,15 @@ export class StreamAudio extends DerbyAudio {
       case "beep": this.loadLoud("nuke"); this.tone(1480, this.ctx.currentTime, 0.1, { type: "square", gain: 0.2 }); break;
       case "beep-long": this.tone(1480, this.ctx.currentTime, 1.9, { type: "square", gain: 0.22 }); this.sweep(60, 340, 1.9, { type: "sawtooth", gain: 0.2 }); break;
       case "nuke": this.loud("nuke"); break;
+      case "birthday": {   // "Happy Birthday" like a music box: [pitch, beats]
+        let t = this.ctx.currentTime + 0.1;
+        for (const [f, beats] of [[392, 0.75], [392, 0.25], [440, 1], [392, 1], [523, 1], [494, 2], [392, 0.75], [392, 0.25], [440, 1], [392, 1], [587, 1], [523, 2],
+          [392, 0.75], [392, 0.25], [784, 1], [659, 1], [523, 1], [494, 1], [440, 1.5], [698, 0.75], [698, 0.25], [659, 1], [523, 1], [587, 1], [523, 2.5]]) {
+          this.tone(f * 2, t, beats * 0.44 + 0.35, { gain: 0.13 }); this.tone(f, t, beats * 0.44 + 0.2, { type: "triangle", gain: 0.12 });
+          t += beats * 0.44;
+        }
+        break;
+      }
       case "lullaby": {   // Brahms, like a music box
         const t = this.ctx.currentTime + 0.3;
         let at = 0;
