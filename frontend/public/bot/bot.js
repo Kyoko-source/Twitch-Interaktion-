@@ -315,7 +315,7 @@ setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 // The program may stay open for days: load a new version by itself, but never while someone is busy.
-const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "deck.js", "deckbot.js", "deckmix.js", "remote.js", "ads.js", "breaks.js", "help.js", "bot.css"];
+const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "deck.js", "deckbot.js", "deckmix.js", "remote.js", "ads.js", "breaks.js", "discord.js", "help.js", "bot.css"];
 let loaded = "";
 async function checkVersion() {
   try {

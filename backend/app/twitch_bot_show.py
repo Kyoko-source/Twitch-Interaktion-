@@ -14,6 +14,8 @@ from .twitch_bot_hats import hunt_on_stream, worn
 from .twitch_bot_party import on_stream
 from .twitch_bot_spotify import SongProblem, Spotify, uris
 from .twitch_bot_birthday import cake_on_stream
+from .twitch_bot_trips import trip_on_stream
+from .twitch_bot_vote import vote_on_stream
 from .twitch_bot_quiet import talk_on_stream
 from .twitch_bot_recap import recap_add
 from .twitch_bot_cinema import cinema_on_stream
@@ -193,12 +195,13 @@ def overlay(store: Store) -> dict[str, Any]:
     with store.db() as db:
         s = store._settings(db)
         song, goal, raffle, party, combo, flock = (store._get(db, key) for key in ("song", "goal", "raffle", "party", "combo", "flock"))
-        cinema, clock, cake, talk = (store._get(db, key) for key in ("cinema", "clock", "cake", "talk"))
+        cinema, clock, cake, talk, trip, vote = (store._get(db, key) for key in ("cinema", "clock", "cake", "talk", "trip_show", "game_vote"))
     hats = s["hats"]["on"] and s["flock"]["on"]
     answer: dict[str, Any] = {"hunt": hunt_on_stream(store.get("hunt"), now) if hats else None, "song": None, "goal": None, "raffle": None, "party": on_stream(party, s["party"]),
                               "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now, song if song and now - song["at"] < FRESH else None,
                                                                                                        worn(store, flock.get("birds", {})) if hats else None),
-                              "cinema": cinema_on_stream(cinema), "clock": clock_on_stream(clock, s["clock"], now), "cake": cake_on_stream(cake, now), "talk": talk_on_stream(talk, now)}
+                              "cinema": cinema_on_stream(cinema), "clock": clock_on_stream(clock, s["clock"], now), "cake": cake_on_stream(cake, now), "talk": talk_on_stream(talk, now),
+                              "trip": trip_on_stream(trip, now), "vote": vote_on_stream(vote, now)}
     if s["songs"]["show"] and song and now - song["at"] < FRESH:
         answer["song"] = {**{k: song[k] for k in ("title", "artist", "cover", "by")}, "corner": s["songs"]["corner"]}
     if s["goal"]["on"]:

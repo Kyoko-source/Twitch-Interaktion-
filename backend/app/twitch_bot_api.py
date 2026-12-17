@@ -27,7 +27,11 @@ from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_ne
 from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
-from .twitch_bot_discord import DiscordProblem, connect as connect_to_discord, disconnect as leave_discord, discord_overview, genuine, interact, places, test_post
+from .twitch_bot_discord import DiscordProblem, connect as connect_to_discord, disconnect as leave_discord, discord_overview, genuine, interact, places, send_paper, start_vote, stop_vote, test_post
+from .twitch_bot_discord_web import call as call_discord
+from .twitch_bot_roles import sync_roles
+from .twitch_bot_trips import trip_test
+from .twitch_bot_vote import vote_show
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
@@ -363,6 +367,15 @@ class DiscordRules(BaseModel):
     channel: str = Field(pattern=r"^([0-9]{15,22})?$")
     place: str = Field(max_length=220)
     ping: str = Field(pattern=r"^(here|everyone|[0-9]{15,22})?$")
+    trips: bool = True
+    cards: bool = True
+    roles: bool = False
+    paper: bool = False
+
+
+class GameVote(BaseModel):
+    games: list[Annotated[str, Field(max_length=60)]] = Field(max_length=5)
+    ping: bool = False
 
 
 class FlockTest(BaseModel):
@@ -903,9 +916,47 @@ def discord_places() -> list[dict[str, Any]]:
 
 @router.put("/discord")
 def save_discord(body: DiscordRules, session: str = Depends(token)) -> dict[str, Any]:
-    if body.announce and not body.channel:
+    if (body.announce or body.paper or body.roles) and not body.channel:
         raise HTTPException(400, "Wähle zuerst einen Kanal aus.")
+    before = store().settings()["discord"]
+    if body.roles and (not before["roles"] or before["guild"] != body.guild):   # says at once if the bot is not allowed to
+        store().change(lambda s: s["discord"].update(body.model_dump(exclude={"roles"}), roles=False))
+        ask_discord(lambda s: sync_roles(s, call_discord, time.time()))
     return edit(session, lambda s: s["discord"].update(body.model_dump()))
+
+
+@router.post("/discord/vote")
+def start_game_vote(body: GameVote, request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-discord-vote", 10, 600)
+    ask_discord(start_vote, body.games, body.ping)
+    return state(session)
+
+
+@router.delete("/discord/vote")
+def stop_game_vote(session: str = Depends(token)) -> dict[str, Any]:
+    ask_discord(stop_vote)
+    return state(session)
+
+
+@router.post("/discord/vote/show")
+def show_game_vote(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    ask_discord(vote_show, time.time())
+    return state(session)
+
+
+@router.post("/discord/paper")
+def send_paper_now(request: Request, session: str = Depends(token)) -> dict[str, Any]:
+    ratelimit.hit(request, "bot-discord-test", 5, 60)
+    ask_discord(send_paper)
+    return state(session)
+
+
+@router.post("/discord/trip")
+def show_trip_now(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    trip_test(store(), store().settings()["channel"], time.time())
+    return state(session)
 
 
 @router.post("/discord/test")

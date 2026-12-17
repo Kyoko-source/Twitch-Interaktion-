@@ -3,11 +3,12 @@
 Every drawing is 100 wide and 130 high. The head of the chicken is a circle around (50, 98) with the radius 22,
 it looks to the right, and a hat sits on it at about y = 80.
 The five secret ones never leave the server with name or drawing before somebody has found them.
+The last three belong to the trading cards: only a complete set brings them (twitch_bot_cards.py).
 """
 from __future__ import annotations
 
-PRICES = {"common": 150, "rare": 750, "epic": 2000, "legendary": 6000, "secret": 0}
-RARITY = {"common": "Gewöhnlich", "rare": "Selten", "epic": "Episch", "legendary": "Legendär", "secret": "Geheim"}
+PRICES = {"common": 150, "rare": 750, "epic": 2000, "legendary": 6000, "secret": 0, "card": 0}
+RARITY = {"common": "Gewöhnlich", "rare": "Selten", "epic": "Episch", "legendary": "Legendär", "secret": "Geheim", "card": "Sammelhut"}
 
 # id: name, rarity, drawing
 _HATS: dict[str, tuple[str, str, str]] = {
@@ -54,6 +55,17 @@ _HATS: dict[str, tuple[str, str, str]] = {
     "spiegelei": ("Spiegelei", "secret", """<path d="M8 74C2 58 22 60 28 50C36 36 60 40 68 50C78 58 98 56 94 72C92 84 80 78 74 88C68 98 60 84 48 84C36 84 34 96 26 90C20 86 12 86 8 74Z" fill="#fff"/><ellipse cx="50" cy="62" rx="19" ry="14" fill="#ffb41f" stroke="#c97a00"/><path d="M40 58C43 53 48 52 52 53" fill="none" stroke="#ffe9a8" stroke-width="4"/>"""),
     "gespenst": ("Gespenst", "secret", """<path d="M24 84C20 30 34 12 52 12C72 12 80 34 76 84L67 76 59 86 50 77 41 86 33 76Z" fill="#f4f6ff" fill-opacity=".94"/><ellipse cx="46" cy="40" rx="5" ry="8" fill="#1c1c2b" stroke="none"/><ellipse cx="64" cy="40" rx="5" ry="8" fill="#1c1c2b" stroke="none"/>
 <ellipse cx="55" cy="58" rx="6" ry="8" fill="#1c1c2b" stroke="none"/><circle cx="37" cy="51" r="4" fill="#ffb3cf" stroke="none"/><circle cx="71" cy="51" r="4" fill="#ffb3cf" stroke="none"/>"""),
+    "hutturm": ("Hutturm", "card", """<ellipse cx="50" cy="80" rx="44" ry="8" fill="#5b3fc4"/><path d="M27 79 30 58H70L73 79C60 84 40 84 27 79Z" fill="#7a5ae6"/><path d="M28 72C42 77 58 77 72 72L73 79C60 84 40 84 27 79Z" fill="#ffd23f"/>
+<ellipse cx="53" cy="57" rx="33" ry="6.500" fill="#1d8f7a"/><path d="M36 56 39 38H68L70 56C60 60 46 60 36 56Z" fill="#2fc4a6"/><path d="M37 50C48 54 60 54 69 50L70 56C60 60 46 60 36 56Z" fill="#fff"/>
+<ellipse cx="48" cy="37" rx="24" ry="5" fill="#b3283f"/><path d="M36 36 38 20H59L60 36C54 39 42 39 36 36Z" fill="#e0564f"/><path d="M37 31C44 34 54 34 60 31V36C54 39 42 39 36 36Z" fill="#23232e"/>
+<path d="M49 1l3.500 6.500 7.500 1-5.500 5 1.500 7.500-7-3.500-7 3.500 1.500-7.500-5.500-5 7.500-1Z" fill="#ffe25f" stroke-width="2.500"/>"""),
+    "goldnest": ("Goldenes Nest", "card", """<g fill="#ffd23f"><ellipse cx="33" cy="51" rx="11" ry="15" transform="rotate(-14 33 51)"/><ellipse cx="67" cy="51" rx="11" ry="15" transform="rotate(14 67 51)"/><ellipse cx="50" cy="44" rx="13" ry="18" fill="#ffe25f"/></g>
+<path d="M45 34C42 38 41 43 42 47M29 43C27 47 27 50 28 53" fill="none" stroke="#fffbe0" stroke-width="4"/>
+<path d="M10 60C22 68 78 68 90 60C92 78 74 87 50 87C26 87 8 78 10 60Z" fill="#b5732f"/><path d="M14 66C34 78 66 70 88 68M16 74C36 70 62 84 84 75M30 83C46 76 58 78 72 82M8 60 2 54M91 61 98 56M22 80 14 86M80 79 88 84" fill="none" stroke="#e8b25e" stroke-width="3.500"/>
+<path d="M78 14l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500ZM20 18l2 4.500 4.500 2-4.500 2-2 4.500-2-4.500-4.500-2 4.500-2Z" fill="#fffbe0" stroke="#b5862a" stroke-width="2"/>"""),
+    "filmklappe": ("Filmklappe", "card", """<path d="M17 52H85V84C64 88 38 88 17 84Z" fill="#2b2b3a"/><path d="M17 52H85V63H17Z" fill="#fff"/><path d="M24 52 32 63H42L34 52ZM46 52 54 63H64L56 52ZM68 52 76 63H85V62L78 52Z" fill="#2b2b3a" stroke="none"/><path d="M17 52H85V63H17Z" fill="none"/>
+<g transform="rotate(-19 19 49)"><path d="M17 38H85V49H17Z" fill="#fff"/><path d="M32 38 24 49H34L42 38ZM54 38 46 49H56L64 38ZM76 38 68 49H78L85 40V38Z" fill="#2b2b3a" stroke="none"/><path d="M17 38H85V49H17Z" fill="none"/></g><circle cx="22" cy="50" r="4" fill="#ffd23f" stroke-width="2.500"/>
+<path d="M44 68 60 76 44 83Z" fill="#ff5fa8" stroke-width="3"/><path d="M24 71H36M24 79H36M67 71H79M67 79H79" fill="none" stroke="#8d95a8" stroke-width="3"/>"""),
 }
 
 
@@ -64,5 +76,5 @@ def _svg(shapes: str) -> str:
 
 
 HATS = {key: {"name": name, "rarity": rarity, "price": PRICES[rarity], "svg": _svg(shapes)} for key, (name, rarity, shapes) in _HATS.items()}
-SHOP = [key for key, hat in HATS.items() if hat["rarity"] != "secret"]
+SHOP = [key for key, hat in HATS.items() if hat["price"]]
 SECRET = [key for key, hat in HATS.items() if hat["rarity"] == "secret"]

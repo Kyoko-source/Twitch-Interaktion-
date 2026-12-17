@@ -24,6 +24,7 @@ import requests
 from websockets.sync.client import connect
 
 from . import stream_control
+from .twitch_bot_cards import card_forget
 from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, Twitch, log, save_login
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
@@ -40,6 +41,7 @@ from .twitch_bot_party import REST, party_left, party_start, party_stop, seconds
 from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffle_draw, raffle_start, raffle_stop, watch_song, wish
 from .twitch_bot_spotify import SongProblem, Spotify, title
 from .twitch_bot_stats import BOTS, Stats, on_follow, on_moderation, on_notice, some
+from .twitch_bot_trips import trip_forget, trip_step
 from .twitch_bot_tts import TtsProblem, speak
 from .twitch_bot_video import VideoProblem, settle_clips, share
 from .twitch_bot_store import Store, plain, put_command
@@ -267,7 +269,9 @@ class Commands:
             birthday_forget(self.store, user_id)
             recap_forget(self.store, name)
             unlink_discord(self.store, user=user_id)
-            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner, Hüte und dein Geburtstag sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
+            trip_forget(self.store, user_id)
+            card_forget(self.store, user_id, name)
+            self.info(f"forget {user_id}", level, lambda: [f"@{name} deine Zahlen, Körner, Hüte, Karten und dein Geburtstag sind gelöscht, und ich zähle dich nicht mehr mit. Mit !zählmich geht es wieder los."])
         elif word == "zaehlmich":
             if self.stats.remember(user_id):
                 self.say(f"@{name} ab jetzt zähle ich dich wieder mit.")
@@ -935,7 +939,7 @@ def watch_extras(store: Store) -> None:
             stream_control.add_event(found[0], found[1], sound=found[2])
     while True:
         problem = ""
-        for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time())):
+        for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time())):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot

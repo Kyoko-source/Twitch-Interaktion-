@@ -77,13 +77,13 @@ def give(store: Store, user: str, name: str, grain: int, again: float = 0, now: 
         return True
 
 
-def own(store: Store, user: str, name: str, hat: str) -> None:
-    """A present: in the wardrobe and on the head at once."""
+def own(store: Store, user: str, name: str, hat: str, note: str = "") -> None:
+    """A present: in the wardrobe and on the head at once. note: what "!verpasst" says about it."""
     with table(store) as db:
         db.execute("INSERT OR IGNORE INTO hat_owner(user, name) VALUES (?, ?)", (user, name[:30]))
         owned = _person(db, user)["owned"]
         db.execute("UPDATE hat_owner SET owned=?, worn=? WHERE user=?", (json.dumps([*owned, *([hat] if hat not in owned else [])]), hat, user))
-    recap_add(store, f"🎩 {name} bekommt einen geheimen Hut: {HATS[hat]['name']}")
+    recap_add(store, note or f"🎩 {name} bekommt einen geheimen Hut: {HATS[hat]['name']}")
 
 
 def buy(store: Store, user: str, hat: str) -> str:
@@ -318,7 +318,8 @@ def shop(store: Store, user: str) -> dict[str, Any]:
     """Everything the panel shows. Secret hats somebody does not own are only counted."""
     me, rules = person(store, user) if user else {"name": "", "grain": 0, "worn": "", "owned": []}, store.settings()["hats"]
     entry = lambda h: {"id": h, "name": HATS[h]["name"], "rarity": HATS[h]["rarity"], "label": RARITY[HATS[h]["rarity"]], "price": HATS[h]["price"], "svg": HATS[h]["svg"], "own": h in me["owned"]}
-    return {"known": bool(user), "name": me["name"], "grain": me["grain"], "worn": me["worn"], "hats": [entry(h) for h in SHOP],
+    collected = [{**entry(h), "rarity": "legendary"} for h in me["owned"] if HATS[h]["rarity"] == "card"]   # the panel has no shelf of its own for them
+    return {"known": bool(user), "name": me["name"], "grain": me["grain"], "worn": me["worn"], "hats": [*(entry(h) for h in SHOP), *collected],
             "found": [entry(h) for h in SECRET if h in me["owned"]], "hidden": sum(h not in me["owned"] for h in SECRET),
             "earn": {k: rules[k] for k in ("message", "bits", "sub")}}
 
