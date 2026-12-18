@@ -1,0 +1,97 @@
+// The emotes for the Twitch channel: ten chickens, drawn as SVG, saved in the sizes Twitch wants (28, 56, 112) and large.
+// and two that move (GIF, at most 60 frames and 1 MB; needs ffmpeg).
+//   node tools/emotes/build.mjs TARGET-FOLDER      (uses the browser of frontend/node_modules/playwright)
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const { chromium } = createRequire(new URL("../../frontend/package.json", import.meta.url))("@playwright/test");
+const target = process.argv[2];
+if (!target) throw new Error("Wohin? node tools/emotes/build.mjs ORDNER");
+
+const INK = "#24140c";
+const eye = (x, y = 47, look = [0, 1], r = 11) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="#fff"/><circle cx="${x + look[0] * 4}" cy="${y + look[1] * 4}" r="${r * 0.52}" fill="${INK}" stroke="none"/><circle cx="${x + look[0] * 4 - 2}" cy="${y + look[1] * 4 - 2.5}" r="${r * 0.2}" fill="#fff" stroke="none"/>`;
+const line = (d, wide = 5, color = INK) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${wide}"/>`;
+const comb = `<g fill="#e8332f"><circle cx="42" cy="23" r="9"/><circle cx="70" cy="23" r="9"/><circle cx="56" cy="16" r="11"/></g><path d="M36 30 Q56 18 76 30 L76 34 L36 34Z" fill="#e8332f" stroke="none"/>`;
+const body = (color, belly = "rgba(255,255,255,.28)") => `<path d="M56 25 C82 25 93 44 95 67 C98 93 84 105 56 105 C28 105 14 93 17 67 C19 44 30 25 56 25Z" fill="${color}"/><ellipse cx="56" cy="92" rx="24" ry="11" fill="${belly}" stroke="none"/>`;
+const wattle = `<path d="M50 72 Q44 86 52 87 Q57 86 56 76 Q55 86 60 87 Q68 86 62 72Z" fill="#e8332f" stroke-width="3.5"/>`;
+const beak = `<path d="M41 62 Q56 50 71 62 Q56 80 41 62Z" fill="#ffab1f"/>${line("M43 62.5 Q56 67 69 62.5", 3.5)}`;
+const open = (deep = 22) => `<path d="M39 60 Q56 ${62 + deep * 1.75} 73 60Z" fill="#7c1620"/><path d="M47 ${62 + deep * 0.48} Q56 ${58 + deep * 0.3} 65 ${62 + deep * 0.48} Q56 ${62 + deep * 0.95} 47 ${62 + deep * 0.48}Z" fill="#ff7b8d" stroke="none"/><path d="M36 61 Q56 44 76 61 Q56 67 36 61Z" fill="#ffab1f"/>`;
+const cheeks = `<g fill="#ff6f7d" opacity=".65" stroke="none"><ellipse cx="26" cy="64" rx="7" ry="5"/><ellipse cx="86" cy="64" rx="7" ry="5"/></g>`;
+const wing = (x, y, turn, color) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="17" transform="rotate(${turn} ${x} ${y})" fill="${color}"/>`;
+const heart = (x, y, s, color = "#ff2f55", more = "") => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 9 C-16 -3 -9 -15 0 -6 C9 -15 16 -3 0 9Z" fill="${color}" ${more}/>`;
+
+const EMOTES = {
+  Hype: [wing(13, 46, -35, "#ffc93c") + wing(99, 46, 35, "#ffc93c") + comb + body("#ffd24d") + cheeks + eye(38, 45, [0.2, -0.4], 12) + eye(74, 45, [-0.2, -0.4], 12) + open(26)
+    + line("M8 20 L14 27", 5, "#ffe95c") + line("M104 20 L98 27", 5, "#ffe95c"), "Vollgas, wenn etwas Krasses passiert"],
+  Lach: [`<g transform="rotate(-9 56 60)">${comb + body("#ff9fc0") + line("M27 49 L38 42 L49 49", 6) + line("M63 49 L74 42 L85 49", 6) + open(27)}</g><g fill="#58c4ff" stroke-width="3.5"><path d="M17 50 Q4 62 12 68 Q22 68 17 50Z"/><path d="M94 44 Q108 55 101 62 Q91 63 94 44Z"/></g>`, "Lacht Tränen"],
+  Love: [comb + body("#fff3e0") + cheeks + heart(36, 48, 1.35) + heart(76, 48, 1.35) + beak + wattle + heart(98, 18, 0.95) + heart(13, 26, 0.7), "Verliebt"],
+  Heul: [comb + body("#8fc1f2") + `<g fill="#3fa9f5" stroke-width="3.5"><path d="M30 54 Q24 80 27 101 L42 104 Q40 78 45 54Z"/><path d="M67 54 Q72 78 70 104 L85 101 Q88 80 82 54Z"/></g>` + eye(38, 45, [0, -0.5], 12) + eye(74, 45, [0, -0.5], 12) + line("M23 33 L42 26", 5.5) + line("M89 33 L70 26", 5.5)
+    + `<path d="M44 78 Q56 60 68 78 Q56 73 44 78Z" fill="#7c1620"/><path d="M42 64 Q56 52 70 64 Q56 71 42 64Z" fill="#ffab1f"/>`, "Heult wie ein Wasserfall"],
+  Rip: [`<g stroke="#9aa0ad" stroke-width="6" fill="none"><path d="M38 12 q-9 -5 -1 -11"/><path d="M76 12 q9 -5 1 -11"/></g>` + comb.replaceAll("#e8332f", "#5d2a2a") + body("#3a3a44", "rgba(255,255,255,.1)") + ["M29 38 L47 56 M47 38 L29 56", "M65 38 L83 56 M83 38 L65 56"].map((d) => line(d, 11) + line(d, 6, "#fff")).join("")
+    + beak + `<path d="M58 70 Q56 92 66 92 Q76 91 70 68Z" fill="#ff7b8d" stroke-width="4"/>`, "Verkohlt, vom Laser erwischt"],
+  Lurk: [body("#c7a6ff") + line("M27 50 Q37 58 47 50", 5.5) + line("M65 50 Q75 58 85 50", 5.5) + beak + `<path d="M6 108 Q4 78 24 77 Q40 85 56 79 Q72 85 88 77 Q108 78 106 108Z" fill="#4f7fe0"/><path d="M14 82 Q40 93 56 86 Q72 93 98 82" fill="none" stroke="#fff" stroke-width="6"/><g fill="#ffe25f" stroke="none"><circle cx="26" cy="99" r="4.5"/><circle cx="56" cy="99" r="4.5"/><circle cx="86" cy="99" r="4.5"/></g>`
+    + `<path d="M23 38 Q30 5 62 7 Q92 10 101 33 Q86 25 80 37Z" fill="#e8467c"/><rect x="18" y="31" width="68" height="12" rx="6" fill="#fff"/><circle cx="101" cy="37" r="8.5" fill="#fff"/>`, "Schaut still zu"],
+  Kaffee: [comb + body("#c98650") + `<ellipse cx="38" cy="48" rx="12" ry="13" fill="#fff"/><ellipse cx="74" cy="48" rx="12" ry="13" fill="#fff"/><circle cx="38" cy="53" r="5" fill="${INK}" stroke="none"/><circle cx="74" cy="53" r="5" fill="${INK}" stroke="none"/><path d="M25 48 Q26 34 38 34 Q50 34 51 48Z" fill="#b06f3c"/><path d="M61 48 Q62 34 74 34 Q86 34 87 48Z" fill="#b06f3c"/>` + line("M28 66 Q38 71 47 65", 3, "#7a4522") + line("M65 65 Q74 71 84 66", 3, "#7a4522")
+    + `<path d="M41 66 Q56 54 71 66 Q56 78 41 66Z" fill="#ffab1f"/><path d="M76 83 h14 q10 0 10 9 q0 9 -12 9" fill="none" stroke-width="13"/><path d="M76 83 h14 q10 0 10 9 q0 9 -12 9" fill="none" stroke="#fff" stroke-width="5"/><path d="M34 76 H82 L79 108 H37Z" fill="#fff"/><ellipse cx="58" cy="76" rx="24" ry="6" fill="#5b3415"/>${heart(58, 95, 0.75, "#e8332f", 'stroke="none"')}`, "Noch nicht wach"],
+  Zock: [comb + body("#8ee07a") + eye(38, 50, [0.3, 0.8]) + eye(74, 50, [-0.3, 0.8]) + line("M25 34 L48 42", 6.5) + line("M87 34 L64 42", 6.5) + `<path d="M43 64 Q56 54 69 64 Q56 76 43 64Z" fill="#ffab1f"/>` + `<path d="M14 54 Q14 10 56 10 Q98 10 98 54" fill="none" stroke-width="13"/><path d="M14 54 Q14 10 56 10 Q98 10 98 54" fill="none" stroke="#8a4dff" stroke-width="5.5"/><rect x="5" y="44" width="16" height="27" rx="7" fill="#8a4dff"/><rect x="91" y="44" width="16" height="27" rx="7" fill="#8a4dff"/>`
+    + `<path d="M30 82 Q56 76 82 82 Q96 88 93 104 Q86 112 76 99 H36 Q26 112 19 104 Q16 88 30 82Z" fill="#3b3f4d"/><path d="M36 86 v10 M31 91 h10" stroke="#fff" stroke-width="4.5"/><circle cx="72" cy="93" r="4" fill="#ff4b3e" stroke="none"/><circle cx="81" cy="88" r="4" fill="#ffd84a" stroke="none"/>`, "Voll konzentriert beim Zocken"],
+  Zilla: [`<g fill="#3f9a2c">${[[16, 48, -48], [26, 26, -26], [56, 12, 0], [86, 26, 26], [96, 48, 48]].map(([x, y, turn]) => `<path transform="translate(${x} ${y}) rotate(${turn})" d="M-13 14 L-9 -5 L-4 -2 L0 -15 L4 -2 L9 -5 L13 14Z"/>`).join("")}</g>` + body("#f4ffe0") + `<ellipse cx="37" cy="49" rx="13" ry="11" fill="#ffe14a"/><ellipse cx="75" cy="49" rx="13" ry="11" fill="#ffe14a"/><ellipse cx="39" cy="50" rx="3" ry="9" fill="#d8232f" stroke="none"/><ellipse cx="73" cy="50" rx="3" ry="9" fill="#d8232f" stroke="none"/>` + line("M20 34 L49 45", 8) + line("M92 34 L63 45", 8)
+    + `<path d="M36 66 Q56 112 76 66Z" fill="#5fdc1f"/><path d="M45 72 Q56 98 67 72Z" fill="#e9ff9a" stroke="none"/><path d="M33 67 Q56 49 79 67 L70 70 L65 78 L60 70 H52 L47 78 L42 70Z" fill="#ffab1f"/>`, "HUHNZILLA brüllt"],
+  Sus: [comb + body("#ff9a4d") + `<ellipse cx="38" cy="50" rx="13" ry="9" fill="#fff"/><circle cx="46" cy="50" r="5.5" fill="${INK}" stroke="none"/><ellipse cx="75" cy="47" rx="13" ry="14" fill="#fff"/><circle cx="83" cy="48" r="5.5" fill="${INK}" stroke="none"/><path d="M24 48 Q38 36 52 48Z" fill="#e57f31"/>` + line("M24 41 L51 42", 6) + line("M62 29 Q76 18 90 30", 6) + `<path d="M41 68 Q56 57 71 66 Q56 80 41 68Z" fill="#ffab1f"/>${line("M44 69 Q54 73 69 66", 3.5)}` + wing(47, 91, 68, "#e57f31"), "Das glaubt es dir nicht"],
+};
+
+const wave = (k, shift = 0) => Math.sin((k + shift) * Math.PI * 2), part = (k, from, to) => Math.min(1, Math.max(0, (k - from) / (to - from)));
+/** Frames as a function of k, 0 to 1; the end fits the beginning. */
+const MOVING = {
+  Tanz: { frames: 24, pause: 4, draw: (k) => {
+    const side = wave(k), down = Math.abs(side), up = (x) => 44 - 13 * x;
+    const note = (shift, x) => { const q = (k + shift) % 1; return q < 0.85 ? `<g transform="translate(${x + wave(q) * 3} ${46 - q * 44}) scale(.8)" fill="#ff5fd2"><path d="M4 0 V-18 L14 -14" fill="none" stroke-width="10"/><path d="M4 0 V-18 L14 -14" fill="none" stroke="#ff5fd2" stroke-width="4.5"/><circle cx="0" cy="1" r="5.5"/></g>` : ""; };
+    return note(0, 4) + note(0.5, 100) + `<g transform="translate(${56 + side * 6} 105) rotate(${side * 13}) scale(${0.86 + down * 0.03} ${0.9 - (1 - down) * 0.09}) translate(-56 -105)">${wing(13, up(side) + 8, -30 - side * 25, "#2fb8a3") + wing(99, up(-side) + 8, 30 - side * 25, "#2fb8a3") + comb + body("#45d6c0") + cheeks}`
+      + `<path d="M22 40 H90 L87 55 Q75 63 63 54 L59 45 H53 L49 54 Q37 63 25 55Z" fill="#1d2030"/>${line("M31 46 L38 46", 4, "#fff") + line("M69 46 L76 46", 4, "#fff")}${open(14 + down * 8)}</g>`; } },
+  Laser: { frames: 40, pause: 5, draw: (k) => {
+    const load = part(k, 0.02, 0.42) * (1 - part(k, 0.86, 0.96)), fires = k > 0.46 && k < 0.86, grow = part(k, 0.46, 0.54) * (1 - part(k, 0.79, 0.86)), shake = fires ? [wave(k * 10) * 2.2, wave(k * 13) * 1.8] : [0, 0], back = part(k, 0.3, 0.45) * (1 - part(k, 0.45, 0.5)) * 5;
+    const spikes = [[16, 48, -48], [26, 26, -26], [56, 12, 0], [86, 26, 26], [96, 48, 48]].map(([x, y, turn], i) => { const lit = part(load * 3, Math.abs(i - 2) === 2 ? 0 : Math.abs(i - 2) === 1 ? 1 : 2, Math.abs(i - 2) === 2 ? 1 : Math.abs(i - 2) === 1 ? 2 : 3); return `<path transform="translate(${x} ${y}) rotate(${turn})" d="M-13 14 L-9 -5 L-4 -2 L0 -15 L4 -2 L9 -5 L13 14Z" fill="rgb(${Math.round(63 + lit * 150)},${Math.round(154 + lit * 101)},44)"/>`; }).join("");
+    const iris = load > 0.8 ? "#3f9a2c" : "#d8232f", w = grow * (1 + wave(k * 12) * 0.08);
+    return `<g transform="translate(${56 + shake[0]} ${60 - back + shake[1]}) scale(.94) translate(-56 -60)">${spikes + body(load > 0.8 ? "#eaffb8" : "#f4ffe0")}<ellipse cx="37" cy="49" rx="13" ry="11" fill="#ffe14a"/><ellipse cx="75" cy="49" rx="13" ry="11" fill="#ffe14a"/><ellipse cx="39" cy="50" rx="3.5" ry="9" fill="${iris}" stroke="none"/><ellipse cx="73" cy="50" rx="3.5" ry="9" fill="${iris}" stroke="none"/>${line("M20 34 L49 45", 8) + line("M92 34 L63 45", 8)}`
+      + (load > 0.15 ? `<path d="M${42 - load * 5} 66 Q56 ${72 + load * 36} ${70 + load * 5} 66Z" fill="#5fdc1f"/><circle cx="56" cy="76" r="${load * 8}" fill="#f4ffd0" stroke="none"/>` : "")
+      + (w > 0.02 ? `<path d="M${56 - 9 * w} 70 L${56 - 46 * w} 122 H${56 + 46 * w} L${56 + 9 * w} 70Z" fill="#7df02a"/><path d="M${56 - 5 * w} 70 L${56 - 27 * w} 122 H${56 + 27 * w} L${56 + 5 * w} 70Z" fill="#f6ffdc" stroke="none"/>` : "")
+      + `<path d="M33 ${67 - load * 2} Q56 ${49 - load * 4} 79 ${67 - load * 2} L70 70 Q56 ${64 + (1 - load) * 14} 42 70Z" fill="#ffab1f"/></g>`; } },
+};
+
+const svg = (drawing) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -9 124 124"><defs><filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="1.8" result="big"/><feFlood flood-color="#fff"/><feComposite in2="big" operator="in" result="rim"/><feMerge><feMergeNode in="rim"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#edge)" stroke="${INK}" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round">${drawing}</g></svg>`;
+
+const browser = await chromium.launch({ channel: "msedge" });
+const page = await browser.newPage();
+const pictures = {};
+for (const [name, [drawing]] of Object.entries(EMOTES)) {
+  for (const size of [28, 56, 112, 1024]) {
+    const folder = join(target, size === 1024 ? "Gross" : String(size));
+    mkdirSync(folder, { recursive: true });
+    await page.setViewportSize({ width: Math.max(size, 100), height: Math.max(size, 100) });
+    await page.setContent(`<style>body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg(drawing)}`);
+    const file = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
+    writeFileSync(join(folder, `${name}.png`), file);
+    pictures[`${name}${size}`] = `data:image/png;base64,${file.toString("base64")}`;
+  }
+}
+for (const [name, { frames, pause, draw }] of Object.entries(MOVING)) {
+  const all = [];
+  await page.setViewportSize({ width: 448, height: 448 });
+  for (let i = 0; i < frames; i++) {
+    await page.setContent(`<style>body{margin:0}svg{display:block;width:448px;height:448px}</style>${svg(draw(i / frames))}`);
+    all.push(await page.screenshot({ omitBackground: true }));
+  }
+  mkdirSync(join(target, "Animiert"), { recursive: true });
+  for (const size of [28, 56, 112, 448]) {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "png", "-framerate", String(100 / pause), "-i", "-", "-filter_complex", `scale=${size}:${size}:flags=area,split[a][b];[a]palettegen=max_colors=64:reserve_transparent=1[p];[b][p]paletteuse=dither=none:alpha_threshold=128`, "-loop", "0", join(target, "Animiert", `${name}-${size}.gif`)], { input: Buffer.concat(all) });
+  }
+  writeFileSync(join(target, "Animiert", `${name}-Bilder.png`), execFileSync("ffmpeg", ["-v", "error", "-f", "image2pipe", "-c:v", "png", "-i", "-", "-vf", `select='not(mod(n,${frames / 8}))',scale=150:150,tile=8x1:color=0x18181b`, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], { input: Buffer.concat(all), maxBuffer: 1e8 }));
+}
+const names = Object.keys(EMOTES), chat = (color, text) => `<div style="background:${color};color:${text};padding:16px 24px;font-size:19px">${names.map((n, i) => `${i === 5 ? "<br>" : ""}<b style="color:#a970ff">Chat:</b> Text <img src="${pictures[n + 28]}" style="vertical-align:middle"> &nbsp;`).join("")}</div>`;
+await page.setViewportSize({ width: 1200, height: 800 });
+await page.setContent(`<body style="margin:0;font-family:Inter,Segoe UI,sans-serif;background:#18181b;color:#efeff1"><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:18px 8px;padding:24px;text-align:center">${names.map((n) => `<div><img src="${pictures[n + 1024]}" width="190"><div style="font-weight:800;font-size:23px">${n}</div><div style="font-size:14px;color:#adadb8">${EMOTES[n][1]}</div></div>`).join("")}</div>${chat("#0e0e10", "#efeff1")}${chat("#fff", "#0e0e10")}</body>`);
+await page.screenshot({ path: join(target, "Uebersicht.png"), fullPage: true });
+await browser.close();
+console.log(`${names.length} Emotes in ${target}`);
