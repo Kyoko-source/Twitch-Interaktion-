@@ -3,12 +3,13 @@
 Every drawing is 100 wide and 130 high. The head of the chicken is a circle around (50, 98) with the radius 22,
 it looks to the right, and a hat sits on it at about y = 80.
 The five secret ones never leave the server with name or drawing before somebody has found them.
-The last three belong to the trading cards: only a complete set brings them (twitch_bot_cards.py).
+Three belong to the trading cards: only a complete set brings them (twitch_bot_cards.py). The last one is the prize for
+the fight against Huhnzilla (twitch_bot_zilla.py).
 """
 from __future__ import annotations
 
-PRICES = {"common": 150, "rare": 750, "epic": 2000, "legendary": 6000, "secret": 0, "card": 0}
-RARITY = {"common": "Gewöhnlich", "rare": "Selten", "epic": "Episch", "legendary": "Legendär", "secret": "Geheim", "card": "Sammelhut"}
+PRICES = {"common": 150, "rare": 750, "epic": 2000, "legendary": 6000, "secret": 0, "card": 0, "trophy": 0}
+RARITY = {"common": "Gewöhnlich", "rare": "Selten", "epic": "Episch", "legendary": "Legendär", "secret": "Geheim", "card": "Sammelhut", "trophy": "Trophäe"}
 
 # id: name, rarity, drawing
 _HATS: dict[str, tuple[str, str, str]] = {
@@ -66,6 +67,9 @@ _HATS: dict[str, tuple[str, str, str]] = {
     "filmklappe": ("Filmklappe", "card", """<path d="M17 52H85V84C64 88 38 88 17 84Z" fill="#2b2b3a"/><path d="M17 52H85V63H17Z" fill="#fff"/><path d="M24 52 32 63H42L34 52ZM46 52 54 63H64L56 52ZM68 52 76 63H85V62L78 52Z" fill="#2b2b3a" stroke="none"/><path d="M17 52H85V63H17Z" fill="none"/>
 <g transform="rotate(-19 19 49)"><path d="M17 38H85V49H17Z" fill="#fff"/><path d="M32 38 24 49H34L42 38ZM54 38 46 49H56L64 38ZM76 38 68 49H78L85 40V38Z" fill="#2b2b3a" stroke="none"/><path d="M17 38H85V49H17Z" fill="none"/></g><circle cx="22" cy="50" r="4" fill="#ffd23f" stroke-width="2.500"/>
 <path d="M44 68 60 76 44 83Z" fill="#ff5fa8" stroke-width="3"/><path d="M24 71H36M24 79H36M67 71H79M67 79H79" fill="none" stroke="#8d95a8" stroke-width="3"/>"""),
+    "huhnzilla": ("Huhnzilla", "trophy", """<path d="M27 46 12 30 33 33 34 12 50 28 66 12 66 33 88 30 73 46Z" fill="#b8ff4a"/><path d="M18 84C12 34 88 34 82 84C62 78 38 78 18 84Z" fill="#3f9b3a"/>
+<path d="M18 84C38 78 62 78 82 84C82 90 80 93 78 94L70 86 62 93 54 85 46 93 38 86 30 94C22 92 18 90 18 84Z" fill="#fff"/><path d="M34 57 47 63M66 57 53 63" fill="none" stroke-width="5"/>
+<circle cx="40" cy="66" r="6" fill="#ffe25f"/><circle cx="60" cy="66" r="6" fill="#ffe25f"/><circle cx="41" cy="66" r="2.500" fill="#d8232f" stroke="none"/><circle cx="59" cy="66" r="2.500" fill="#d8232f" stroke="none"/>"""),
 }
 
 

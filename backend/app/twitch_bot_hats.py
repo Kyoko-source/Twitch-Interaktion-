@@ -318,7 +318,7 @@ def shop(store: Store, user: str) -> dict[str, Any]:
     """Everything the panel shows. Secret hats somebody does not own are only counted."""
     me, rules = person(store, user) if user else {"name": "", "grain": 0, "worn": "", "owned": []}, store.settings()["hats"]
     entry = lambda h: {"id": h, "name": HATS[h]["name"], "rarity": HATS[h]["rarity"], "label": RARITY[HATS[h]["rarity"]], "price": HATS[h]["price"], "svg": HATS[h]["svg"], "own": h in me["owned"]}
-    collected = [{**entry(h), "rarity": "legendary"} for h in me["owned"] if HATS[h]["rarity"] == "card"]   # the panel has no shelf of its own for them
+    collected = [{**entry(h), "rarity": "legendary"} for h in me["owned"] if HATS[h]["rarity"] in ("card", "trophy")]   # the panel has no shelf of its own for them
     return {"known": bool(user), "name": me["name"], "grain": me["grain"], "worn": me["worn"], "hats": [*(entry(h) for h in SHOP), *collected],
             "found": [entry(h) for h in SECRET if h in me["owned"]], "hidden": sum(h not in me["owned"] for h in SECRET),
             "earn": {k: rules[k] for k in ("message", "bits", "sub")}}

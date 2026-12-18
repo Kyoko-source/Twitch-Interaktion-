@@ -30,6 +30,42 @@ export function drawGear(ctx, bird) {
   drawRifle(ctx);
 }
 
+/** target: {x, y, fires, dir}: where the gun points, whether it shoots, and which way the helicopter looks (1: right). */
+export function drawHeli(ctx, x, y, t, target) {
+  const dir = target.dir || 1, gunX = x + 38 * dir, gunY = y + 88, toX = target.x - gunX, toY = target.y - gunY;
+  ctx.save(); ctx.lineCap = ctx.lineJoin = "round";
+  if (target.fires) {
+    for (let i = 0; i < 5; i++) {   // tracers
+      const k = (t * 3.1 + i / 5) % 1, end = Math.min(1, k + 0.13), off = Math.sin(i * 9 + Math.floor(t * 18)) * 24;
+      ctx.strokeStyle = "rgba(255,170,50,0.45)"; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(gunX + (toX + off) * k, gunY + toY * k); ctx.lineTo(gunX + (toX + off) * end, gunY + toY * end); ctx.stroke();
+      ctx.strokeStyle = "#fff3b0"; ctx.lineWidth = 4; ctx.stroke();
+    }
+    ctx.fillStyle = "#ffd75a"; ctx.beginPath();   // always lit, it only changes its shape: no flashing
+    const a0 = Math.atan2(toY, toX), tipX = gunX + Math.cos(a0) * 64, tipY = gunY + Math.sin(a0) * 64;
+    for (let i = 0; i < 12; i++) { const r = i % 2 ? 11 : rand(28, 46), a = (i / 12) * Math.PI * 2; ctx.lineTo(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r); }
+    ctx.fill();
+  }
+  ctx.save(); ctx.translate(gunX, gunY); ctx.rotate(Math.atan2(toY, toX)); ctx.fillStyle = "#1a1d24"; ctx.strokeStyle = "#05070b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.rect(-16, -9, 34, 18); ctx.rect(18, -5, 46, 10); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.translate(x, y); ctx.scale(1.25 * dir, 1.25); ctx.rotate(0.07); ctx.strokeStyle = "#070b16"; ctx.lineWidth = 4;
+  const word = (text, at, high) => { ctx.save(); ctx.translate(at, high); ctx.scale(dir, 1); ctx.fillText(text, 0, 0); ctx.restore(); };   // never mirrored
+  const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  shape("#1c3f96", () => { ctx.moveTo(-60, -26); ctx.lineTo(-236, -34); ctx.lineTo(-262, -84); ctx.lineTo(-284, -84); ctx.lineTo(-272, -18); ctx.lineTo(-60, 22); });   // tail
+  ctx.save(); ctx.translate(-268, -50); ctx.rotate(t * 31); ctx.strokeStyle = "rgba(20,24,34,0.75)"; ctx.lineWidth = 6; for (let i = 0; i < 2; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.stroke(); } ctx.restore();
+  ctx.strokeStyle = "#11141c"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-34, 48); ctx.lineTo(-44, 76); ctx.moveTo(52, 48); ctx.lineTo(60, 76); ctx.moveTo(-80, 76); ctx.lineTo(96, 76); ctx.quadraticCurveTo(112, 76, 116, 64); ctx.stroke();   // skids
+  ctx.strokeStyle = "#070b16"; ctx.lineWidth = 4;
+  shape("#2350bd", () => { ctx.moveTo(-84, -18); ctx.quadraticCurveTo(-70, -54, -10, -56); ctx.lineTo(44, -54); ctx.quadraticCurveTo(116, -44, 132, 12); ctx.quadraticCurveTo(130, 48, 70, 50); ctx.lineTo(-44, 50); ctx.quadraticCurveTo(-84, 40, -84, -18); });
+  shape("#bfe9ff", () => { ctx.moveTo(58, -44); ctx.quadraticCurveTo(106, -34, 122, 8); ctx.lineTo(62, 8); });
+  shape("#10131b", () => ctx.rect(-14, -36, 56, 66));   // open door, and who sits in it
+  ctx.fillStyle = "#3b4759"; ctx.beginPath(); ctx.arc(16, -8, 15, 0, 7); ctx.fill(); ctx.fillRect(2, 2, 28, 26);
+  ctx.fillStyle = "#1d2430"; ctx.beginPath(); ctx.arc(16, -12, 17, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#8ccbef"; ctx.fillRect(16, -13, 17, 8); ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(30, -4); ctx.lineTo(42, 1); ctx.lineTo(29, 5); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.fillRect(-82, 32, 206, 6); ctx.font = "900 25px Inter, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; word("SEK", -50, 2); ctx.font = "900 19px Inter, system-ui, sans-serif"; word("POLIZEI", -134, -9);
+  shape("#39435a", () => { ctx.moveTo(-30, -55); ctx.lineTo(-18, -74); ctx.lineTo(30, -74); ctx.lineTo(40, -55); });   // engine
+  ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(6, -74); ctx.lineTo(6, -90); ctx.stroke();
+  ctx.fillStyle = "rgba(30,36,50,0.2)"; ctx.beginPath(); ctx.ellipse(6, -92, 240, 13, 0, 0, 7); ctx.fill();
+  const blade = Math.cos(t * 23) * 238; ctx.strokeStyle = "rgba(16,20,30,0.85)"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(6 - blade, -92); ctx.lineTo(6 + blade, -92); ctx.stroke();
+  ctx.restore();
+}
+
 export class Swat extends Show {
   constructor(flock, prey, { kid, kid_id }) {
     super(flock, [prey]);
@@ -153,38 +189,8 @@ export class Swat extends Show {
   /** The helicopter high above, and its bullets down to the chickens. */
   whole(ctx, full) {
     if (!this.heli) return;
-    const { x } = this.heli, t = this.flock.t, top = H - full, y = top + full * 0.16 + Math.sin(t * 2.6) * 9, gunX = x + 38, gunY = y + 88;
-    ctx.save(); ctx.lineCap = ctx.lineJoin = "round";
-    for (const c of this.shells) { if (c.y === null) c.y = gunY; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = "#e3b23c"; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); }
-    if (this.aim > -40 && this.aim < W + 60) {
-      const toX = this.aim - gunX, toY = GROUND - gunY;
-      for (let i = 0; i < 5; i++) {   // tracers
-        const k = (t * 3.1 + i / 5) % 1, end = Math.min(1, k + 0.13), off = Math.sin(i * 9 + Math.floor(t * 18)) * 24;
-        ctx.strokeStyle = "rgba(255,170,50,0.45)"; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(gunX + (toX + off) * k, gunY + toY * k); ctx.lineTo(gunX + (toX + off) * end, gunY + toY * end); ctx.stroke();
-        ctx.strokeStyle = "#fff3b0"; ctx.lineWidth = 4; ctx.stroke();
-      }
-      ctx.fillStyle = "#ffd75a"; ctx.beginPath();   // always lit, it only changes its shape: no flashing
-      const a0 = Math.atan2(toY, toX), tipX = gunX + Math.cos(a0) * 64, tipY = gunY + Math.sin(a0) * 64;
-      for (let i = 0; i < 12; i++) { const r = i % 2 ? 11 : rand(28, 46), a = (i / 12) * Math.PI * 2; ctx.lineTo(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r); }
-      ctx.fill();
-    }
-    ctx.save(); ctx.translate(gunX, gunY); ctx.rotate(Math.atan2(GROUND - gunY, 112)); ctx.fillStyle = "#1a1d24"; ctx.strokeStyle = "#05070b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.rect(-16, -9, 34, 18); ctx.rect(18, -5, 46, 10); ctx.fill(); ctx.stroke(); ctx.restore();
-    ctx.translate(x, y); ctx.rotate(0.07); ctx.scale(1.25, 1.25); ctx.strokeStyle = "#070b16"; ctx.lineWidth = 4;
-    const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
-    shape("#1c3f96", () => { ctx.moveTo(-60, -26); ctx.lineTo(-236, -34); ctx.lineTo(-262, -84); ctx.lineTo(-284, -84); ctx.lineTo(-272, -18); ctx.lineTo(-60, 22); });   // tail
-    ctx.save(); ctx.translate(-268, -50); ctx.rotate(t * 31); ctx.strokeStyle = "rgba(20,24,34,0.75)"; ctx.lineWidth = 6; for (let i = 0; i < 2; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.stroke(); } ctx.restore();
-    ctx.strokeStyle = "#11141c"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-34, 48); ctx.lineTo(-44, 76); ctx.moveTo(52, 48); ctx.lineTo(60, 76); ctx.moveTo(-80, 76); ctx.lineTo(96, 76); ctx.quadraticCurveTo(112, 76, 116, 64); ctx.stroke();   // skids
-    ctx.strokeStyle = "#070b16"; ctx.lineWidth = 4;
-    shape("#2350bd", () => { ctx.moveTo(-84, -18); ctx.quadraticCurveTo(-70, -54, -10, -56); ctx.lineTo(44, -54); ctx.quadraticCurveTo(116, -44, 132, 12); ctx.quadraticCurveTo(130, 48, 70, 50); ctx.lineTo(-44, 50); ctx.quadraticCurveTo(-84, 40, -84, -18); });
-    shape("#bfe9ff", () => { ctx.moveTo(58, -44); ctx.quadraticCurveTo(106, -34, 122, 8); ctx.lineTo(62, 8); });
-    shape("#10131b", () => ctx.rect(-14, -36, 56, 66));   // open door, and who sits in it
-    ctx.fillStyle = "#3b4759"; ctx.beginPath(); ctx.arc(16, -8, 15, 0, 7); ctx.fill(); ctx.fillRect(2, 2, 28, 26);
-    ctx.fillStyle = "#1d2430"; ctx.beginPath(); ctx.arc(16, -12, 17, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#8ccbef"; ctx.fillRect(16, -13, 17, 8); ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(30, -4); ctx.lineTo(42, 1); ctx.lineTo(29, 5); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.fillRect(-82, 32, 206, 6); ctx.font = "900 25px Inter, system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("SEK", -22, 2); ctx.font = "900 19px Inter, system-ui, sans-serif"; ctx.fillText("POLIZEI", -92, -9);
-    shape("#39435a", () => { ctx.moveTo(-30, -55); ctx.lineTo(-18, -74); ctx.lineTo(30, -74); ctx.lineTo(40, -55); });   // engine
-    ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(6, -74); ctx.lineTo(6, -90); ctx.stroke();
-    ctx.fillStyle = "rgba(30,36,50,0.2)"; ctx.beginPath(); ctx.ellipse(6, -92, 240, 13, 0, 0, 7); ctx.fill();
-    const blade = Math.cos(t * 23) * 238; ctx.strokeStyle = "rgba(16,20,30,0.85)"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(6 - blade, -92); ctx.lineTo(6 + blade, -92); ctx.stroke();
-    ctx.restore();
+    const { x } = this.heli, t = this.flock.t, y = H - full + full * 0.16 + Math.sin(t * 2.6) * 9;
+    for (const c of this.shells) { if (c.y === null) c.y = y + 88; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = "#e3b23c"; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); }
+    drawHeli(ctx, x, y, t, { x: this.aim, y: GROUND, fires: this.aim > -40 && this.aim < W + 60 });
   }
 }

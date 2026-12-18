@@ -28,6 +28,7 @@ from .twitch_bot_hat_art import HATS
 from .twitch_bot_recap import recap_add
 from .twitch_bot_stats import BOTS, some
 from .twitch_bot_store import Store
+from . import twitch_bot_zilla as zilla_fight
 
 LEAVES = 900        # seconds a chicken sleeps until it goes home
 LURKS = 28800       # seconds a chicken stays under its blanket after "!lurk", unless its owner writes again
@@ -45,7 +46,7 @@ BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
 SHIELD_FAILS = 0.1  # how often the shield of a mod or the streamer does not hold, and the hunter hits after all
 SWAT = 7            # seconds until the helicopter has shot whoever aimed at a chick
-SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28, "train": 25, "swat": 21}   # seconds these scenes take; one after the other
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28, "train": 25, "swat": 21, "zilla": zilla_fight.INTRO + zilla_fight.LONGEST + zilla_fight.END}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 GRILL = 90          # seconds the grill burns, if nobody overdoes it
 FIRE = 24           # seconds from the fire until the firefighter has put it out and is gone
@@ -172,6 +173,82 @@ def find_chick(flock: dict[str, Any], birds: dict[str, dict[str, Any]], login: s
     return next((k for c in here for k in c.get("kids", []) if login and k["name"].lower() == login), None)
 
 
+def zilla_start(store: Store, rules: dict[str, Any], now: float, force: bool = False) -> str:
+    """Somebody who is awake becomes the monster. Returns the name, or nothing if it is a bad moment.
+    force: sent by hand; if there are not two chickens, it is one that belongs to nobody."""
+    def grow(flock: dict[str, Any]) -> str:
+        if zilla_fight.running(flock.get("zilla"), now) or asleep(flock, now) or fox_open(flock, now) or busy_hunter(flock, now) or now - (flock.get("duel") or {}).get("at", 0) < DUEL + 1:
+            return ""
+        here = visible(flock, rules, now)
+        free = [u for u, b in here.items() if awake(b, rules, now) and not busy(b, now)]
+        if len(free) < 2 and not force:
+            return ""
+        user = random.choice(free) if len(free) >= 2 else ""
+        name = here[user]["name"] if user else "Testhuhn"
+        show = add_show(flock, "zilla", now, [user], name=name)
+        if not show:
+            return ""
+        flock.update(zilla=zilla_fight.new(user, name, show["at"]), king="")
+        return name
+    return store.edit("flock", grow)
+
+
+def zilla_stop(store: Store) -> None:
+    def leave(flock: dict[str, Any]) -> None:
+        flock.update(zilla={}, shows=[s for s in flock.get("shows", []) if s["what"] != "zilla"])
+        for bird in flock.get("birds", {}).values():
+            bird.pop("busy", None)
+    store.edit("flock", leave)
+
+
+def look_at_zilla(store: Store, rules: dict[str, Any], hats: dict[str, Any], now: float, say: Callable[[str], None]) -> None:
+    flock = store.get("flock")
+    if rules["zilla"] and its_time(store, "next_zilla", rules["zilla_minutes"], now, awake_birds(store, rules, now) >= 3 and not zilla_fight.running(flock.get("zilla"), now)):
+        zilla_start(store, rules, now)
+    if not zilla_fight.fighting(store.get("flock").get("zilla"), now):
+        return
+
+    def go(flock: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        zilla = flock["zilla"]
+        if not zilla["told"]:
+            zilla["told"] = True
+            return (f"🦖 ALARM! {'@' if zilla['user'] else ''}{zilla['name']} hat ein verstrahltes Korn gefressen und wird zu HUHNZILLA! Passt auf: Gleich müsst ihr blitzschnell !ducken oder !springen schreiben."
+                    + (f" @{zilla['name']} du bestimmst den nächsten Angriff mit !laser oder !stampfen." if zilla["user"] else "")), {}
+        people = {u: b["name"] for u, b in visible(flock, rules, now).items() if u != zilla["user"] and not b.get("lurk")}
+        text = zilla_fight.step(zilla, people, rules["zilla_seconds"], now)
+        if not zilla["end"]:
+            return text, {}
+        for show in flock.get("shows", []):   # whatever waits behind it may come now
+            if show["what"] == "zilla":
+                show["long"] = now - show["at"] + zilla_fight.END
+        for user in [zilla["user"], *people]:
+            if user in flock["birds"]:
+                flock["birds"][user]["busy"] = now + zilla_fight.END
+        if zilla["end"] == "huhnzilla":
+            flock["king"] = zilla["user"]
+        return text, {"won": zilla["end"] == "chat", "user": zilla["user"], "name": zilla["name"], "best": zilla_fight.best(zilla), "people": people, "down": list(zilla["down"])}
+    text, over = store.edit("flock", go)
+    if text:
+        say(text)
+    if not over:
+        return
+    give = (lambda user, name, grain: hat_shop.give(store, user, name, grain, now=now)) if hats["on"] else (lambda *_: None)
+    if not over["won"]:
+        give(over["user"], over["name"], 200)
+        say(f"🦖👑 Alle Hühner sind down! HUHNZILLA ({over['name']}) hat gewonnen und trägt jetzt die Krone.")
+        recap_add(store, f"🦖 Huhnzilla ({over['name']}) hat alle Hühner besiegt")
+        return
+    for user, name in over["people"].items():
+        give(user, name, 30 if user in over["down"] else 100)
+    hero = over["people"].get(over["best"], "")
+    if hero and hats["on"]:
+        hat_shop.own(store, over["best"], hero, "huhnzilla", note=f"🦖 Huhnzilla ist besiegt, und {hero} trägt den Huhnzilla-Hut")
+    else:
+        recap_add(store, "🦖 Huhnzilla ist besiegt")
+    say("🎉 HUHNZILLA IST BESIEGT! " + (f"Am schnellsten war @{hero}" + (" und bekommt den Huhnzilla-Hut! 🦖🎩" if hats["on"] else "! 🏆") if hero else "")
+        + (" Für alle anderen gibt es Körner. 🌾" if hats["on"] else ""))
+
+
 def yes_or_no(text: str) -> bool | None:
     """"ja", "!ja", "Jaaa!", "@Mia ja ich will" - but not a sentence that only begins like that."""
     words = re.sub(r"[^\w\s]", "", re.sub(r"^@\S+\s+", "", text.replace("\U000e0000", "").strip())).strip().lower()
@@ -205,6 +282,16 @@ class Flock:
             return warm(flock, message["user"], now)
         for kid in self.store.edit("flock", add):
             self.say(f"🐣 Das Ei ist geschlüpft! Willkommen, {kid['name']}! Herzlichen Glückwunsch an {kid['parents'][0]} und {kid['parents'][1]}! 🎉")
+
+    def zilla(self, user: str, text: str) -> bool:
+        """Whether this message belonged to the fight against Huhnzilla."""
+        now = self.now()
+        if len(text) > 40 or not zilla_fight.fighting(self.store.get("flock").get("zilla"), now):
+            return False
+        return self.store.edit("flock", lambda flock: zilla_fight.answer(flock["zilla"], user, text, now))
+
+    def zilla_runs(self) -> bool:
+        return zilla_fight.running(self.store.get("flock").get("zilla"), self.now())
 
     def act(self, user: str, what: str) -> None:
         now = self.now()
@@ -668,11 +755,15 @@ class Flock:
         self.store.edit("flock", wipe)
 
     def star(self, name: str, text: str, user: str = "") -> None:
-        """A new sub: the chickens carry this person through the picture."""
+        """A new sub: the chickens carry this person through the picture. During the big fight it is an ion beam instead."""
+        if self.boost():
+            return
         self.store.edit("flock", lambda flock: add_show(flock, "star", self.now(), [user], name=name[:30], text=text))
 
     def feed(self, name: str, bits: int) -> None:
         """Bits: it rains grain for everybody. More from the same person before it starts simply adds up."""
+        if self.boost():
+            return
         now = self.now()
 
         def rain(flock: dict[str, Any]) -> None:
@@ -682,6 +773,13 @@ class Flock:
             else:
                 add_show(flock, "bits", now, [], name=name[:30], bits=bits)
         self.store.edit("flock", rain)
+
+    def boost(self) -> bool:
+        now = self.now()
+        if not zilla_fight.fighting(self.store.get("flock").get("zilla"), now):
+            return False
+        self.store.edit("flock", lambda flock: zilla_fight.boost(flock["zilla"]))
+        return True
 
     def boo(self, user: str, name: str) -> None:
         now = self.now()
@@ -724,10 +822,15 @@ def grilling(grill: dict[str, Any], now: float) -> bool:
     return bool(grill) and now < grill["until"]
 
 
+def lasts(show: dict[str, Any]) -> float:
+    """Only a fight is over earlier than planned."""
+    return show.get("long", SHOW[show["what"]])
+
+
 def add_show(flock: dict[str, Any], what: str, now: float, users: list[str], patient: bool = False, delay: float = 0, **more: Any) -> dict[str, Any] | None:
     """Puts a scene at the end of the queue. None if it would have to wait too long."""
-    shows = [s for s in flock.get("shows", []) if now < s["at"] + SHOW[s["what"]] + 20]
-    start = max([now + delay, *(s["at"] + SHOW[s["what"]] for s in shows)])
+    shows = [s for s in flock.get("shows", []) if now < s["at"] + lasts(s) + 20]
+    start = max([now + delay, *(s["at"] + lasts(s) for s in shows)])
     if start - now > SHOW_WAIT and not patient:
         return None
     show = {"id": secrets.token_hex(4), "at": start, "what": what, **more}
@@ -799,7 +902,7 @@ def fox_start(store: Store, rules: dict[str, Any], now: float, told: bool = True
     """Sends the fox; None if one is already there. With told=False (sent by hand) the clock tells the chat about it."""
     def start(flock: dict[str, Any]) -> dict[str, Any] | None:
         fox = flock.get("fox") or {}
-        if fox and now - fox["at"] < FOX + FOX_END:
+        if (fox and now - fox["at"] < FOX + FOX_END) or zilla_fight.running(flock.get("zilla"), now):
             return None
         birds = sum(1 for b in visible(flock, rules, now).values() if awake(b, rules, now))
         flock["fox"] = {"id": secrets.token_hex(4), "at": now, "need": boos_needed(birds), "boos": {}, "end": "", "told": told}
@@ -884,7 +987,7 @@ def look_at_fox(store: Store, rules: dict[str, Any], now: float, say: Callable[[
         say(f"🦊 Schnapp! Der Fuchs hat das Huhn von @{end['name']} erwischt. " + ("2 Minuten Timeout im Fuchsbau!" if real else "In 2 Minuten ist es wieder da."))
     elif end is not None:
         say("🦊 Der Fuchs findet keine Beute und zieht hungrig weiter.")
-    if rules["fox"] and its_time(store, "next_fox", rules["fox_minutes"], now, awake_birds(store, rules, now) >= 2):
+    if rules["fox"] and its_time(store, "next_fox", rules["fox_minutes"], now, awake_birds(store, rules, now) >= 2 and not zilla_fight.running(store.get("flock").get("zilla"), now)):
         fox = fox_start(store, rules, now)
         if fox:
             warn(fox, say)
@@ -952,6 +1055,7 @@ def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable
     look_at_fox(store, s["flock"], now, say, timeout)
     look_at_ufo(store, s["flock"], now, say)
     look_at_couples(store, now, say)
+    look_at_zilla(store, s["flock"], s["hats"], now, say)
     look_at_hats(store, s["flock"], s["hats"], now, say)
     return 1
 
@@ -1090,13 +1194,16 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, so
                                          "shield": [what for what in ("fox", "ufo") if shielded(flock, u, what, now)]} for u, b in birds.items()],
                               "duel": None, "fox": None, "bus": None, "snipe": None,
                               "police": [{"id": p["id"], "age": now - p["at"], "name": p["name"]} for p in flock.get("police", []) if now - p["at"] < BUS],
-                              "shows": [{"age": now - s["at"], **{k: v for k, v in s.items() if k not in ("at", "told")}}
-                                        for s in flock.get("shows", []) if 0 <= now - s["at"] < SHOW[s["what"]]]}
-    for bird, user in zip(answer["birds"], birds) if worn else ():
-        if user in worn:
+                              "shows": [{"age": now - s["at"], **{k: v for k, v in s.items() if k not in ("at", "told", "long")}}
+                                        for s in flock.get("shows", []) if 0 <= now - s["at"] < lasts(s)]}
+    for bird, user in zip(answer["birds"], birds):
+        if user == flock.get("king"):
+            bird["king"] = True
+        if worn and user in worn:
             bird["hat"] = worn[user]
     answer["wardrobe"] = {hat: HATS[hat]["svg"] for hat in {b["hat"] for b in answer["birds"] if b.get("hat")}}
     answer["families"] = families(flock, birds, now)
+    answer["zilla"] = zilla_fight.on_stream(flock.get("zilla"), {u: b["name"] for u, b in birds.items()}, now)
     grill = flock.get("grill") or {}
     if rules.get("grill", True) and grilling(grill, now):
         answer["grill"] = {"id": grill["id"], "age": now - grill["at"], "name": grill["name"], "heat": grill["heat"], "need": rules.get("grill_fire", 5),

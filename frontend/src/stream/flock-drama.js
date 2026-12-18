@@ -4,6 +4,26 @@ import { Show } from "./flock-shows.js";
 
 export const BACK = 46;   // how high it sits when it is carried on somebody's back
 
+/** up: how much higher the barrel points than usual. */
+export function drawTank(f, ctx, { x: at, dir, rolls, kick: push, lift, up = 0, heart = true }) {
+  const s = 1.25 * f.scale, shake = rolls ? Math.sin(f.t * 34) * 1.6 : 0, kick = push * 26, turn = (f.t * (rolls ? 130 : 0)) % 22;
+  ctx.save(); ctx.translate(at - dir * kick * 0.6, GROUND + 4 + shake); ctx.scale(dir * s, s); ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 4;
+  const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  const round = (color, x, y, r, line = true) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); if (line) ctx.stroke(); };
+  ctx.save(); ctx.translate(34, -96); ctx.rotate(-0.12 + lift * 0.14 - up);   // barrel
+  shape("#566038", () => ctx.rect(-10 - kick, -7, 118, 14)); shape("#434b2b", () => ctx.rect(100 - kick, -11, 24, 22)); ctx.restore();
+  shape("#68733f", () => { ctx.moveTo(-72, -76); ctx.lineTo(-58, -118); ctx.lineTo(32, -118); ctx.lineTo(60, -92); ctx.lineTo(52, -76); });   // turret
+  shape("#434b2b", () => ctx.rect(-46, -126, 56, 9));   // hatch
+  shape("#68733f", () => { ctx.moveTo(-140, -44); ctx.lineTo(-130, -78); ctx.lineTo(104, -78); ctx.lineTo(146, -52); ctx.lineTo(140, -40); });   // hull
+  ctx.fillStyle = "rgba(40,48,22,0.55)"; for (const [x, y, w, h] of [[-96, -66, 34, 12], [14, -70, 42, 10], [-34, -104, 26, 9], [84, -58, 26, 8]]) { ctx.beginPath(); ctx.ellipse(x, y, w / 2, h / 2, 0.2, 0, 7); ctx.fill(); }
+  if (heart) { ctx.lineWidth = 2; shape("#e23b5a", () => { ctx.moveTo(-8, -84); ctx.bezierCurveTo(-30, -100, -14, -114, -8, -102); ctx.bezierCurveTo(-2, -114, 14, -100, -8, -84); });   // a heart, broken
+  ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(-8, -104); ctx.lineTo(-12, -98); ctx.lineTo(-5, -94); ctx.lineTo(-9, -86); ctx.stroke(); ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 4; }
+  shape("#2c2f27", () => { ctx.moveTo(-128, -50); ctx.lineTo(128, -50); ctx.quadraticCurveTo(160, -44, 146, -22); ctx.quadraticCurveTo(136, 0, 112, 0); ctx.lineTo(-112, 0); ctx.quadraticCurveTo(-136, 0, -146, -22); ctx.quadraticCurveTo(-160, -44, -128, -50); });   // tracks
+  ctx.strokeStyle = "#5c6152"; ctx.lineWidth = 3; ctx.beginPath(); for (let x = -124 + turn; x < 124; x += 22) { ctx.moveTo(x, -4); ctx.lineTo(x + 7, -4); ctx.moveTo(-x, -47); ctx.lineTo(-x - 7, -47); } ctx.stroke();
+  ctx.strokeStyle = "#1c2113"; for (let i = 0; i < 6; i++) { round("#68733f", -100 + i * 40, -24, 17); round("#2c2f27", -100 + i * 40 + Math.cos(turn / 3.5 + i) * 8, -24 + Math.sin(turn / 3.5 + i) * 8, 3, false); }
+  ctx.restore();
+}
+
 export class Affair extends Show {
   constructor(flock, cheat, mate, lover) {
     super(flock, [cheat, mate, lover]);
@@ -172,24 +192,7 @@ export class Revenge extends Show {
     ctx.restore();
   }
 
-  drawTank(ctx) {
-    const f = this.flock, s = 1.25 * f.scale, shake = this.rolls ? Math.sin(f.t * 34) * 1.6 : 0, kick = (this.kick || 0) * 26, turn = (f.t * (this.rolls ? 130 : 0)) % 22;
-    ctx.save(); ctx.translate(this.x - this.dir * kick * 0.6, GROUND + 4 + shake); ctx.scale(this.dir * s, s); ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 4;
-    const shape = (color, draw) => { ctx.fillStyle = color; ctx.beginPath(); draw(); ctx.closePath(); ctx.fill(); ctx.stroke(); };
-    const round = (color, x, y, r, line = true) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); if (line) ctx.stroke(); };
-    ctx.save(); ctx.translate(34, -96); ctx.rotate(-0.12 + this.lift * 0.14);   // barrel
-    shape("#566038", () => ctx.rect(-10 - kick, -7, 118, 14)); shape("#434b2b", () => ctx.rect(100 - kick, -11, 24, 22)); ctx.restore();
-    shape("#68733f", () => { ctx.moveTo(-72, -76); ctx.lineTo(-58, -118); ctx.lineTo(32, -118); ctx.lineTo(60, -92); ctx.lineTo(52, -76); });   // turret
-    shape("#434b2b", () => ctx.rect(-46, -126, 56, 9));   // hatch
-    shape("#68733f", () => { ctx.moveTo(-140, -44); ctx.lineTo(-130, -78); ctx.lineTo(104, -78); ctx.lineTo(146, -52); ctx.lineTo(140, -40); });   // hull
-    ctx.fillStyle = "rgba(40,48,22,0.55)"; for (const [x, y, w, h] of [[-96, -66, 34, 12], [14, -70, 42, 10], [-34, -104, 26, 9], [84, -58, 26, 8]]) { ctx.beginPath(); ctx.ellipse(x, y, w / 2, h / 2, 0.2, 0, 7); ctx.fill(); }
-    ctx.lineWidth = 2; shape("#e23b5a", () => { ctx.moveTo(-8, -84); ctx.bezierCurveTo(-30, -100, -14, -114, -8, -102); ctx.bezierCurveTo(-2, -114, 14, -100, -8, -84); });   // a heart, broken
-    ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(-8, -104); ctx.lineTo(-12, -98); ctx.lineTo(-5, -94); ctx.lineTo(-9, -86); ctx.stroke(); ctx.strokeStyle = "#1c2113"; ctx.lineWidth = 4;
-    shape("#2c2f27", () => { ctx.moveTo(-128, -50); ctx.lineTo(128, -50); ctx.quadraticCurveTo(160, -44, 146, -22); ctx.quadraticCurveTo(136, 0, 112, 0); ctx.lineTo(-112, 0); ctx.quadraticCurveTo(-136, 0, -146, -22); ctx.quadraticCurveTo(-160, -44, -128, -50); });   // tracks
-    ctx.strokeStyle = "#5c6152"; ctx.lineWidth = 3; ctx.beginPath(); for (let x = -124 + turn; x < 124; x += 22) { ctx.moveTo(x, -4); ctx.lineTo(x + 7, -4); ctx.moveTo(-x, -47); ctx.lineTo(-x - 7, -47); } ctx.stroke();
-    ctx.strokeStyle = "#1c2113"; for (let i = 0; i < 6; i++) { round("#68733f", -100 + i * 40, -24, 17); round("#2c2f27", -100 + i * 40 + Math.cos(turn / 3.5 + i) * 8, -24 + Math.sin(turn / 3.5 + i) * 8, 3, false); }
-    ctx.restore();
-  }
+  drawTank(ctx) { drawTank(this.flock, ctx, { x: this.x, dir: this.dir, rolls: this.rolls, kick: this.kick || 0, lift: this.lift }); }
 
   front(ctx) {
     const f = this.flock, s = f.scale, t = this.t, { cheat, mate, dir } = this, say = (text, bird, color = "#fff", y = 118) => f.write(ctx, text, bird.x, GROUND - (y + bird.hop) * s, 34, "#1b1729", color);

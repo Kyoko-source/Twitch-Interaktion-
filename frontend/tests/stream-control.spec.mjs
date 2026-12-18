@@ -274,6 +274,52 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  for (const won of [true, false]) test(`chickens: Huhnzilla ${won ? "is defeated" : "eats everybody"}`, async ({ page }) => {
+    test.setTimeout(180000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), names = ["Mia<b>", "Ben", "Tom", "Kyoko", "Lea", "Max", "Ida", "Olli"];
+    const bird = (name, i) => ({ name, hats: i === 3 ? ["krone"] : i % 2 ? ["schal"] : [], cup: false, sleeps: i === 4, act: "", acted: 0 });
+    let shots = 0, begin = 0;
+    const tell = (zilla) => {
+      const age = (Date.now() - begin) / 1000;
+      fire.board({ flock: { duel: null, fox: null, bus: null, police: [], snipe: null, birds: names.map(bird), shows: zilla ? [{ id: "z", age, what: "zilla", name: "Mia<b>" }] : [],
+        zilla: zilla && { id: "z", age, name: "Mia<b>", hp: 100, end: "", best: "", call: null, last: null, ready: [], down: [], boosts: 0, ...zilla } } });
+    };
+    const film = async (seconds, what = {}, live = () => ({})) => {
+      for (const from = Date.now(); Date.now() - from < seconds * 1000;) {
+        tell({ ...what, ...live((Date.now() - from) / 1000) });
+        await page.waitForTimeout(250);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/zilla-${won ? "won" : "lost"}-${String(shots++).padStart(3, "0")}.png` });
+      }
+    };
+    await page.goto("/stream/control");
+    tell(null);
+    await page.waitForTimeout(3000);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    begin = Date.now();
+    await film(7);
+    await expect(page.locator(".scBig.zilla")).toHaveCount(1);
+    if (!SHOTS) await expect(page.locator(".scBounty p")).toContainText("HUHNZILLA!", { timeout: 5000 });
+    await film(4);
+    const call = (id, what) => (t) => ({ call: { id, what, left: Math.max(0, 5 - t), long: 5 } });
+    await film(5, { ready: ["Ben", "Tom", "Kyoko", "Ida"] }, call("a", "laser"));
+    const one = { last: { id: "a", what: "laser", hit: ["Lea", "Max", "Olli"] }, down: ["Lea", "Max", "Olli"], hp: 62, boosts: 1 };
+    await film(6, one);
+    await film(5, { ...one, ready: ["Ben", "Tom"] }, call("b", "stampf"));
+    const hit = won ? ["Kyoko"] : ["Ben", "Tom", "Kyoko", "Ida"], two = { ...one, last: { id: "b", what: "stampf", hit }, down: [...one.down, ...hit] };
+    await film(4, { ...two, end: won ? "" : "huhnzilla" });
+    const over = { ...two, hp: won ? 0 : 62, end: won ? "chat" : "huhnzilla", best: won ? "Tom" : "" };
+    await film(3, over);
+    if (!SHOTS) await expect(page.locator(".scBounty p")).toContainText(won ? "Am schnellsten war Tom" : "HUHNZILLA hat alle gefressen!", { timeout: 8000 });
+    await film(9, over);
+    tell(null);
+    await expect(page.locator(".scBig, .scBounty")).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/zilla-${won ? "won" : "lost"}-end.png` });
+    expect(errors).toEqual([]);
+  });
+
   test("chickens: a mod has a shield, makes a call, and the beam hits who sent the hunter", async ({ page }) => {
     test.setTimeout(120000);
     const errors = [];

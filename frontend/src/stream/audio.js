@@ -155,6 +155,14 @@ export class StreamAudio extends DerbyAudio {
         for (let i = 0; i < 44; i++) this.burst({ freq: rand(900, 1700), q: 4, gain: 0.35, dur: 0.05, delay: i * 0.11 });
         break;
       }
+      case "zilla-ready": this.loadLoud("roar"); this.loadLoud("ion"); this.loadLoud("nuke"); break;
+      case "roar": this.loud("roar"); break;
+      case "swell-short": this.sweep(70, 260, 0.5, { type: "sawtooth", gain: 0.25 }); this.burst({ freq: 130, type: "lowpass", gain: 0.8, dur: 0.5 }); break;
+      case "alert": for (let i = 0; i < 4; i++) this.sweep(i % 2 ? 660 : 990, i % 2 ? 660 : 990, 0.13, { type: "square", gain: 0.12, delay: i * 0.15 }); break;
+      case "laser": this.sweep(220, 1700, 0.45, { type: "sawtooth", gain: 0.2 }); this.sweep(1400, 900, 1.8, { type: "sawtooth", gain: 0.22, delay: 0.5 }); this.sweep(90, 60, 1.8, { type: "square", gain: 0.3, delay: 0.5 }); this.burst({ freq: 2200, q: 0.6, gain: 0.6, dur: 1.8, delay: 0.5 }); break;
+      case "jump": this.sweep(90, 300, 0.5, { type: "triangle", gain: 0.5 }); break;
+      case "jet": this.burst({ freq: 900, q: 0.5, gain: 0.9, dur: 1.8, rate: 0.8 }); this.sweep(1500, 500, 1.6, { type: "sawtooth", gain: 0.07 }); break;
+      case "tick-gun": this.burst({ freq: 900, q: 0.8, gain: 0.4, dur: 0.07 }); break;
       case "sek-ready": this.loadLoud("heli"); this.loadLoud("sek"); break;
       case "sek-heli": this.loud("heli"); break;   // with its machine gun
       case "sek-shout": this.loud("sek"); break;

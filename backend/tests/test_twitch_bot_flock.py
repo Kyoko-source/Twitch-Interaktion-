@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app import twitch_bot, twitch_bot_flock as flock
+from app import twitch_bot, twitch_bot_flock as flock, twitch_bot_hats as hats, twitch_bot_zilla as zilla
 from app.twitch_bot_client import NotReady
 from app.twitch_bot_store import Store
 
@@ -364,6 +364,82 @@ class FlockTests(unittest.TestCase):
         self.write("mod", "!snipe mien", level=3)
         self.look(8)
         self.assertEqual((self.banned, "Mod" in self.birds()), ([], False))
+
+    def zilla(self, *others):
+        """Mia is the monster; returns once the first attack may come."""
+        self.write("mia"); [self.write(name) for name in others]
+        with patch.object(flock.random, "choice", lambda free: "nr-mia"):
+            self.write("mod", "!huhnzilla", level=3)
+        self.look(1); self.look(8)
+
+    def attack(self, what, *dodge):
+        with patch.object(zilla.random, "choice", lambda both: what):
+            while not (self.picture()["zilla"] or {}).get("call"):
+                self.look(1)
+        for name, text in dodge:
+            self.write(name, text, wait=0.5)
+        while self.picture()["zilla"]["call"]:
+            self.look(1)
+
+    def test_huhnzilla_loses_if_somebody_stays(self):
+        self.store.change(lambda s: s["hats"].update(on=True))
+        self.write("mod", level=3); self.zilla("ben", "tom", "lea")
+        self.assertIn("🦖 ALARM! @Mia hat ein verstrahltes Korn gefressen", "".join(self.said))
+        self.write("tom", "!snipe ben"); self.assertIn("jetzt nicht", self.said[-1])
+        self.write("mod", "!huhnzilla", level=3); self.assertIn("schon zu viel los", self.said[-1])
+        self.attack("laser", ("ben", "!ducken"), ("tom", "ducken"), ("lea", "!springen"), ("mod", "!duck"))
+        picture = self.picture()["zilla"]
+        self.assertEqual((picture["last"]["what"], picture["last"]["hit"], picture["down"]), ("laser", ["Lea"], ["Lea"]), "wrong is as bad as too late")
+        self.assertEqual(self.said[-1], "💥 Erwischt: Lea")
+        self.attack("stampf", ("lea", "!springen"), ("tom", "!spring"), ("ben", "!springen"))
+        self.assertEqual(self.picture()["zilla"]["down"], ["Lea", "Mod"], "who is down stays down")
+        self.assertLess(self.picture()["zilla"]["hp"], 90)
+        self.write("mia", "!laser")
+        self.assertEqual(self.store.get("flock")["zilla"]["wish"], "laser", "the monster chooses")
+        self.attack("stampf", ("tom", "!springen"), ("tom", "!ducken"), ("ben", "!ducken"))
+        self.assertEqual((self.picture()["zilla"]["last"]["what"], self.picture()["zilla"]["last"]["hit"]), ("laser", []), "the last word counts")
+        for _ in range(12):
+            if self.picture()["zilla"]["end"]:
+                break
+            self.attack("stampf", ("tom", "!springen"), ("ben", "!springen"))
+            for _ in range(5):
+                if not self.picture()["zilla"]["end"]:
+                    self.look(1)
+        self.assertEqual(self.picture()["zilla"]["end"], "chat")
+        self.assertIn("HUHNZILLA IST BESIEGT! Am schnellsten war @", self.said[-1])
+        winner = self.picture()["zilla"]["best"]
+        self.assertIn("huhnzilla", hats.person(self.store, f"nr-{winner.lower()}")["owned"])
+        self.assertEqual(self.banned, [])
+        self.look(14)
+        self.assertEqual((self.picture()["zilla"], self.shows()), (None, []))
+        self.write("tom", "!snipe ben"); self.assertIsNotNone(self.picture()["snipe"], "back to normal")
+
+    def test_huhnzilla_wins_if_everybody_is_down(self):
+        self.zilla("ben", "tom"); self.write("schlaf", "!lurk")
+        self.attack("laser", ("ben", "!ducken"))
+        self.assertEqual((self.picture()["zilla"]["end"], sorted(self.picture()["zilla"]["down"])), ("", ["Mod", "Tom"]))
+        self.attack("stampf", ("ben", "!ducken"))
+        self.assertEqual(self.picture()["zilla"]["end"], "huhnzilla", "somebody under a blanket does not fight")
+        self.assertIn("HUHNZILLA (Mia) hat gewonnen", self.said[-1])
+        self.assertEqual([n for n, b in self.birds().items() if b.get("king")], ["Mia"])
+
+    def test_huhnzilla_bits_stop_and_the_clock(self):
+        self.zilla("ben", "tom")
+        self.write("ben", "cheer100", bits=100)
+        self.assertEqual((self.picture()["zilla"]["boosts"], [s["what"] for s in self.picture()["shows"]]), (1, ["zilla"]))
+        self.write("mod", "!huhnzilla stopp", level=3)
+        self.assertEqual((self.picture()["zilla"], self.shows()), (None, []))
+        self.write("ben", "!tanz"); self.store.set("live", {"on": True}); self.look()
+        due = self.store.get("flock")["next_zilla"]
+        self.assertTrue(self.now + 50 * 60 < due < self.now + 130 * 60)
+        self.now = due
+        for name in ("mia", "ben", "tom"):
+            self.write(name)
+        self.look(); self.look(1)
+        self.assertIn("ALARM", "".join(self.said[-2:]))
+        self.store.edit("flock", lambda f: f.update(zilla={}, shows=[])); self.now += 4000
+        self.write("mod", "!huhnzilla", level=3); self.now += 1
+        self.assertEqual(self.picture()["zilla"]["name"], "Testhuhn", "nobody has to fight against themselves")
 
     def moderate(self, action, user):
         twitch_bot.on_other("channel.moderate", {"action": action, "moderator_user_name": "Moni", action: {"user_id": f"nr-{user}", "user_name": user.title()}}, SimpleNamespace(user_id="b"), self.bot)

@@ -150,6 +150,9 @@ function News({ kind, a, b, c, name, text }) {
   if (kind === "bits") return <div className="scBounty"><p>💎 <b>{name}</b> 💎<br />{text}</p></div>;
   if (kind === "nuke") return <div className="scBounty"><p>☢️ <em>NUKLEAR-ALARM</em> ☢️<br /><b>{name}</b> wird gleich explodieren!</p></div>;
   if (kind === "nuked") return <div className="scBounty"><p>💥 <b>{name}</b> 💥<br />ist nicht mehr ganz da.</p></div>;
+  if (kind === "zilla") return <div className="scBounty"><p>🦖 <em>HUHNZILLA!</em> 🦖<br /><b>{name}</b> hat ein verstrahltes Korn gefressen!</p></div>;
+  if (kind === "zilla-down") return <div className="scBounty"><p>🎉 <em>HUHNZILLA</em> ist besiegt! 🎉{name && <><br />Am schnellsten war <b>{name}</b></>}</p></div>;
+  if (kind === "zilla-won") return <div className="scBounty"><p>🦖 <b>{name}</b> 🦖<br /><em>HUHNZILLA hat alle gefressen!</em></p></div>;
   if (kind === "swat") return <div className="scBounty"><p>🚨 <em>SEK-EINSATZ</em> 🚨<br /><b>{a}</b> zielt auf das Küken <b>{b}</b>!</p></div>;
   if (kind === "busted") return <div className="scBounty"><p><b>{name}</b> ist <em>festgenommen</em>! 🚔<br /><i>Hände weg von den Küken.</i></p></div>;
   if (kind === "night") return <div className="scBounty"><p>🌙 <b>Gute Nacht!</b> 🌙<br />Danke, dass ihr da wart! 💜</p></div>;
@@ -195,7 +198,7 @@ export function StreamControlOverlay() {
   const [bounty, setBounty] = useState(null);
   const [news, setNews] = useState(null);
   const [beam, setBeam] = useState(null);
-  const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train" or "swat"
+  const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train", "swat" or "zilla"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream

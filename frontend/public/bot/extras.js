@@ -75,7 +75,7 @@ const pick = (title, chosen, options, save) => el("div", { className: "card" }, 
 // Chicken scenes that can be started at once, also from the Streamdeck: [what, emoji, name, message]
 const SCENES = [["wedding", "💒", "Hochzeit", "Die Hochzeit beginnt gleich"], ["affair", "💔", "Fremdgehen", "Gleich gibt es einen Skandal"], ["revenge", "💥", "Rache", "Der Panzer rollt an"], ["egg", "🥚", "Ei und Küken", "Gleich liegt da ein Ei"],
   ["karaoke", "🎤", "Karaoke", "Das Testhuhn singt gleich"], ["nuke", "☢️", "Nuklear", "Geh in Deckung!"], ["train", "🚂", "Betrunken", "Gleich kommt der Zug"], ["grill", "🔥", "Grillen", "Der Grill geht gleich an"], ["star", "⭐", "Sub-Feier", "Die Feier beginnt gleich"], ["bits", "💎", "Bits-Regen", "Gleich regnet es Futter"],
-  ["funeral", "⚰️", "Beerdigung", "Die Sargträger kommen gleich"], ["ufo", "🛸", "UFO", "Das UFO kommt gleich"], ["bus", "🚌", "Raid-Bus", "Der Bus kommt gleich"], ["snipe", "🎯", "Jäger", "Der Jäger kommt gleich"], ["swat", "🚁", "SEK-Einsatz", "Das SEK ist unterwegs"],
+  ["funeral", "⚰️", "Beerdigung", "Die Sargträger kommen gleich"], ["ufo", "🛸", "UFO", "Das UFO kommt gleich"], ["bus", "🚌", "Raid-Bus", "Der Bus kommt gleich"], ["snipe", "🎯", "Jäger", "Der Jäger kommt gleich"], ["swat", "🚁", "SEK-Einsatz", "Das SEK ist unterwegs"], ["zilla", "🦖", "Huhnzilla", "Huhnzilla kommt gleich"],
   ["ion", "🛡️", "Mod-Schutz", "Gleich kommt der Ionenstrahl"], ["police", "🚓", "Polizei", "Die Polizei holt gleich ein Testhuhn"], ["fox", "🦊", "Fuchs losschicken", "Der Fuchs schleicht sich an"]];
 const CORNERS = [["oben-links", "↖ Oben links"], ["oben-rechts", "↗ Oben rechts"], ["unten-links", "↙ Unten links"], ["unten-rechts", "↘ Unten rechts"]];
 const PEOPLE = [["alle", "Alle"], ["follower", "Follower"], ["subs", "Subs, VIPs, Mods"], ["vips", "VIPs und Mods"], ["mods", "Nur Mods"]];
@@ -202,7 +202,7 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, shield: f.shield, drink: f.drink, drink_pause: f.drink_pause, drink_fast: f.drink_fast, train_pause: f.train_pause, grill: f.grill, grill_pause: f.grill_pause, grill_fire: f.grill_fire, friends: f.friends, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, zilla: f.zilla, zilla_minutes: f.zilla_minutes, zilla_seconds: f.zilla_seconds, shield: f.shield, drink: f.drink, drink_pause: f.drink_pause, drink_fast: f.drink_fast, train_pause: f.train_pause, grill: f.grill, grill_pause: f.grill_pause, grill_fire: f.grill_fire, friends: f.friends, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!lurk", "Das Huhn schläft unter einer Decke, bis die Person wieder schreibt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber. Einmal von zehn versagt der Schild. Wer auf ein Küken zielt, bekommt es mit dem SEK zu tun."],
@@ -223,7 +223,7 @@ const SUBPAGES = {
         el("button", { className: "btn main", disabled: !f.on, onclick: () => submit("POST", "flock/night", { on: !f.night }, f.night ? "Guten Morgen!" : "Gute Nacht!") }, f.night ? "Wieder wecken" : "Gute Nacht sagen")),
       el("div", { className: "card" }, el("h2", {}, "▶️ Ausprobieren"), el("div", { className: "row" },
         SCENES.map(([what, emoji, label, done]) => test(what, `${emoji} ${label}`, done))),
-        el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs und UFO nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
+        el("p", { className: "soft below" }, "Das siehst du direkt im Stream. Fuchs, UFO und Huhnzilla nehmen ein echtes Huhn, alles andere zeigt Testhühner. Der Fuchs gibt auch einen echten Timeout.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.star, "Sub-Feier", () => save({ star: !f.star })), el("h2", { className: "flat" }, "⭐ Sub-Feier")),
         el("p", { className: "soft below" }, "Bei einem neuen Sub tragen die Hühner die Person wie einen Star durchs Bild. Auch wenn jemand verlängert oder Subs verschenkt.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.karaoke, "Karaoke", () => save({ karaoke: !f.karaoke })), el("h2", { className: "flat" }, "🎤 Karaoke")),
@@ -234,6 +234,12 @@ const SUBPAGES = {
         el("p", { className: "soft below" }, "Nach !snipe und !rache kommen Sargträger und tanzen mit dem Sarg durchs Bild. Am Ende klettert das Huhn wieder heraus.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.ufo, "Das UFO kommt", () => save({ ufo: !f.ufo })), el("h2", { className: "flat" }, "🛸 Das UFO kommt von allein")),
         el("p", { className: "soft below" }, "Es saugt ein Huhn ein und wirft es grün und mit Antennen wieder ab. Nach 10 Minuten sieht es wieder normal aus. Einen Timeout gibt es dafür nicht.")),
+      el("div", { className: "card form" }, el("div", { className: "row" }, toggle(f.zilla, "Huhnzilla kommt", () => save({ zilla: !f.zilla })), el("h2", { className: "flat" }, "🦖 Huhnzilla kommt von allein")),
+        el("p", { className: "soft below" }, "Ein Huhn aus dem Chat wird riesengroß und greift alle an. Steht im Bild DUCKEN, müssen alle schnell !ducken schreiben, bei SPRINGEN !springen. Wer zu langsam ist oder das Falsche schreibt, ist raus. Solange noch jemand steht, schießen Panzer, Hubschrauber und Jets auf Huhnzilla, bis sein Leben leer ist. Sind alle raus, gewinnt Huhnzilla. Wer am schnellsten war, bekommt den Huhnzilla-Hut. Einen Timeout gibt es dafür nicht."),
+        el("p", { className: "soft" }, "Wessen Huhn Huhnzilla ist, sucht mit !laser und !stampfen den nächsten Angriff aus. Mods starten ihn mit !huhnzilla und beenden ihn mit !huhnzilla stopp."),
+        field("zilla_seconds", "Wie viele Sekunden Zeit zum Ausweichen? Jede Runde wird es etwas kürzer.", { type: "number", small: true }, String(f.zilla_seconds)),
+        field("zilla_minutes", "Ungefähr alle wie viele Minuten kommt er?", { type: "number", small: true }, String(f.zilla_minutes)),
+        saveRow("Speichern", () => save({ zilla_seconds: Math.min(20, Math.max(5, Math.round(Number(value("zilla_seconds", f.zilla_seconds)) || 9))), zilla_minutes: Math.min(600, Math.max(15, Math.round(Number(value("zilla_minutes", f.zilla_minutes)) || 90))) }))),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt von allein")),
         el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Unter „Ausprobieren“ schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
         ),

@@ -24,7 +24,7 @@ function commandList() {
       ["!nein", "Lehnt einen Antrag ab.", "alle", chickens], ["!scheidung", "Beendet deine Ehe.", "alle", chickens],
       ["!liebe", "Zeigt, wie lange du schon mit wem verheiratet bist. Auch für andere: !liebe NAME", "alle", chickens],
       ["!ei", "Ihr legt ein Ei. Schreibt der Chat genug, schlüpft ein Küken. Nur für Verheiratete.", "alle", chickens],
-      ["!fremdgehen @NAME", "Dein Huhn geht fremd. Nur für Verheiratete.", "alle", chickens], ["!rache", "Wurdest du betrogen, kommt ein Panzer. Danach ist die Ehe vorbei.", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
+      ["!fremdgehen @NAME", "Dein Huhn geht fremd. Nur für Verheiratete.", "alle", chickens], ["!rache", "Wurdest du betrogen, kommt ein Panzer. Danach ist die Ehe vorbei.", "alle", chickens], ["!ducken", "Dein Huhn weicht dem Laser von Huhnzilla aus. Schnell sein!", "alle", chickens], ["!springen", "Dein Huhn springt, wenn Huhnzilla aufstampft.", "alle", chickens], ["!laser", "Dein Huhn ist Huhnzilla? Dann greift es als Nächstes mit dem Laser an.", "alle", chickens], ["!stampfen", "Dein Huhn ist Huhnzilla? Dann stampft es als Nächstes auf.", "alle", chickens], ["!buh", "Verjagt den Fuchs.", "alle", chickens || (!s.flock.fox && "Der Fuchs kommt nicht")]]],
     ["🎩 Hüte", [
       ["!körner", "Zeigt deine Körner und deine Hüte.", "alle", hats], ["!hüte", "Zeigt alle Hüte und was sie kosten.", "alle", hats], ["!kaufen NAME", "Kauft einen Hut und setzt ihn deinem Huhn auf.", "alle", hats],
       ["!hut NAME", "Setzt einen von deinen Hüten auf. Abnehmen: !hut ab", "alle", hats], ["!claim", "Schnappt dir den geheimen Hut, der gerade durchs Bild fliegt.", "alle", hats || (!s.hats.secret && "Geheime Hüte sind aus")]]],
@@ -42,6 +42,7 @@ function commandList() {
       ["!timer 10", "Zählt 10 Minuten runter. Auch mit Text: !timer 5:30 Pause", "mods"], ["!timer hoch", "Zählt ab 0 hoch.", "mods"],
       ["!timer +2", "Gibt 2 Minuten dazu, mit !timer -2 weniger.", "mods"], ["!timer pause", "Hält den Timer an, mit !timer weiter läuft er wieder.", "mods"], ["!timer stopp", "Nimmt den Timer weg.", "mods"],
       ["!kino", "Startet das Clip-Kino. Mit Minuten: !kino 10", "mods"], ["!kino weiter", "Nächster Clip.", "mods"], ["!kino stopp", "Beendet das Clip-Kino.", "mods"],
+      ["!huhnzilla", "Ein Huhn wird zum Riesenmonster, und alle kämpfen dagegen. Beenden: !huhnzilla stopp", "mods", chickens],
       ["!gutenacht", "Alle Hühner packen und fahren mit dem Bus weg. Zurückholen: !gutenacht stopp", "mods", chickens],
       ["!abspann", "Alle Namen laufen durchs Bild. Beenden: !abspann stopp", "mods"],
       ["!werbung trailer", "Spielt den Kanaltrailer. Auch: !werbung marelle und !werbung afterplay", "mods"], ["!werbung stopp", "Beendet die Werbung.", "mods"]]],

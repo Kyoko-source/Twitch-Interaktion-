@@ -37,7 +37,7 @@ from .twitch_bot_vote import vote_show
 from .twitch_bot_tts import MAX_CHARS, TtsProblem, speak
 from .twitch_bot_video import VideoProblem, share
 from .twitch_bot_party import LONGEST, SHORTEST, party_left, party_start, party_stop
-from .twitch_bot_flock import FIRE, add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo
+from .twitch_bot_flock import FIRE, add_show, asleep, bus, call_police, flock_on_stream, fox_start, good_morning, good_night, send_hunter, ufo, zilla_start
 from .twitch_bot_hats import NoEntry, buy, launch, overview as hats_overview, save_panel, shop, viewer, wear
 from .twitch_bot_quiet import put_question, talk_open, talk_start
 from .twitch_bot_recap import recap_add, recap_drop, recap_overview
@@ -332,6 +332,9 @@ class FlockRules(BaseModel):
     karaoke: bool = True   # whoever wished for the song sings it
     ufo: bool = True
     ufo_minutes: int = Field(default=30, ge=5, le=120)
+    zilla: bool = True   # the big fight (twitch_bot_zilla.py)
+    zilla_minutes: int = Field(default=90, ge=15, le=600)
+    zilla_seconds: int = Field(default=9, ge=5, le=20)   # to write "!ducken" or "!springen" in the first round
 
 
 class HatRules(BaseModel):
@@ -403,7 +406,7 @@ class GameVote(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train", "grill", "swat"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train", "grill", "swat", "zilla"]
 
 
 class CinemaRules(BaseModel):
@@ -834,6 +837,9 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
         store().edit("flock", test_grill)
     elif body.what in ("egg", "karaoke"):
         store().edit("flock", lambda flock: flock.update(demo={"what": body.what, "at": time.time(), "id": secrets.token_hex(4)}))
+    elif body.what == "zilla":
+        if not zilla_start(store(), rules, time.time(), force=True):
+            raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los, oder alle Hühner sind vor dem UFO geschützt.")

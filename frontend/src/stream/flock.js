@@ -9,6 +9,7 @@ import { Night, Nuke } from "./flock-finale.js";
 import { Grill } from "./flock-grill.js";
 import { Train } from "./flock-train.js";
 import { Swat, drawGear, drawRifle } from "./flock-swat.js";
+import { Zilla } from "./flock-zilla.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -18,7 +19,7 @@ export class Flock {
   constructor(canvas, sound = () => {}) {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
-    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
+    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.zilla = null; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
     this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.wardrobe = new Map(); this.families = new Families(this); this.karaoke = new Karaoke(this); this.grill = new Grill(this);
     this.loop = this.loop.bind(this);
   }
@@ -39,6 +40,7 @@ export class Flock {
       }
       if (b.hat && bird.worn !== b.hat && !this.first) { bird.jumpAt = this.t; this.sound("pop"); }   // proudly shows the new one
       bird.worn = b.hat || ""; bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
+      bird.king = Boolean(b.king);   // Huhnzilla has won
       bird.label = b.shield?.length ? `🛡️${b.shield.map((what) => (what === "fox" ? "🦊" : "🛸")).join("")} ${b.name}` : b.name;
       if (b.lurks && !bird.lurks && !this.first) this.sound("pop");
       bird.lurks = Boolean(b.lurks); bird.drunk = b.drunk || 0;
@@ -50,8 +52,10 @@ export class Flock {
       bird.acted = b.acted; if (!bird.held) { bird.mate = b.mate || ""; bird.rides = b.rides || ""; bird.sad = Boolean(b.sad); }
       if (this.show?.prey !== bird) bird.alien = b.alien;   // only green once the UFO lets go
     }
+    for (const bird of this.birds.values()) if (bird.king && !bird.label?.startsWith("🦖")) bird.label = `🦖 ${bird.label}`;
     const { duel, fox, bus, snipe, police = [], shows = [] } = data || {};
-    for (const s of shows) if (!this.seen.has(s.id)) { this.seen.add(s.id); if (!this.first && s.age < 10) this.shows.push({ ...s, since: this.t }); }
+    this.zilla = data?.zilla || null;
+    for (const s of shows) if (!this.seen.has(s.id)) { this.seen.add(s.id); if ((!this.first && s.age < 10) || s.what === "zilla") this.shows.push({ ...s, since: this.t }); }
     for (const p of police) if (!this.seen.has(p.id)) { this.seen.add(p.id); if (!this.first && p.age < 15) this.arrest(p.name); }
     if (snipe && snipe.id !== this.ids.snipe) { this.ids.snipe = snipe.id; if (!this.first && snipe.age < 8) this.startHunt(snipe); }
     if (duel && duel.id !== this.ids.duel) { this.ids.duel = duel.id; this.startDuel(duel); }
@@ -104,7 +108,7 @@ export class Flock {
     if (names.some((name) => this.birds.has(name) && this.taken(this.birds.get(name)))) return;
     if (late < 14 && (this.hunt || this.duel || this.police || this.bus)) return;
     this.shows.shift();
-    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night, train: Train, swat: Swat }[s.what];
+    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night, train: Train, swat: Swat, zilla: Zilla }[s.what];
     if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s);
   }
 
@@ -646,7 +650,7 @@ export class Flock {
   drawBird(ctx, bird, dt) {
     const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
     const bought = bird.worn && !bird.dress && !bird.guest && !(bird.lurks && bird.sleeps) && this.wardrobe.get(bird.worn);
-    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bought || bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm", "sek"].some((h) => hats.includes(h)) || Boolean(bought);
+    const hats = [bird.king && !bird.hats.includes("krone") && !bird.worn && "krone", ...bird.hats.filter((h) => h !== "krone" || !(bought || bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm", "sek"].some((h) => hats.includes(h)) || Boolean(bought);
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
@@ -688,7 +692,7 @@ export class Flock {
     ctx.fillStyle = "#e23b3b";   // comb and wattle
     if (!hat) { ctx.beginPath(); ctx.arc(13, -72 + down, 4.5, 0, 7); ctx.arc(19, -74 + down, 5, 0, 7); ctx.arc(25, -71 + down, 4, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.ellipse(30, -51 + down, 3, 5, 0, 0, 7); ctx.fill();
-    const open = this.speaker && !bird.guest && this.speaker.name === bird.name ? this.speaker.open() : bird.sings ? this.karaoke.open(bird) : null;
+    const open = bird.roar !== undefined ? bird.roar : this.speaker && !bird.guest && this.speaker.name === bird.name ? this.speaker.open() : bird.sings ? this.karaoke.open(bird) : null;
     if (open === null) { ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill(); }
     else this.drawBeak(ctx, open, down);
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }

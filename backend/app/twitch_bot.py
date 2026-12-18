@@ -33,7 +33,7 @@ from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget,
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import link as link_discord, unlink as unlink_discord, watch_discord
-from .twitch_bot_flock import Combo, Flock, emotes_in, protect, watch_flock, good_morning, good_night
+from .twitch_bot_flock import Combo, Flock, emotes_in, protect, watch_flock, good_morning, good_night, zilla_start, zilla_stop
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_quiet import Quiet
 from .twitch_bot_recap import raid_text, recap_add, recap_drop, recap_forget, recap_game, recap_text, star_text
@@ -83,7 +83,8 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "stats", "top", "vergissmich", "zaehlmich", "ziel", "los", "verlosung", "party", "kino", "timer", "abspann",
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
-            "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden"}
+            "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
+            "huhnzilla", "ducken", "springen", "laser", "stampfen"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -161,6 +162,8 @@ class Commands:
             self.celebrate(message["user"], message["login"], message["name"])
         if settings["on"] and settings["flock"]["on"]:
             self.flock.seen(settings["flock"], message)
+            if self.flock.zilla(message["user"], message["text"]):
+                return
             if message.get("bits") and settings["flock"]["bits"]:
                 self.flock.feed(message["name"], message["bits"])
             if self.flock.answer(settings["flock"], message["user"], message["text"]):
@@ -490,7 +493,9 @@ class Commands:
 
     def chicken(self, word: str, user_id: str, rest: str, level: int) -> None:
         """What people do with their chicken on stream."""
-        if word == "buh":
+        if word not in ("liebe", "freunde", "tanz", "spring", "buh") and self.flock.zilla_runs():
+            self.info(f"huhnzilla {user_id}", level, lambda: [f"@{self.who} jetzt nicht, HUHNZILLA greift an! 🦖"])
+        elif word == "buh":
             self.flock.boo(user_id, self.who)
         elif word == "liebe":
             self.info(f"liebe {user_id}", level, lambda: [self.flock.love(user_id, self.who, rest)])
@@ -609,6 +614,12 @@ class Commands:
                 self.say("🌙 Gute Nacht! Die Hühner packen ihre Koffer. Danke, dass ihr da wart! 💜")
             else:
                 self.say("Psst, die Hühner schlafen schon. 🤫 Mit !gutenacht stopp kommen sie zurück.")
+        elif word == "huhnzilla" and self.settings["flock"]["on"]:
+            if plain(rest) in ("stopp", "stop", "aus"):
+                zilla_stop(self.store)
+                self.say("🦖 Huhnzilla ist wieder ein ganz normales Huhn.")
+            elif not zilla_start(self.store, self.settings["flock"], self.flock.now(), force=True):
+                self.say("🦖 Gerade ist schon zu viel los. Versuch es gleich noch einmal.")
         elif word == "verlosung":
             self.lead_raffle(rest)
         elif word == "notiz" and self.settings["recap"]["on"]:
