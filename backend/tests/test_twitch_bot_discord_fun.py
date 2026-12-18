@@ -117,7 +117,8 @@ class FunTests(unittest.TestCase):
         from PIL import Image
         import io
 
-        def get(url, **_):
+        def get(url, timeout, **_):
+            self.assertIsInstance(timeout, (int, float))   # once it was a Twitch permission name, and no picture was ever taken
             colour = (20, 20, 20) if len(taken) in dark else None
             picture = Image.new("RGB", (1920, 1080), colour) if colour else Image.effect_noise((1920, 1080), 60).convert("RGB")
             out = io.BytesIO(); picture.save(out, "JPEG"); taken.append(url)

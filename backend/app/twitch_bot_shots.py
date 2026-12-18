@@ -20,7 +20,6 @@ from typing import Any, Iterator
 
 import requests
 
-from .twitch_bot_client import TIMEOUT
 from .twitch_bot_discord_web import HOME
 from .twitch_bot_stats import TABLES, TZ
 from .twitch_bot_store import Store
@@ -73,7 +72,7 @@ def address(file: str) -> str:
 
 def fetch(channel: str, get: Any = requests.get) -> bytes:
     """Twitch's preview of a running stream; a grey placeholder or an error while it is offline."""
-    answer = get(f"https://static-cdn.jtvnw.net/previews-ttv/live_user_{channel.lower()}-1920x1080.jpg", params={"t": secrets.token_hex(4)}, timeout=TIMEOUT, allow_redirects=False)
+    answer = get(f"https://static-cdn.jtvnw.net/previews-ttv/live_user_{channel.lower()}-1920x1080.jpg", params={"t": secrets.token_hex(4)}, timeout=15, allow_redirects=False)
     if answer.status_code != 200 or not answer.content:
         raise ValueError("Twitch hat gerade kein Bild vom Stream. Läuft der Stream?")
     return answer.content
