@@ -1203,7 +1203,7 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, so
             bird["hat"] = worn[user]
     answer["wardrobe"] = {hat: HATS[hat]["svg"] for hat in {b["hat"] for b in answer["birds"] if b.get("hat")}}
     answer["families"] = families(flock, birds, now)
-    answer["zilla"] = zilla_fight.on_stream(flock.get("zilla"), {u: b["name"] for u, b in birds.items()}, now)
+    answer["zilla"] = zilla_fight.on_stream(flock.get("zilla"), {u: b["name"] for u, b in birds.items()}, rules["zilla_music"], now)
     grill = flock.get("grill") or {}
     if rules.get("grill", True) and grilling(grill, now):
         answer["grill"] = {"id": grill["id"], "age": now - grill["at"], "name": grill["name"], "heat": grill["heat"], "need": rules.get("grill_fire", 5),

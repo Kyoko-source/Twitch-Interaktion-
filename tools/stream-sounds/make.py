@@ -200,24 +200,8 @@ def sek():
     save("sek", *sides, drive=1.6)
 
 
-def roar():
-    """A chicken the size of a house: a cluck, far too deep, with a lot of air."""
-    s = 2.6
-    t = time(s)
-    sides = []
-    for k in (0, 1):
-        f = np.interp(t, [0, 0.25, 0.7, 1.5, s], [95, 190, 235, 150, 52]) * (1 + 0.05 * np.sin(2 * np.pi * 27 * t + k) + 0.12 * band(noise(s), "lowpass", 40))
-        phase = 2 * np.pi * np.cumsum(f) / R
-        throat = sum(saw(phase * m) for m in (0.5, 1, 1.503, 2.01)) / 4
-        air = band(noise(s), "bandpass", (300, 2600)) * (0.6 + 0.4 * np.sin(phase * 0.5))
-        x = band(throat, "bandpass", (70, 2800)) + air * 0.45 + np.sin(phase * 0.25) * 0.5
-        x *= np.minimum(1, t / 0.07) * np.interp(t, [0, 1.6, s], [1, 0.8, 0])
-        sides.append(np.tanh(x * 2.4) + fftconvolve(x, outside(2.2, 1800))[:len(x)] * 0.4)
-    save("roar", *sides, drive=2.0)
-
-
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for make in (shot, charge, ion, shield, cannon, nuke, heli, sek, roar):
+    for make in (shot, charge, ion, shield, cannon, nuke, heli, sek):
         if len(sys.argv) < 2 or make.__name__ in sys.argv[1:]:
             make()

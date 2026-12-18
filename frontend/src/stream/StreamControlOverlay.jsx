@@ -210,7 +210,7 @@ export function StreamControlOverlay() {
     document.documentElement.classList.add("streamOverlay");
     if (muted) { audio.setSfx(false); audio.setMusic(false); }
     engine.current = new StreamFx(canvas.current, (name) => audio.fx(name));
-    flock.current = new Flock(ground.current, (name) => audio.fx(name));
+    flock.current = new Flock(ground.current, (name, options) => audio.fx(name, options));
     let wipe = 0, wipeNews = 0;
     flock.current.onBounty = (news) => { clearTimeout(wipe); setBounty({ ...news, key: Date.now() }); wipe = setTimeout(() => setBounty(null), 6500); };
     flock.current.onNews = (what) => { clearTimeout(wipeNews); setNews({ ...what, key: Date.now() }); wipeNews = setTimeout(() => setNews(null), 6500); };

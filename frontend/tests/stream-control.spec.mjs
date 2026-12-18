@@ -274,10 +274,39 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chickens: who is quiet finds something to do", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), names = ["Mia", "Ben", "Tom", "Kyoko", "Lea", "Max", "Ida", "Olli", "Pia"];
+    const tell = (sleeps, shows = []) => fire.board({ flock: { duel: null, fox: null, bus: null, police: [], snipe: null, shows, birds: names.map((name, i) => ({ name, hats: i === 3 ? ["krone"] : [], cup: false, sleeps, lurks: i === 8 && sleeps, act: "", acted: 0 })) } });
+    tell(true);
+    await page.goto("/stream/control");
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    for (let i = 0; i < 14; i++) {
+      await page.waitForTimeout(2000);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/idle-${String(i).padStart(2, "0")}.png`, clip: { x: 0, y: 780, width: 1920, height: 300 } });
+    }
+    tell(true, [{ id: "star", age: 0, what: "star", name: "Ben" }]);   // a scene takes them away from it, and afterwards they go on
+    await page.waitForTimeout(5000);
+    tell(false);
+    await page.waitForTimeout(2500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/idle-awake.png`, clip: { x: 0, y: 780, width: 1920, height: 300 } });
+    expect(errors).toEqual([]);
+  });
+
   for (const won of [true, false]) test(`chickens: Huhnzilla ${won ? "is defeated" : "eats everybody"}`, async ({ page }) => {
     test.setTimeout(180000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {   // listens to everything that goes to the speakers
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...more) {
+        if (to instanceof AudioDestinationNode) { const ear = this.context.createAnalyser(); ear.fftSize = 32768; connect.call(this, ear); (window.ears ||= []).push(ear); }
+        return connect.call(this, to, ...more);
+      };
+      window.loudness = () => Math.max(0, ...(window.ears || []).map((ear) => { const x = new Float32Array(ear.fftSize); ear.getFloatTimeDomainData(x); return Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length); }));
+    });
+    const loud = async (when) => { const x = await page.evaluate(() => window.loudness()); if (SHOTS) console.log(when, x.toFixed(3)); return x; };
     const fire = feed(page), names = ["Mia<b>", "Ben", "Tom", "Kyoko", "Lea", "Max", "Ida", "Olli"];
     const bird = (name, i) => ({ name, hats: i === 3 ? ["krone"] : i % 2 ? ["schal"] : [], cup: false, sleeps: i === 4, act: "", acted: 0 });
     let shots = 0, begin = 0;
@@ -302,10 +331,13 @@ test.describe("overlay", () => {
     await expect(page.locator(".scBig.zilla")).toHaveCount(1);
     if (!SHOTS) await expect(page.locator(".scBounty p")).toContainText("HUHNZILLA!", { timeout: 5000 });
     await film(4);
+    expect(await loud("music and the first shots")).toBeGreaterThan(0.05);
     const call = (id, what) => (t) => ({ call: { id, what, left: Math.max(0, 5 - t), long: 5 } });
     await film(5, { ready: ["Ben", "Tom", "Kyoko", "Ida"] }, call("a", "laser"));
+    await loud("warning");
     const one = { last: { id: "a", what: "laser", hit: ["Lea", "Max", "Olli"] }, down: ["Lea", "Max", "Olli"], hp: 62, boosts: 1 };
     await film(6, one);
+    await loud("after the laser");
     await film(5, { ...one, ready: ["Ben", "Tom"] }, call("b", "stampf"));
     const hit = won ? ["Kyoko"] : ["Ben", "Tom", "Kyoko", "Ida"], two = { ...one, last: { id: "b", what: "stampf", hit }, down: [...one.down, ...hit] };
     await film(4, { ...two, end: won ? "" : "huhnzilla" });
@@ -315,7 +347,8 @@ test.describe("overlay", () => {
     await film(9, over);
     tell(null);
     await expect(page.locator(".scBig, .scBounty")).toHaveCount(0, { timeout: 15000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(4000);
+    expect(await loud("over")).toBeLessThan(0.01);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/zilla-${won ? "won" : "lost"}-end.png` });
     expect(errors).toEqual([]);
   });

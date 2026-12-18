@@ -5,6 +5,8 @@ import { DerbyAudio } from "../horses/audio.js";
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const LOUD = ["shot", "charge", "ion", "shield", "cannon", "nuke"];
+const FIGHT = ["roar", "blast", "stomp", "zap", "warn", "flyby", "gatling", "shot", "ion", "nuke", "victory", "defeat"];   // against Huhnzilla (tools/stream-sounds/battle.py)
+const BATTLE = { from: 9, to: 57 };   // seconds of battle.mp3 that go round; everything before is the beginning
 
 export class StreamAudio extends DerbyAudio {
   constructor() {
@@ -80,10 +82,53 @@ export class StreamAudio extends DerbyAudio {
     src.onended = () => src.disconnect();
   }
 
-  setSfx(on) { super.setSfx(on); if (this.loudOut) this.loudOut.gain.value = on ? 1 : 0; }
+  setSfx(on) { super.setSfx(on); for (const out of [this.loudOut, this.fightOut]) if (out) out.gain.value = on ? 1 : 0; }
+
+  // The big fight: many loud sounds and the music at once. A compressor keeps them from distorting each other.
+  fightBus() {
+    if (!this.fightOut) {
+      const c = this.ctx, press = c.createDynamicsCompressor();
+      press.threshold.value = -14; press.ratio.value = 6; press.attack.value = 0.004; press.release.value = 0.18;
+      this.fightIn = c.createGain(); this.fightOut = c.createGain(); this.fightOut.gain.value = this.sfxOn ? 1 : 0;
+      this.fightIn.connect(press).connect(this.fightOut).connect(c.destination);
+    }
+    return this.fightIn;
+  }
+
+  async fight(name, { gain = 0.8, rate = 1 } = {}) {
+    const buffer = await this.loadLoud(name);
+    if (!buffer || !this.sfxOn) return;
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = buffer; src.playbackRate.value = rate; g.gain.value = gain;
+    src.connect(g).connect(this.fightBus()); src.start();
+    src.onended = () => { src.disconnect(); g.disconnect(); };
+  }
+
+  /** at: how many seconds of it are over already, for an overlay that was loaded in the middle. volume: 0 to 100. */
+  async battle({ at = 0, volume = 60 } = {}) {
+    this.battleEnd();
+    const mine = this.battleId = {}, asked = performance.now(), buffer = await this.loadLoud("battle");
+    if (!buffer || this.battleId !== mine) return;
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), { from, to } = BATTLE;
+    let start = at + (performance.now() - asked) / 1000;
+    if (start > from) start = from + ((start - from) % (to - from));
+    src.buffer = buffer; src.loop = true; src.loopStart = from; src.loopEnd = to; g.gain.value = volume / 100;
+    src.connect(g).connect(this.fightBus()); src.start(0, start);
+    src.onended = () => { src.disconnect(); g.disconnect(); };
+    this.battleNow = { src, g };
+  }
+
+  battleVolume(volume) { this.battleNow?.g.gain.setTargetAtTime(volume / 100, this.ctx.currentTime, 0.1); }
+
+  battleEnd(fade = 0.12) {
+    const now = this.battleNow;
+    this.battleId = this.battleNow = null;
+    if (now) { now.g.gain.setTargetAtTime(0, this.ctx.currentTime, fade); now.src.stop(this.ctx.currentTime + fade * 6); }
+  }
 
   // One-shots requested by the canvas engine.
-  fx(name) {
+  fx(name, options) {
+    if (name === "battle-end") { this.battleEnd(options); return; }   // also while an advert keeps everything quiet
     if (!this.sfxOn || !this.ensure()) return;   // the first sound after loading the page has to start the audio itself
     switch (name) {
       case "cannon": this.play("kickback", { gain: 0.9, gap: 0 }); this.burst({ freq: 140, type: "lowpass", gain: 0.9, dur: 0.5 }); this.burst({ freq: 3000, type: "highpass", gain: 0.3, dur: 0.25 }); break;
@@ -155,14 +200,12 @@ export class StreamAudio extends DerbyAudio {
         for (let i = 0; i < 44; i++) this.burst({ freq: rand(900, 1700), q: 4, gain: 0.35, dur: 0.05, delay: i * 0.11 });
         break;
       }
-      case "zilla-ready": this.loadLoud("roar"); this.loadLoud("ion"); this.loadLoud("nuke"); break;
-      case "roar": this.loud("roar"); break;
+      case "zilla-ready": for (const one of ["battle", ...FIGHT]) this.loadLoud(one); break;
+      case "battle": this.battle(options); break;
+      case "battle-volume": this.battleVolume(options); break;
+      case "fight": this.fight(options.name, options); break;
       case "swell-short": this.sweep(70, 260, 0.5, { type: "sawtooth", gain: 0.25 }); this.burst({ freq: 130, type: "lowpass", gain: 0.8, dur: 0.5 }); break;
-      case "alert": for (let i = 0; i < 4; i++) this.sweep(i % 2 ? 660 : 990, i % 2 ? 660 : 990, 0.13, { type: "square", gain: 0.12, delay: i * 0.15 }); break;
-      case "laser": this.sweep(220, 1700, 0.45, { type: "sawtooth", gain: 0.2 }); this.sweep(1400, 900, 1.8, { type: "sawtooth", gain: 0.22, delay: 0.5 }); this.sweep(90, 60, 1.8, { type: "square", gain: 0.3, delay: 0.5 }); this.burst({ freq: 2200, q: 0.6, gain: 0.6, dur: 1.8, delay: 0.5 }); break;
       case "jump": this.sweep(90, 300, 0.5, { type: "triangle", gain: 0.5 }); break;
-      case "jet": this.burst({ freq: 900, q: 0.5, gain: 0.9, dur: 1.8, rate: 0.8 }); this.sweep(1500, 500, 1.6, { type: "sawtooth", gain: 0.07 }); break;
-      case "tick-gun": this.burst({ freq: 900, q: 0.8, gain: 0.4, dur: 0.07 }); break;
       case "sek-ready": this.loadLoud("heli"); this.loadLoud("sek"); break;
       case "sek-heli": this.loud("heli"); break;   // with its machine gun
       case "sek-shout": this.loud("sek"); break;

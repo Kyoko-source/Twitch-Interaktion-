@@ -106,11 +106,11 @@ def best(zilla: dict[str, Any]) -> str:
     return min(left)[2] if left else ""
 
 
-def on_stream(zilla: dict[str, Any] | None, names: dict[str, str], now: float) -> dict[str, Any] | None:
+def on_stream(zilla: dict[str, Any] | None, names: dict[str, str], music: int, now: float) -> dict[str, Any] | None:
     if not running(zilla, now) or now < zilla["at"]:
         return None
     call, last = zilla["call"], zilla["last"]
     return {"id": zilla["id"], "age": now - zilla["at"], "name": zilla["name"], "hp": zilla["hp"], "end": zilla["end"], "best": names.get(best(zilla), "") if zilla["end"] == "chat" else "",
             "call": {"id": call["id"], "what": call["what"], "left": max(0, call["until"] - now), "long": call["long"]} if call else None,
             "last": {"id": last["id"], "what": last["what"], "hit": last["hit"]} if last else None,
-            "ready": [names[u] for u in zilla["ok"] if u in names], "down": list(zilla["down"].values()), "boosts": zilla["boosts"]}
+            "ready": [names[u] for u in zilla["ok"] if u in names], "down": list(zilla["down"].values()), "boosts": zilla["boosts"], "music": music}

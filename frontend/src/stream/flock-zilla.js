@@ -11,6 +11,8 @@ const GROWN = 9;          // seconds until it stands there
 const HOME = 360;         // its place, from the edge of the picture
 const BEND = 0.86;        // how far it leans forward to shoot along the ground
 const WAVE = 1500;        // the stomp runs along the ground, pixels per second
+const MUSIC = 3;          // seconds after the beginning; its first bang is when the monster stands there (GROWN)
+const PUMP = 0.75;        // two beats of the music: the ground joins in
 const ease = (k) => k * k * (3 - 2 * k);
 const WORDS = { laser: ["DUCKEN!", "!ducken", "#ff4b3e"], stampf: ["SPRINGEN!", "!springen", "#2fb4ff"] };
 
@@ -23,6 +25,7 @@ export class Zilla extends Show {
     this.attack = null; this.down = new Set(); this.ready = new Set(); this.shake = 0; this.booms = []; this.shells = [];
     this.nextShot = 2; this.turn = 0; this.jet = null; this.heli = null; this.ion = -9; this.full = 1080; this.cover = true;
     this.tank = { x: this.side > 0 ? -260 : W + 260, dir: this.side, rolls: true, kick: 0, lift: 1, up: 0.42, heart: false };
+    this.born = this.at; this.jolt = { x: 0, y: 0, turn: 0 }; this.rubble = []; this.cracks = []; this.music = false; this.volume = this.data?.music ?? 60;
     this.grain = { x: this.from + 46 * prey.dir, y: -260 };
     for (const guest of flock.guests) guest.until = 0;
     prey.quiet = true; prey.x = this.from;
@@ -36,6 +39,38 @@ export class Zilla extends Show {
   point(x, y) {
     const p = this.prey, a = p.tilt || 0, s = this.size;
     return [p.x + p.dir * s * (x * Math.cos(a) - y * Math.sin(a)), this.floor - (p.hop || 0) * this.flock.scale + s * (x * Math.sin(a) + y * Math.cos(a))];
+  }
+
+  /** name: a sound of tools/stream-sounds/battle.py */
+  hit(name, gain = 0.8, rate = 1) { this.flock.sound("fight", { name, gain, rate }); }
+  quake(power) { this.shake = Math.max(this.shake, power); }
+  silence() { this.flock.sound("battle-end"); }
+
+  /** How far everything is moved in this frame. Jerky, but never flickering. */
+  tremble(dt) {
+    const t = this.flock.t, age = t - this.born, beat = Math.floor((age - MUSIC) / PUMP);
+    this.shake = Math.max(0, this.shake - dt * (5 + this.shake * 1.5));
+    if (!this.music && age > MUSIC && !this.data.end) { this.music = true; this.flock.sound("battle", { at: age - MUSIC, volume: this.volume }); }
+    if ((this.data.music ?? 60) !== this.volume) { this.volume = this.data.music; this.flock.sound("battle-volume", this.volume); }
+    if (this.phase === "fight" && beat !== this.beat) { this.beat = beat; this.quake(7); }
+    if (t - (this.roars ?? -9) < 1.8) this.quake(34);
+    const s = this.shake;
+    this.jolt = { x: s * (Math.sin(t * 61) * 0.6 + Math.sin(t * 97 + 2) * 0.4), y: s * (Math.sin(t * 73 + 1) * 0.6 + Math.sin(t * 109) * 0.4) * 0.8, turn: s * Math.sin(t * 47) * 0.00035 };
+    if (s > 18 && this.rubble.length < 70 && Math.random() < s / 45) this.rubble.push({ x: rand(0, W), y: H - this.full - 30, vy: rand(150, 420), size: rand(5, 8 + s * 0.35), turn: rand(0, 6), spin: rand(-6, 6) });
+    for (const r of this.rubble) { r.vy += 1500 * dt; r.y += r.vy * dt; r.turn += r.spin * dt; }
+    this.rubble = this.rubble.filter((r) => r.y < H + 40);
+    this.cracks = this.cracks.filter((c) => t - c.at < 2.6);
+  }
+
+  /** The picture itself cracks like a window. */
+  crack(x, y, size) {
+    const arms = [];
+    for (let i = 0; i < 11; i++) {
+      const turn = (i / 11) * Math.PI * 2 + rand(-0.2, 0.2), dots = [[0, 0]], far = size * rand(0.5, 1);
+      for (let k = 1; k <= 6; k++) dots.push([Math.cos(turn) * far * (k / 6) + rand(-18, 18), Math.sin(turn) * far * (k / 6) + rand(-18, 18)]);
+      arms.push(dots);
+    }
+    this.cracks.push({ x, y, arms, at: this.flock.t });
   }
 
   boom(x, y, size = 1) { this.booms.push({ x, y, size, at: this.flock.t }); if (this.booms.length > 30) this.booms.shift(); }
@@ -54,13 +89,14 @@ export class Zilla extends Show {
     if (f.zilla) { this.data = f.zilla; this.lost = 0; } else this.lost += dt;
     const d = this.data;
     prey.inside = Boolean(f.big);
-    this.shake = Math.max(0, this.shake - dt * 26);
     this.hp += clamp((d?.hp ?? 100) - this.hp, -9 * dt, 9 * dt);
     this.booms = this.booms.filter((b) => f.t - b.at < 1);
     if (!d || (this.lost > 3 && !["won", "lost"].includes(this.phase))) { f.onBig(null); this.end(); return; }   // stopped by hand
+    this.tremble(dt);
     this.recruit();
     this.ready = new Set(d.call ? d.ready : []);
     if (d.last?.id === this.seenLast) for (const name of d.down) if (!this.attack?.hit.includes(name)) this.down.add(name);   // the overlay was loaded in the middle
+    this.fly(dt);
     if (this.phase === "in") this.grow(t, dt);
     else if (this.phase === "fight") this.fight(dt, d);
     else if (this.phase === "won") { if (this.fall(t)) return; }
@@ -68,7 +104,7 @@ export class Zilla extends Show {
     for (const b of this.crowd) this.act(b, dt, d);
     for (const s of this.shells) {
       s.k += dt / s.long;
-      if (s.k >= 1) { this.boom(s.to[0], s.to[1], s.size); f.sound("boom"); this.flinch = f.t; }
+      if (s.k >= 1) { this.boom(s.to[0], s.to[1], s.size * 1.25); this.hit("blast", s.rocket ? 0.55 : 0.8, rand(0.8, 1.2)); this.quake(s.rocket ? 17 : 24); this.flinch = f.t; }
     }
     this.shells = this.shells.filter((s) => s.k < 1);
     tank.kick = Math.max(0, tank.kick - dt * 2.5);
@@ -82,7 +118,7 @@ export class Zilla extends Show {
     if (t < 2.4) { prey.tilt = Math.sin(clamp((t - 1.6) / 0.8, 0, 1) * Math.PI) * 0.95; if (!this.ate && t > 2) { this.ate = true; f.sound("gulp"); } return; }
     this.ate = true;
     const k = clamp((t - 3) / (GROWN - 3.8), 0, 1), jerk = Math.floor(k * 5), grown = Math.min(1, (jerk + ease(clamp(((k * 5) % 1) * 1.8, 0, 1))) / 5);
-    if (jerk !== this.jerk) { this.jerk = jerk; f.sound(jerk ? "swell-short" : "burp"); this.shake = 5 + k * 12; }
+    if (jerk !== this.jerk) { this.jerk = jerk; f.sound(jerk ? "swell-short" : "burp"); this.quake(16 + k * 34); if (jerk) this.hit("stomp", 0.3 + k * 0.4, 1.3 - k * 0.3); }
     prey.size = Math.exp(Math.log(SIZE / f.scale) * grown); prey.x = this.from + (this.home - this.from) * ease(k);
     prey.walking = k > 0 && k < 1; prey.tilt = prey.walking ? Math.sin(t * 22) * 0.04 : 0; prey.step += prey.walking ? dt * 6 : 0;
     if (k > 0.4) prey.dir = this.dir;
@@ -90,21 +126,20 @@ export class Zilla extends Show {
     if (t > GROWN) { prey.walking = false; this.roar(); this.next("fight"); }
   }
 
-  roar() { this.roars = this.flock.t; this.shake = 16; this.flock.sound("roar"); }
+  roar() { this.roars = this.flock.t; this.quake(48); this.hit("roar", 1); }
 
   fight(dt, d) {
     const f = this.flock, { prey } = this;
     this.arm();
-    this.fly(dt);
-    if (d.boosts > this.boosts) { this.boosts = d.boosts; this.ion = f.t; f.sound("ion"); this.shake = 14; }
-    if (d.last && d.last.id !== this.seenLast) { this.seenLast = d.last.id; this.attack = { what: d.last.what, hit: d.last.hit, at: f.t, wave: null }; f.sound(d.last.what === "laser" ? "laser" : "jump"); }
+    if (d.boosts > this.boosts) { this.boosts = d.boosts; this.ion = f.t; this.hit("ion", 1); this.quake(40); }
+    if (d.last && d.last.id !== this.seenLast) { this.seenLast = d.last.id; this.attack = { what: d.last.what, hit: d.last.hit, at: f.t, wave: null }; if (d.last.what === "laser") this.hit("zap", 0.95); else f.sound("jump"); }
     prey.hop = 0;
     if (this.attack) { this.strike(this.attack, f.t - this.attack.at); return; }
-    if (d.end) { this.next(d.end === "chat" ? "won" : "lost"); this.roar(); return; }
+    if (d.end) { if (d.end !== "chat") { f.sound("battle-end"); this.hit("defeat", 0.95); } this.next(d.end === "chat" ? "won" : "lost"); this.roar(); return; }
     prey.walking = false;
     if (d.call) {   // it takes a run-up, the same way each time
       const k = 1 - clamp(d.call.left / d.call.long, 0, 1);
-      if (this.calls !== d.call.id) { this.calls = d.call.id; this.countTo = f.t + d.call.left; f.sound("alert"); }
+      if (this.calls !== d.call.id) { this.calls = d.call.id; this.countTo = f.t + d.call.left; this.hit("warn", 0.85); this.quake(26); }
       if (d.call.what === "laser") prey.tilt = -0.16 * k + Math.sin(f.t * 30) * 0.008 * k;
       else { prey.tilt = Math.sin(f.t * 9) * 0.05; prey.walking = true; prey.step += dt * 9; }
     } else prey.tilt = Math.sin(f.t * 1.7) * 0.04 - (f.t - (this.flinch ?? -9) < 0.2 ? 0.05 : 0);
@@ -117,10 +152,10 @@ export class Zilla extends Show {
     if (m.what === "laser") {
       prey.tilt = t < 0.45 ? -0.16 + (BEND + 0.16) * ease(t / 0.45) : t < 2.3 ? BEND : BEND * (1 - ease(clamp((t - 2.3) / 0.6, 0, 1)));
       m.beam = t > 0.5 && t < 2.3; m.reach = clamp((t - 0.5) / 0.35, 0, 1);
-      if (m.beam) { this.shake = 4; if (Math.random() < 0.5) this.boom(this.beak()[0] + this.dir * rand(60, 1100) * m.reach, GROUND - 4, 0.35); }
+      if (m.beam) { this.quake(27); if (Math.random() < 0.5) this.boom(this.beak()[0] + this.dir * rand(60, 1100) * m.reach, GROUND - 4, 0.35); }
     } else {
       prey.hop = t < 0.7 ? (Math.sin((t / 0.7) * Math.PI) * 190) / f.scale : 0; prey.tilt = 0;
-      if (t > 0.7 && !m.landed) { m.landed = true; this.shake = 26; f.sound("cannon"); for (let i = -2; i <= 2; i++) this.boom(prey.x + i * 110, GROUND - 10, 0.8); }
+      if (t > 0.7 && !m.landed) { m.landed = true; this.quake(95); this.hit("stomp", 1); this.crack(W / 2 - this.side * rand(100, 400), H - this.full * rand(0.45, 0.7), 620); for (let i = -2; i <= 2; i++) this.boom(prey.x + i * 110, GROUND - 10, 0.8); }
       if (m.landed) m.wave = prey.x + this.dir * (t - 0.7) * WAVE;
     }
     for (const b of this.crowd) {
@@ -143,26 +178,26 @@ export class Zilla extends Show {
     if (t < this.nextShot || this.data.end) return;
     const what = ["tank", "jet", "tank", "heli"][this.turn++ % 4];
     this.nextShot = t + { tank: 2.4, jet: 3.2, heli: 5.5 }[what];
-    if (what === "jet") { this.jet = { x: start, shot: 0 }; f.sound("jet"); }
+    if (what === "jet") { this.jet = { x: start, shot: 0 }; this.hit("flyby", 0.6); }
     else if (what === "heli") this.heli = { x: start, at: t, shot: 0 };
     else if (!tank.rolls) {
       const s = f.scale * 1.25;
-      tank.kick = 1; f.sound("cannon"); this.shells.push({ from: [tank.x + tank.dir * 140 * s, GROUND - 145 * s], to: this.target(), k: 0, long: 0.45, size: 1.5, high: 120 });
+      tank.kick = 1; this.hit("shot", 0.8, 0.62); this.quake(13); this.shells.push({ from: [tank.x + tank.dir * 140 * s, GROUND - 145 * s], to: this.target(), k: 0, long: 0.45, size: 1.5, high: 120 });
     }
   }
 
   fly(dt) {
-    const f = this.flock, t = this.t, { jet, heli } = this;
+    const f = this.flock, t = this.t, { jet, heli } = this, fights = this.phase === "fight";
     if (jet) {
       jet.x += this.side * 1500 * dt;
-      if (jet.shot < 4 && (jet.x - W / 2) * this.side > -620 + jet.shot * 150) { jet.shot++; this.shells.push({ from: [jet.x, H - this.full * 0.7], to: this.target(), k: 0, long: 0.5, size: 1.2, high: 0, rocket: true }); }
+      if (this.phase === "fight" && jet.shot < 4 && (jet.x - W / 2) * this.side > -620 + jet.shot * 150) { jet.shot++; this.shells.push({ from: [jet.x, H - this.full * 0.7], to: this.target(), k: 0, long: 0.5, size: 1.2, high: 0, rocket: true }); }
       if (jet.x < -450 || jet.x > W + 450) this.jet = null;
     }
     if (heli) {
-      const k = t - heli.at, goal = k < 4 ? W / 2 - this.side * 120 : W / 2 - this.side * 1600;
-      heli.x += clamp(goal - heli.x, -560 * dt, 560 * dt); heli.fires = k > 1.6 && k < 4;
-      if (heli.fires && k > heli.shot) { heli.shot = k + 0.14; this.boom(...this.target(), 0.4); f.sound("tick-gun"); }
-      if (k > 4 && (heli.x < -430 || heli.x > W + 430)) this.heli = null;
+      const k = t - heli.at, goal = fights && k < 4 ? W / 2 - this.side * 120 : W / 2 - this.side * 1600;
+      heli.x += clamp(goal - heli.x, -560 * dt, 560 * dt); heli.fires = fights && k > 1.6 && k < 4;
+      if (heli.fires && k > heli.shot) { if (!heli.shot) this.hit("gatling", 0.5); heli.shot = k + 0.14; this.boom(...this.target(), 0.4); this.quake(10); }
+      if ((k > 4 || !fights) && (heli.x < -430 || heli.x > W + 430)) this.heli = null;
     }
     if (f.t - this.ion < 1.8 && Math.random() < 0.4) this.boom(...this.target());
   }
@@ -193,13 +228,13 @@ export class Zilla extends Show {
     const f = this.flock, { prey } = this;
     if (t < 2.6) {
       prey.hop = 0; prey.tilt = -1.5 * clamp((t - 0.6) / 2, 0, 1) ** 2.4;
-      if (t > (this.burst || 0)) { this.burst = t + 0.17; this.boom(prey.x + rand(-230, 230), this.floor - rand(40, 560), 1.4); f.sound("boom"); }
+      if (t > (this.burst || 0)) { this.burst = t + 0.17; this.boom(prey.x + rand(-230, 230), this.floor - rand(40, 560), 1.7); this.hit("blast", 0.6, rand(0.75, 1.25)); this.quake(38); }
       return false;
     }
-    if (!this.lies) { this.lies = true; this.shake = 34; f.sound("nuke"); f.onNews({ kind: "zilla-down", name: this.data.best }); for (let i = -3; i <= 3; i++) this.boom(prey.x - this.dir * 200 + i * 120, GROUND - 20, 1.5); }
+    if (!this.lies) { this.lies = true; this.quake(120); f.sound("battle-end"); this.hit("nuke", 1); this.crack(W / 2, H - this.full * 0.5, 900); f.onNews({ kind: "zilla-down", name: this.data.best }); for (let i = -3; i <= 3; i++) this.boom(prey.x - this.dir * 200 + i * 120, GROUND - 20, 1.5); }
     const k = ease(clamp((t - 3.6) / 1.4, 0, 1));
     prey.size = Math.exp(Math.log(SIZE / f.scale) * (1 - k)); prey.tilt = -1.5 * (1 - k);
-    if (t > 3.6 && !this.shrank) { this.shrank = true; f.sound("heaven"); }
+    if (t > 3.8 && !this.shrank) { this.shrank = true; this.hit("victory", 1); }
     if (t > 4.4 && t > (this.throws || 0)) { if (!this.throws) f.sound("cheer"); this.throws = t + 0.5; this.confetti(rand(200, W - 200), 16, 40); }
     if (t < 9.5) return false;
     f.onBig(null); this.end();
@@ -217,9 +252,9 @@ export class Zilla extends Show {
       if (b.inside || k < 0) return;
       if (b.gulp === undefined) { b.gulp = b.x; this.down.add(b.name); }
       b.x = b.gulp + (x - b.gulp) * k; b.lift = Math.max(0, (GROUND - 18 - y) / f.scale) * k + Math.sin(k * Math.PI) * 60;
-      if (k === 1) { b.inside = true; if (i % 2 === 0) f.sound("gulp"); }
+      if (k === 1) { b.inside = true; this.quake(22); if (i % 2 === 0) f.sound("gulp"); }
     });
-    if (t > 6 && !this.burped) { this.burped = true; this.roars = f.t; this.shake = 12; f.sound("burp"); }
+    if (t > 6 && !this.burped) { this.burped = true; this.roar(); f.sound("burp"); }
     prey.size = Math.exp(Math.log(SIZE / f.scale) * (1 - ease(clamp((t - 7.4) / 1.4, 0, 1))));
     if (t < 10) return false;
     const eaten = this.crowd.filter((b) => b.inside);
@@ -230,7 +265,7 @@ export class Zilla extends Show {
 
   free(bird) { super.free(bird); Object.assign(bird, { ducks: false, fallen: false, burnt: false, tilt: 0, lift: 0, roar: undefined, gulp: undefined, thrown: undefined }); }
 
-  end() { this.cover = false; super.end(); }
+  end() { this.cover = false; this.silence(); super.end(); }
 
   back(ctx) { drawTank(this.flock, ctx, this.tank); }
 
@@ -272,7 +307,8 @@ export class Zilla extends Show {
     const f = this.flock, t = this.t, { prey, data: d } = this, top = H - full, m = this.attack, s = this.size, calls = this.phase === "fight" && !m && d.call;
     this.full = full;
     const charge = m?.beam ? 1 : calls && calls.what === "laser" ? 1 - this.timeLeft(calls) : 0.15, loud = f.t - (this.roars ?? -9);
-    ctx.save(); if (this.shake) ctx.translate(rand(-this.shake, this.shake), rand(-this.shake, this.shake));
+    this.drawMood(ctx, top, full, calls);
+    ctx.save(); ctx.translate(W / 2 + this.jolt.x, H - full / 2 + this.jolt.y); ctx.rotate(this.jolt.turn); ctx.translate(-W / 2, full / 2 - H);
     if (this.jet) this.drawJet(ctx, this.jet.x, top + full * 0.3);
     if (this.ate && this.phase !== "won") {   // it glows from inside
       const [x, y] = this.point(-4, -36), r = 85 * s, light = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
@@ -288,8 +324,34 @@ export class Zilla extends Show {
     for (const b of this.booms) this.drawBoom(ctx, b);
     if (m?.beam) this.beam(ctx, m);
     ctx.restore();
+    this.drawDamage(ctx);
+    ctx.save(); ctx.translate(this.jolt.x * 0.3, this.jolt.y * 0.3);   // can still be read
     if (this.phase === "fight" || (this.phase === "won" && t < 2.6)) this.drawBar(ctx, top + 46);
     if (calls) this.drawCall(ctx, calls, top + full * 0.36);
+    ctx.restore();
+  }
+
+  /** Dark edges, and red ones while an attack is coming. Grows slowly, no flashing. */
+  drawMood(ctx, top, full, calls) {
+    const goal = this.phase === "fight" ? (calls ? 1 : 0.35) : 0;
+    this.mood = (this.mood || 0) + clamp(goal - (this.mood || 0), -0.03, 0.03);
+    if (this.mood < 0.01) return;
+    const light = ctx.createRadialGradient(W / 2, H - full / 2, full * 0.45, W / 2, H - full / 2, W * 0.6);
+    light.addColorStop(0, "rgba(90,0,10,0)"); light.addColorStop(1, `rgba(120,0,12,${0.6 * this.mood})`); ctx.fillStyle = light; ctx.fillRect(0, top, W, full);
+  }
+
+  drawDamage(ctx) {
+    ctx.save(); ctx.lineJoin = "round"; ctx.strokeStyle = "#1d1a18"; ctx.lineWidth = 2;
+    for (const r of this.rubble) {
+      ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.turn); ctx.fillStyle = "#6d655c"; ctx.beginPath();
+      for (const [x, y] of [[-1, -0.5], [0.1, -1], [1, -0.2], [0.6, 0.8], [-0.6, 0.7]]) ctx.lineTo(x * r.size, y * r.size);
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    for (const c of this.cracks) {
+      const t = this.flock.t - c.at, seen = Math.min(1, t * 9), path = (shift) => { ctx.beginPath(); for (const dots of c.arms) dots.slice(0, 1 + Math.ceil(seen * 6)).forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](c.x + x + shift, c.y + y + shift)); ctx.stroke(); };
+      ctx.globalAlpha = clamp(2.6 - t, 0, 1); ctx.strokeStyle = "rgba(10,12,18,0.75)"; ctx.lineWidth = 7; path(3); ctx.strokeStyle = "#f2fbff"; ctx.lineWidth = 3; path(0);
+    }
+    ctx.restore();
   }
 
   /** 1 to 0. The news come once a second, the bar runs smoothly. */

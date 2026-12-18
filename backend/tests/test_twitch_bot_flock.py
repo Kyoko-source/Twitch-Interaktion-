@@ -402,9 +402,10 @@ class FlockTests(unittest.TestCase):
             if self.picture()["zilla"]["end"]:
                 break
             self.attack("stampf", ("tom", "!springen"), ("ben", "!springen"))
-            for _ in range(5):
-                if not self.picture()["zilla"]["end"]:
-                    self.look(1)
+            with patch.object(zilla.random, "choice", lambda both: "stampf"):   # the next call may come in here already
+                for _ in range(5):
+                    if not self.picture()["zilla"]["end"]:
+                        self.look(1)
         self.assertEqual(self.picture()["zilla"]["end"], "chat")
         self.assertIn("HUHNZILLA IST BESIEGT! Am schnellsten war @", self.said[-1])
         winner = self.picture()["zilla"]["best"]

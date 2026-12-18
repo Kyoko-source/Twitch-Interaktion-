@@ -202,7 +202,7 @@ const SUBPAGES = {
     ];
   },
   flock: () => {
-    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, zilla: f.zilla, zilla_minutes: f.zilla_minutes, zilla_seconds: f.zilla_seconds, shield: f.shield, drink: f.drink, drink_pause: f.drink_pause, drink_fast: f.drink_fast, train_pause: f.train_pause, grill: f.grill, grill_pause: f.grill_pause, grill_fire: f.grill_fire, friends: f.friends, ...change });
+    const f = state.flock, save = (change) => submit("PUT", "flock", { on: f.on, max: f.max, sleep: f.sleep, fox: f.fox, fox_minutes: f.fox_minutes, timeout: f.timeout, police: f.police, snipe_pause: f.snipe_pause, nuke: f.nuke, nuke_pause: f.nuke_pause, star: f.star, funeral: f.funeral, bits: f.bits, karaoke: f.karaoke, ufo: f.ufo, ufo_minutes: f.ufo_minutes, zilla: f.zilla, zilla_minutes: f.zilla_minutes, zilla_seconds: f.zilla_seconds, zilla_music: f.zilla_music, shield: f.shield, drink: f.drink, drink_pause: f.drink_pause, drink_fast: f.drink_fast, train_pause: f.train_pause, grill: f.grill, grill_pause: f.grill_pause, grill_fire: f.grill_fire, friends: f.friends, ...change });
     const choices = (title, key, options) => pick(title, f[key], options, (v) => save({ [key]: v }));
     const test = (what, label, done) => el("button", { className: "btn", disabled: !f.on, onclick: () => submit("POST", "flock/test", { what }, done) }, label);
     const commands = [["!tanz", "Das Huhn tanzt."], ["!spring", "Das Huhn springt."], ["!lurk", "Das Huhn schläft unter einer Decke, bis die Person wieder schreibt."], ["!duell @NAME", "Zwei Hühner kämpfen. Wer gewinnt, trägt den Pokal."], ["!snipe @NAME", "Ein Kopfgeldjäger schießt das Huhn ab. Mods haben einen Schild, da trifft es den Auftraggeber. Einmal von zehn versagt der Schild. Wer auf ein Küken zielt, bekommt es mit dem SEK zu tun."],
@@ -239,7 +239,8 @@ const SUBPAGES = {
         el("p", { className: "soft" }, "Wessen Huhn Huhnzilla ist, sucht mit !laser und !stampfen den nächsten Angriff aus. Mods starten ihn mit !huhnzilla und beenden ihn mit !huhnzilla stopp."),
         field("zilla_seconds", "Wie viele Sekunden Zeit zum Ausweichen? Jede Runde wird es etwas kürzer.", { type: "number", small: true }, String(f.zilla_seconds)),
         field("zilla_minutes", "Ungefähr alle wie viele Minuten kommt er?", { type: "number", small: true }, String(f.zilla_minutes)),
-        saveRow("Speichern", () => save({ zilla_seconds: Math.min(20, Math.max(5, Math.round(Number(value("zilla_seconds", f.zilla_seconds)) || 9))), zilla_minutes: Math.min(600, Math.max(15, Math.round(Number(value("zilla_minutes", f.zilla_minutes)) || 90))) }))),
+        field("zilla_music", "Wie laut ist die Kampfmusik? 0 ist aus, 100 ist am lautesten.", { type: "number", small: true }, String(f.zilla_music)),
+        saveRow("Speichern", () => save({ zilla_music: Math.min(100, Math.max(0, Math.round(Number(value("zilla_music", f.zilla_music))) || 0)), zilla_seconds: Math.min(20, Math.max(5, Math.round(Number(value("zilla_seconds", f.zilla_seconds)) || 9))), zilla_minutes: Math.min(600, Math.max(15, Math.round(Number(value("zilla_minutes", f.zilla_minutes)) || 90))) }))),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.fox, "Der Fuchs kommt", () => save({ fox: !f.fox })), el("h2", { className: "flat" }, "🦊 Der Fuchs kommt von allein")),
         el("p", { className: "soft below" }, "Von allein kommt er nur, wenn der Stream läuft und mindestens zwei Hühner wach sind. Unter „Ausprobieren“ schickst du ihn sofort los. Der Chat hat 25 Sekunden Zeit für !buh, sonst schnappt er sich ein Huhn."),
         ),
@@ -275,7 +276,7 @@ const SUBPAGES = {
       f.police && rights("Damit die Polizei von Timeouts erfährt, braucht der Bot einmal neue Rechte."),
       f.fox && choices("Wie oft kommt der Fuchs ungefähr?", "fox_minutes", [[10, "Alle 10 Minuten"], [20, "Alle 20 Minuten"], [40, "Alle 40 Minuten"]]),
       f.ufo && choices("Wie oft kommt das UFO ungefähr?", "ufo_minutes", [[15, "Alle 15 Minuten"], [30, "Alle 30 Minuten"], [60, "Jede Stunde"]]),
-      choices("Wann schläft ein Huhn ein?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),
+      choices("Ab wann beschäftigt sich ein stilles Huhn allein (Schaukel, Kaffee, Minecraft …)?", "sleep", [[3, "Nach 3 Minuten"], [5, "Nach 5 Minuten"], [10, "Nach 10 Minuten"]]),
       choices("Wie viele Hühner höchstens?", "max", [[10, "10"], [20, "20"], [40, "40"]]),
       el("p", { className: "soft" }, "Die Größe stellst du unter Einstellungen ein."),
     ];

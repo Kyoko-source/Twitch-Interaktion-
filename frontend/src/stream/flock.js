@@ -7,6 +7,7 @@ import { Feast, Funeral } from "./flock-events.js";
 import { Families, Karaoke } from "./flock-family.js";
 import { Night, Nuke } from "./flock-finale.js";
 import { Grill } from "./flock-grill.js";
+import { Idle } from "./flock-idle.js";
 import { Train } from "./flock-train.js";
 import { Swat, drawGear, drawRifle } from "./flock-swat.js";
 import { Zilla } from "./flock-zilla.js";
@@ -19,7 +20,7 @@ export class Flock {
   constructor(canvas, sound = () => {}) {
     this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.sound = sound;
     this.birds = new Map(); this.guests = []; this.feathers = []; this.labels = new Map();
-    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.zilla = null; this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
+    this.duel = null; this.fox = null; this.bus = null; this.police = null; this.wanted = []; this.hunt = null; this.blood = []; this.pools = []; this.speaker = null; this.show = null; this.shows = []; this.onNews = () => {}; this.onBounty = () => {}; this.onBeam = () => {}; this.onBig = () => {}; this.big = null; this.party = false; this.zilla = null; this.idle = new Idle(this); this.ids = {}; this.scale = 1; this.first = true; this.seen = new Set();
     this.t = 0; this.last = 0; this.raf = 0; this.px = 1; this.wardrobe = new Map(); this.families = new Families(this); this.karaoke = new Karaoke(this); this.grill = new Grill(this);
     this.loop = this.loop.bind(this);
   }
@@ -39,7 +40,7 @@ export class Flock {
         this.birds.set(b.name, bird);
       }
       if (b.hat && bird.worn !== b.hat && !this.first) { bird.jumpAt = this.t; this.sound("pop"); }   // proudly shows the new one
-      bird.worn = b.hat || ""; bird.hats = b.hats || []; bird.sleeps = b.sleeps && !bird.held; bird.leaves = false;
+      bird.worn = b.hat || ""; bird.hats = b.hats || []; bird.bored = b.sleeps && !b.lurks; bird.sleeps = b.sleeps && !bird.held && (b.lurks || bird.idle?.what === "schlafen" && bird.idle.there); bird.leaves = false;
       bird.king = Boolean(b.king);   // Huhnzilla has won
       bird.label = b.shield?.length ? `🛡️${b.shield.map((what) => (what === "fox" ? "🦊" : "🛸")).join("")} ${b.name}` : b.name;
       if (b.lurks && !bird.lurks && !this.first) this.sound("pop");
@@ -63,7 +64,7 @@ export class Flock {
     if (fox && fox.id !== this.ids.fox) { this.ids.fox = fox.id; if (!fox.end) this.startFox(fox); }
     if (this.fox && fox?.id === this.fox.id) this.foxNews(fox);
     for (const bird of this.birds.values()) if (!names.has(bird.name) && !this.taken(bird)) bird.leaves = true;
-    if (!data) { this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; this.families.clear(); this.karaoke.clear(); this.grill.clear(); this.onBig(null); }
+    if (!data) { this.show?.silence?.(); this.birds.clear(); this.guests = []; this.feathers = []; this.duel = this.fox = this.bus = this.police = this.hunt = this.show = null; this.wanted = []; this.shows = []; this.blood = []; this.pools = []; this.families.clear(); this.karaoke.clear(); this.grill.clear(); this.onBig(null); }
     this.families.update(data?.families || [], this.first); this.karaoke.update(data?.singer, this.first); this.grill.update(data?.grill);
     this.first = !data;   // switched on again: they are simply there
     if (!this.raf && this.alive()) { this.last = 0; this.raf = requestAnimationFrame(this.loop); }
@@ -496,7 +497,7 @@ export class Flock {
       for (const other of this.birds.values()) if (other !== bird && Math.abs(other.x - bird.x) < 95 * this.scale) bird.x = clamp(bird.x + (Math.sign(bird.x - other.x) || (bird.name < other.name ? 1 : -1)) * 45 * dt, 70, W - 70);
       return;
     }
-    if (this.carried(bird) || this.follows(bird, dt)) return;
+    if (this.carried(bird) || this.idle.walk(bird, dt) || this.follows(bird, dt)) return;
     if (bird.leaves) bird.target = bird.x < W / 2 ? -90 : W + 90;
     else if (bird.x > 70 && bird.x < W - 70 && (bird.sleeps || bird.danceUntil > this.t || bird.rest > this.t)) return;
     const way = bird.target - bird.x;
@@ -525,7 +526,7 @@ export class Flock {
     const mate = this.partner(bird);
     if (!mate) return false;
     if (bird.name < mate.name) {   // leads, and waits for the other one
-      if (Math.abs(mate.x - bird.x) > 130 * this.scale || mate.sleeps) bird.rest = Math.max(bird.rest, this.t + 0.2);
+      if (Math.abs(mate.x - bird.x) > 130 * this.scale || mate.sleeps || mate.idle) bird.rest = Math.max(bird.rest, this.t + 0.2);
       return false;
     }
     if (bird.sleeps) return true;
@@ -568,7 +569,7 @@ export class Flock {
     ctx.setTransform(px, 0, 0, px, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const fighters = this.duel ? [this.duel.a, this.duel.b] : [];
-    this.karaoke.move(dt); this.families.move(dt); this.grill.move(dt);
+    this.karaoke.move(dt); this.families.move(dt); this.grill.move(dt); this.idle.move();
     if (this.duel) this.moveDuel();
     if (this.bus) this.moveBus(dt);
     if (this.fox) this.moveFox(dt);
@@ -576,6 +577,7 @@ export class Flock {
     if (this.wanted.length && !this.police && !this.duel && !this.bus && !this.show?.main.includes(this.wanted[0])) this.startPolice();
     if (this.shows.length && !this.show) this.nextShow();
     if (this.show) this.show.move(dt);
+    if (this.show?.jolt) ctx.translate(this.show.jolt.x, this.show.jolt.y);   // the ground shakes
     if (this.show?.over) this.show = null;
     if (this.police) this.movePolice(dt);
     if (this.police) this.drawPolice(ctx, this.police);
@@ -589,7 +591,7 @@ export class Flock {
     if (above.length) all.sort((a, b) => above.includes(a) - above.includes(b));
     for (const bird of all) {
       if (!fighters.includes(bird) && this.fox?.prey !== bird && !bird.held && !cops.includes(bird)) { bird.hop = 0; this.walk(bird, dt); }
-      ctx.globalAlpha = bird.fade ?? 1; this.drawBird(ctx, bird, dt); ctx.globalAlpha = 1;
+      ctx.globalAlpha = bird.fade ?? 1; this.idle.back(ctx, bird); this.drawBird(ctx, bird, dt); this.idle.front(ctx, bird); ctx.globalAlpha = 1;
     }
     const left = (bird) => bird.leaves && (bird.x < -70 || bird.x > W + 70);
     for (const bird of all) if (left(bird)) this.birds.delete(bird.name);
@@ -654,7 +656,7 @@ export class Flock {
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
-    const floor = GROUND - 18 + bird.lane * 6, y = floor - hop * this.scale - (bird.lift || 0) * s, asleep = bird.sleeps && !bird.leaves && !rave, at = bird.x + (rave?.dx || 0) * s;
+    const floor = GROUND - 18 + bird.lane * 6, y = floor - hop * this.scale - (bird.lift || 0) * s, asleep = bird.sleeps && !bird.leaves && !rave, at = bird.x + (rave?.dx || bird.dx || 0) * s;
     if (bird.walking) bird.step += dt * (bird.speed / 60) * 9;
     const swing = bird.walking ? Math.sin(bird.step) : 0;
     ctx.fillStyle = "rgba(0,0,0,0.28)";
@@ -712,7 +714,7 @@ export class Flock {
     ctx.restore();
     if (rave?.cheer && !bird.guest) this.write(ctx, rave.cheer, at + bird.dir * 46 * s, y - 112 * s, 25, "#ffe25f");
     if (bird.cup) this.emoji(ctx, "🏆", bird.x - bird.dir * 44 * s, y - 20 * s, 32 * s);
-    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.label || bird.name, bird.x, y - ((bought ? 110 : hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
+    if (!bird.guest && !bird.quiet && !bird.fallen && !bird.spin) this.write(ctx, bird.label || bird.name, at, y - ((bought ? 110 : hats.includes("zylinder") ? 108 : hats.includes("fühler") ? 100 : hats.includes("krone") ? 92 : 80) - down) * s - (3 - bird.lane) * 15, 21 * Math.max(0.8, this.scale), "#fff");
     if (asleep) {
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.45 + i / 3 + bird.lane / 5) % 1;
