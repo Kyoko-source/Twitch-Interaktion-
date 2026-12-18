@@ -1,5 +1,5 @@
 // The emotes for the Twitch channel: ten chickens, drawn as SVG, saved in the sizes Twitch wants (28, 56, 112) and large.
-// and five that move (GIF, at most 60 frames and 1 MB; needs ffmpeg).
+// and six that move (GIF, at most 60 frames and 1 MB; needs ffmpeg).
 //   node tools/emotes/build.mjs TARGET-FOLDER      (uses the browser of frontend/node_modules/playwright)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -83,6 +83,20 @@ const MOVING = {
       : start ? eye(38, 45, [0, fall ? 0.6 : -0.6], 13) + eye(74, 45, [0, fall ? 0.6 : -0.6], 13) + open(27) : land ? cheeks + line("M27 47 Q38 57 48 47", 6) + line("M64 47 Q74 57 85 47", 6) + open(16) : eye(38, 47, [0.5, 0.6]) + eye(74, 47, [0.5, 0.6]) + beak;
     const hen = `<g transform="translate(${56 + shake} ${105 + y}) scale(${1 + push * 0.07 + flat * 0.12 - (start ? 0.08 : 0)} ${1 - push * 0.13 - flat * 0.2 + (start ? 0.1 : 0)}) translate(-56 -105)">${start ? wing(12, 52, -30, "#ffc93c") + wing(100, 52, 30, "#ffc93c") : ""}${comb + body(tint) + face}</g>`;
     return jet + (start ? hen + puffs : puffs + hen); } },
+  Koenig: { frames: 60, pause: 5, colors: 96, large: 320, draw: (k) => {   // for tier 3: crown, diamond glasses, rays and a rain of gold
+    const ends = part(k, 0.92, 0.99), crown = part(k, 0.06, 0.16) ** 2, glasses = part(k, 0.26, 0.35) ** 2, rich = part(k, 0.36, 0.44) * (1 - part(k, 0.9, 0.97)), hit = (at) => (k >= at ? Math.max(0, 1 - part(k, at, at + 0.08)) : 0);
+    const beat = rich ? Math.abs(Math.sin((k - 0.4) * Math.PI * 12)) : 0, flat = hit(0.16) * 0.16 + hit(0.35) * 0.06 + beat * 0.05, sway = rich * Math.sin((k - 0.4) * Math.PI * 12) * 4;
+    const rays = rich > 0.03 ? `<g transform="translate(56 53) rotate(${k * 120}) scale(${rich * (1 + beat * 0.04)})"><circle r="57" fill="#5b1fb8"/>${Array.from({ length: 9 }, (_, i) => `<path transform="rotate(${i * 40})" d="M0 0 L-10.5 -55.8 A57 57 0 0 1 10.5 -55.8Z" fill="#a24dff" stroke="none"/>`).join("")}<circle r="57" fill="none"/></g>` : "";
+    const coins = Array.from({ length: 11 }, (_, i) => { const q = (k * 2.6 + i * 0.37) % 1, shown = k > 0.36 + q * 0.2 && k < 0.82 + q * 0.12, thin = Math.abs(Math.cos(k * 40 + i * 2)); return shown ? `<g transform="translate(${[6, 103, 24, 88, 52, 12, 98, 40, 72, 3, 108][i]} ${-16 + q * 140})"><ellipse rx="${4.2 + thin * 4.3}" ry="8.5" fill="#ffd21f" stroke-width="4"/>${thin > 0.45 ? `<ellipse rx="${thin * 3.4}" ry="4.6" fill="#fff3a8" stroke="none"/>` : ""}</g>` : ""; });
+    const gem = (x, y, size, color) => `<path transform="translate(${x} ${y}) scale(${size})" d="M-6 -5 H6 L10 0 L0 11 L-10 0Z" fill="${color}" stroke-width="${3.6 / size}"/><path transform="translate(${x} ${y}) scale(${size})" d="M-5 -3 H1 L-2 1 H-7Z" fill="#fff" stroke="none"/>`;
+    const crownAt = -105 * (1 - crown) - ends * 105, glassesAt = -125 * (1 - glasses) - ends * 125, shine = part(k, 0.5, 0.64), star = (x, y, at) => { const q = Math.sin(part(k, at, at + 0.14) * Math.PI); return q > 0.02 ? `<path transform="translate(${x} ${y}) rotate(${q * 45}) scale(${q * 1.1})" d="M0 -15 L3.5 -3.5 L15 0 L3.5 3.5 L0 15 L-3.5 3.5 L-15 0 L-3.5 -3.5Z" fill="#fff" stroke-width="3.5"/>` : ""; };
+    const half = (x) => `<path transform="translate(${x} 47)" d="M-17 -9 H17 L15 5 L7 12 H-7 L-15 5Z" fill="#37c8ff"/><path transform="translate(${x} 47)" d="M-17 -9 H17 L9 -1 H-9Z M-9 -1 L-7 12 H-2 L0 -1Z" fill="#c9f3ff" stroke="none"/><path transform="translate(${x} 47)" d="M3 -1 H9 L7 12Z" fill="#1590d8" stroke="none"/>`;
+    return `<defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff08a"/><stop offset=".45" stop-color="#ffc91f"/><stop offset="1" stop-color="#e88f06"/></linearGradient><clipPath id="inside"><path d="M56 25 C82 25 93 44 95 67 C98 93 84 105 56 105 C28 105 14 93 17 67 C19 44 30 25 56 25Z"/></clipPath></defs>${rays}${coins.join("")}`
+      + `<g transform="translate(${56 + sway} 106) rotate(${sway * 1.1}) scale(${0.84 + flat * 0.5} ${0.84 - flat}) translate(-56 -106)"><path d="M24 62 Q2 84 3 107 H109 Q110 84 88 62Z" fill="#d3163c"/>${crown < 1 || ends ? comb : ""}${body("url(#gold)", "rgba(255,255,255,.35)")}${shine > 0 && shine < 1 ? `<g clip-path="url(#inside)"><path d="M0 0 H13 L-13 110 H-26Z M20 0 H25 L-1 110 H-6Z" transform="translate(${-8 + shine * 130} 10)" fill="#fff" stroke="none" opacity=".85"/></g>` : ""}`
+      + `<path d="M14 78 Q32 96 56 96 Q80 96 98 78 L103 92 Q82 109 56 109 Q30 109 9 92Z" fill="#fff"/><g fill="${INK}" stroke="none"><ellipse cx="23" cy="94" rx="2" ry="3.4"/><ellipse cx="38" cy="101" rx="2" ry="3.4"/><ellipse cx="74" cy="101" rx="2" ry="3.4"/><ellipse cx="89" cy="94" rx="2" ry="3.4"/></g>${gem(56, 98, 1.05, "#37c8ff")}`
+      + `${glasses < 1 || ends ? eye(38, 47, [0, -0.6 + crown * 0.6], 12) + eye(74, 47, [0, -0.6 + crown * 0.6], 12) : ""}<path d="M40 64 Q56 52 72 64 Q58 ${72 + rich * 12} 40 64Z" fill="#ffab1f"/>${rich ? `<path d="M43 65.5 Q58 69 69 64.5 Q58 ${80} 43 65.5Z" fill="#fff" stroke-width="3.5"/>` : line("M43 65 Q56 69 69 65", 3.5)}`
+      + `<g transform="translate(0 ${crownAt})"><path d="M26 33 L20 4 L38 16 L56 -5 L74 16 L92 4 L86 33 Q56 25 26 33Z" fill="url(#gold)"/><circle cx="20" cy="3" r="5" fill="#ff3d6e"/><circle cx="92" cy="3" r="5" fill="#ff3d6e"/><circle cx="56" cy="-6" r="6" fill="#37c8ff"/><path d="M26 33 Q56 25 86 33 L85 39 Q56 31 27 39Z" fill="#d3163c"/></g><g transform="translate(0 ${glassesAt})">${half(37) + half(75)}${line("M51 41 H61", 5)}</g></g>`
+      + star(17, 33, 0.48) + star(94, 28, 0.6) + star(84, 50, 0.72); } },
   Laser: { frames: 40, pause: 5, draw: (k) => {
     const load = part(k, 0.02, 0.42) * (1 - part(k, 0.86, 0.96)), fires = k > 0.46 && k < 0.86, grow = part(k, 0.46, 0.54) * (1 - part(k, 0.79, 0.86)), shake = fires ? [wave(k * 10) * 2.2, wave(k * 13) * 1.8] : [0, 0], back = part(k, 0.3, 0.45) * (1 - part(k, 0.45, 0.5)) * 5;
     const spikes = [[16, 48, -48], [26, 26, -26], [56, 12, 0], [86, 26, 26], [96, 48, 48]].map(([x, y, turn], i) => { const lit = part(load * 3, Math.abs(i - 2) === 2 ? 0 : Math.abs(i - 2) === 1 ? 1 : 2, Math.abs(i - 2) === 2 ? 1 : Math.abs(i - 2) === 1 ? 2 : 3); return `<path transform="translate(${x} ${y}) rotate(${turn})" d="M-13 14 L-9 -5 L-4 -2 L0 -15 L4 -2 L9 -5 L13 14Z" fill="rgb(${Math.round(63 + lit * 150)},${Math.round(154 + lit * 101)},44)"/>`; }).join("");
@@ -92,6 +106,8 @@ const MOVING = {
       + (w > 0.02 ? `<path d="M${56 - 9 * w} 70 L${56 - 46 * w} 122 H${56 + 46 * w} L${56 + 9 * w} 70Z" fill="#7df02a"/><path d="M${56 - 5 * w} 70 L${56 - 27 * w} 122 H${56 + 27 * w} L${56 + 5 * w} 70Z" fill="#f6ffdc" stroke="none"/>` : "")
       + `<path d="M33 ${67 - load * 2} Q56 ${49 - load * 4} 79 ${67 - load * 2} L70 70 Q56 ${64 + (1 - load) * 14} 42 70Z" fill="#ffab1f"/></g>`; } },
 };
+
+EMOTES.Koenig = [MOVING.Koenig.draw(0.545), "Tier 3: der goldene König"];
 
 const svg = (drawing) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -9 124 124"><defs><filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="1.8" result="big"/><feFlood flood-color="#fff"/><feComposite in2="big" operator="in" result="rim"/><feMerge><feMergeNode in="rim"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#edge)" stroke="${INK}" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round">${drawing}</g></svg>`;
 
@@ -109,7 +125,7 @@ for (const [name, [drawing]] of Object.entries(EMOTES)) {
     pictures[`${name}${size}`] = `data:image/png;base64,${file.toString("base64")}`;
   }
 }
-for (const [name, { frames, pause, draw }] of Object.entries(MOVING)) {
+for (const [name, { frames, pause, draw, colors = 64, large = 448 }] of Object.entries(MOVING)) {
   const all = [];
   await page.setViewportSize({ width: 448, height: 448 });
   for (let i = 0; i < frames; i++) {
@@ -117,8 +133,8 @@ for (const [name, { frames, pause, draw }] of Object.entries(MOVING)) {
     all.push(await page.screenshot({ omitBackground: true }));
   }
   mkdirSync(join(target, "Animiert"), { recursive: true });
-  for (const size of [28, 56, 112, 448]) {
-    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "png", "-framerate", String(100 / pause), "-i", "-", "-filter_complex", `scale=${size}:${size}:flags=area,split[a][b];[a]palettegen=max_colors=64:reserve_transparent=1[p];[b][p]paletteuse=dither=none:alpha_threshold=128`, "-loop", "0", join(target, "Animiert", `${name}-${size}.gif`)], { input: Buffer.concat(all) });
+  for (const size of [28, 56, 112, large]) {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "png", "-framerate", String(100 / pause), "-i", "-", "-filter_complex", `scale=${size}:${size}:flags=area,split[a][b];[a]palettegen=max_colors=${colors}:reserve_transparent=1[p];[b][p]paletteuse=dither=none:alpha_threshold=128`, "-loop", "0", join(target, "Animiert", `${name}-${size}.gif`)], { input: Buffer.concat(all) });
   }
   writeFileSync(join(target, "Animiert", `${name}-Bilder.png`), execFileSync("ffmpeg", ["-v", "error", "-f", "image2pipe", "-c:v", "png", "-i", "-", "-vf", `select='not(mod(n,${frames / 8}))',scale=150:150,tile=8x1:color=0x18181b`, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], { input: Buffer.concat(all), maxBuffer: 1e8 }));
 }
