@@ -33,7 +33,7 @@ async function loadPlaces() {
 }
 
 SUBPAGES.discord = () => {
-  const d = state.discord, save = (change, done) => submit("PUT", "discord", { announce: d.announce, report: d.report, guild: d.guild, channel: d.channel, place: d.place, ping: d.ping, trips: d.trips, cards: d.cards, roles: d.roles, paper: d.paper, friends: d.friends, crop: d.shots.crop, ...change }, done);
+  const d = state.discord, save = (change, done) => submit("PUT", "discord", { announce: d.announce, report: d.report, guild: d.guild, channel: d.channel, place: d.place, ping: d.ping, trips: d.trips, cards: d.cards, roles: d.roles, paper: d.paper, friends: d.friends, crop: d.shots.crop, game: d.game, game_place: d.game_place, ...change }, done);
   const step = (n, ...text) => el("p", { className: "below" }, el("b", {}, `${n}. `), ...text);
   if (!d.connected) return [
     el("p", { className: "soft" }, "Der Bot sagt auf eurem Discord Bescheid, wenn der Stream startet. Dazu kann dort jeder sein Huhn ansehen, es füttern und Hüte kaufen. Einrichten musst du das einmal."),
@@ -66,6 +66,7 @@ SUBPAGES.discord = () => {
       el("button", { className: "btn", onclick: () => act("POST", "discord/trip", undefined, "Schau in den Stream") }, "Szene ausprobieren")),
       el("p", { className: "soft below" }, `Mit /expedition geht ein Huhn 2, 5 oder 10 Stunden auf Reisen und bringt Körner, seltene Funde und eine Geschichte mit. Die beliebtesten Geschichten laufen im nächsten Stream, die erste nach etwa 8 Minuten. Gerade unterwegs: ${d.trip.away}. Geschichten für den nächsten Stream: ${d.trip.waiting}.`)),
     d.channel && cardsCard(d, save),
+    d.channel && d.cards && gameCard(d, save),
     d.channel && el("div", { className: "card" }, el("div", { className: "row" }, toggle(d.friends, "Freundschaften posten", () => save({ friends: !d.friends })), el("h2", { className: "grow flat" }, "🤝 Freundschaften")),
       el("p", { className: "soft below" }, `Werden zwei beste Freunde oder Erzfeinde, schreibt der Bot es in den Kanal. Mit /freunde sieht jeder seine Freunde und Feinde, mit /freundschaften alle zusammen. Bisher: ${d.friends_count?.friends ?? 0} Freundschaften, ${d.friends_count?.enemies ?? 0} Feindschaften.`)),
     d.channel && el("div", { className: "card" }, el("div", { className: "row" }, toggle(d.roles, "Rollen von selbst", () => save({ roles: !d.roles }, d.roles ? "Rollen sind aus" : "Die Rollen sind jetzt auf Discord")), el("h2", { className: "grow flat" }, "🏷️ Rollen von selbst")),
@@ -77,7 +78,7 @@ SUBPAGES.discord = () => {
       el("button", { className: "btn", onclick: () => act("POST", "discord/paper", undefined, "Die Zeitung ist auf Discord") }, "Jetzt eine schicken")),
       el("p", { className: "soft below" }, "Jeden Sonntag um 18 Uhr kommt die Zeitung: Huhn der Woche, Rekorde, Hochzeiten, Küken, Geburtstage und die beste Reise-Geschichte. War nichts los, fällt sie aus.")),
     d.channel && el("div", { className: "card" }, el("h2", {}, "🐔 Das kann man auf Discord schreiben"),
-      el("ul", { className: "list" }, [["/verbinden", "Verbindet Discord mit dem Huhn auf Twitch"], ["/huhn", "Zeigt das eigene Huhn oder das von jemand anderem"], ["/füttern", "Einmal am Tag 25 Körner"], ["/hüte, /kaufen, /hut", "Hüte ansehen, kaufen und aufsetzen"], ["/expedition", "Schickt das Huhn auf Reisen"], ["/päckchen", "Jeden Tag vier Sammelkarten"], ["/karten, /tauschen", "Karten ansehen und tauschen"], ["/top", "Die Bestenliste"], ["/live", "Läuft ein Stream, und was war los?"]].map(([command, text]) =>
+      el("ul", { className: "list" }, [["/verbinden", "Verbindet Discord mit dem Huhn auf Twitch"], ["/huhn", "Zeigt das eigene Huhn oder das von jemand anderem"], ["/füttern", "Einmal am Tag 25 Körner"], ["/hüte, /kaufen, /hut", "Hüte ansehen, kaufen und aufsetzen"], ["/expedition", "Schickt das Huhn auf Reisen"], ["/päckchen", "Jeden Tag vier Sammelkarten"], ["/karten, /tauschen", "Karten ansehen und tauschen"], ["/challenge, /accept", "Marelle Card Game: zwei kämpfen mit ihren Karten gegeneinander"], ["/top", "Die Bestenliste"], ["/live", "Läuft ein Stream, und was war los?"]].map(([command, text]) =>
         el("li", {}, el("code", {}, command), el("span", { className: "grow" }, text)))),
       el("p", { className: "soft below" }, `${d.people === 1 ? "Eine Person hat" : `${d.people} Leute haben`} ihr Huhn schon verbunden. Was die Leute auf Discord sonst schreiben, liest der Bot nicht.`)),
     el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Verbindung"), el("p", { className: "soft" }, `Verbunden als ${d.name}.`)),
@@ -86,6 +87,17 @@ SUBPAGES.discord = () => {
 };
 
 // ---- Trading cards: pictures of the streamer from the stream ----
+
+function gameCard(d, save) {
+  const guild = discordPlaces?.find((g) => g.id === d.guild);
+  return el("div", { className: "card" }, el("div", { className: "row" }, el("h2", { className: "grow flat" }, "⚔️ Marelle Card Game"),
+      !guild && el("button", { className: "btn", onclick: loadPlaces }, "Kanal wählen")),
+    el("p", { className: "soft below" }, `Mit /challenge fordert man jemanden heraus, mit /accept nimmt man an. Jeder nimmt bis zu 5 seiner Karten ins Deck, dann spielen beide gleichzeitig eine Karte. Der Bot lost einen Wert aus (LP, AGS, Charisma, Dummheit, Motivation oder Hotness), der höhere gewinnt die Runde, die andere Karte ist raus. Wer zuerst 3 Runden gewinnt oder als Letzter noch Karten hat, gewinnt. Im Album verliert dabei niemand etwas.`),
+    el("p", { className: "below" }, d.game ? `Nur in: ${d.game_place || "einem Kanal"}` : "Geht gerade in jedem Kanal."),
+    guild && el("div", { className: "choices below" },
+      el("button", { className: "choice", "aria-pressed": String(!d.game), onclick: () => save({ game: "", game_place: "" }, "Das Kartenspiel geht jetzt überall") }, "Überall"),
+      guild.channels.map((c) => el("button", { className: "choice", "aria-pressed": String(c.id === d.game), onclick: () => save({ game: c.id, game_place: `#${c.name}` }, `Das Kartenspiel geht jetzt nur in #${c.name}`) }, `#${c.name}`))));
+}
 
 let cardTest = null;   // what "Jetzt testen" brought back: the cut-out camera and a card made from it
 const CROP = [["crop_x", "Von links (%)"], ["crop_y", "Von oben (%)"], ["crop_w", "Breite (%)"], ["crop_h", "Höhe (%)"]];
@@ -97,7 +109,7 @@ function cardsCard(d, save) {
     try { cardTest = await call("POST", "discord/cards/test", { crop: crop() }); render(); } catch (error) { toast(error.message); }
   };
   return el("div", { className: "card form" }, el("div", { className: "row" }, toggle(d.cards, "Sammelkarten", () => save({ cards: !d.cards })), el("h2", { className: "grow flat" }, "🃏 Sammelkarten von Marelle")),
-    el("p", { className: "soft below" }, `Während des Streams holt der Bot ab und zu ein Bild vom Stream und schneidet die Kamera aus. Nach dem Stream werden 8 davon zu Karten mit Titel, LP und AGS: 1 legendär, 1 episch, 2 selten, 4 gewöhnlich. Danach kann jeder auf Discord einmal /päckchen öffnen und bekommt 4 davon, bis der nächste Stream startet. Bilder in diesem Stream bisher: ${d.shots.taking}. Gesammelt: ${d.card.cards} Karten bei ${d.card.collectors} ${d.card.collectors === 1 ? "Person" : "Leuten"}.`),
+    el("p", { className: "soft below" }, `Während des Streams holt der Bot ab und zu ein Bild vom Stream und schneidet die Kamera aus. Nach dem Stream werden 8 davon zu Karten mit Titel und sechs Werten (LP, AGS, Charisma, Dummheit, Motivation, Hotness): 1 legendär, 1 episch, 2 selten, 4 gewöhnlich. Danach kann jeder auf Discord einmal /päckchen öffnen und bekommt 4 davon, bis der nächste Stream startet. Bilder in diesem Stream bisher: ${d.shots.taking}. Gesammelt: ${d.card.cards} Karten bei ${d.card.collectors} ${d.card.collectors === 1 ? "Person" : "Leuten"}.`),
     el("h2", { className: "below" }, "Wo ist die Kamera im Bild?"),
     el("p", { className: "soft" }, "In Prozent vom ganzen Bild. Mit „Jetzt testen“ siehst du sofort, was der Bot ausschneidet. Das geht nur, während der Stream läuft."),
     el("div", { className: "row below" }, CROP.map(([id, label], i) => field(id, label, { type: "number", small: true }, String(d.shots.crop[i])))),
@@ -107,7 +119,7 @@ function cardsCard(d, save) {
     d.shots.cards.length > 0 && el("p", { className: "soft" }, "Gefällt dir ein Titel nicht, schreib einen neuen hin. Wer die Karte schon hat, sieht danach auch den neuen."),
     el("div", { className: "cardGrid below" }, d.shots.cards.map((c) => el("div", { className: "cardShot" },
       el("img", { src: c.image, alt: c.title, loading: "lazy" }),
-      el("p", { className: "soft" }, `${RARE[c.rarity]} · LP ${c.lp} · AGS ${c.ags}`),
+      el("p", { className: "soft" }, `${RARE[c.rarity]} · ${c.values}`),
       field(`title_${c.id}`, "Titel", { max: 40 }, c.title),
       el("button", { className: "btn", onclick: () => act("PUT", `discord/cards/${c.id}`, { title: String(value(`title_${c.id}`, c.title)) }, "Neuer Titel ist drauf") }, "Titel speichern")))));
 }

@@ -385,6 +385,8 @@ class DiscordRules(BaseModel):
     paper: bool = False
     friends: bool = True   # new best friends and arch enemies are posted
     crop: list[float] = Field(default=[0, 0, 18.3, 22.2], min_length=4, max_length=4)   # where the camera is: left, top, width, height in percent
+    game: str = Field(default="", pattern=r"^([0-9]{15,22})?$")   # the only channel for the card game, "" = everywhere
+    game_place: str = Field(default="", max_length=220)
 
 
 class CardCrop(BaseModel):

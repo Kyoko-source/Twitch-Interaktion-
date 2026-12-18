@@ -22,6 +22,7 @@ from .twitch_bot_cards import album, answer_offer, card_overview, offer, open_pa
 from .twitch_bot_client import log
 from .twitch_bot_discord_web import GREY, HOME, PURPLE, DiscordProblem, Send, call, linked, links, mention, nonce, picture, reply, safe
 from .twitch_bot_flock import couple_of, how_long, partner
+from .twitch_bot_game import accept, challenge, pressed as game_pressed
 from .twitch_bot_friends import friends_embed, friends_of, friends_overview, network_embed, tell_friends
 from .twitch_bot_hat_art import HATS, RARITY, SHOP
 from .twitch_bot_hats import buy, give, person, table as hat_table, wear
@@ -58,6 +59,8 @@ COMMANDS: list[dict[str, Any]] = [{**c, "contexts": [0], "integration_types": [0
     {"name": "karten", "description": "Zeigt deine Sammelkarten oder die von jemand anderem", "options": [{"type": 6, "name": "person", "description": "Wessen Karten?"}]},
     {"name": "tauschen", "description": "Bietet jemandem eine Karte gegen eine andere an", "options": [
         {"type": 6, "name": "person", "description": "Mit wem?", "required": True}, option("gib", "Welche Karte gibst du her?", autocomplete=True), option("nimm", "Welche Karte möchtest du dafür?", autocomplete=True)]},
+    {"name": "challenge", "description": "Fordert jemanden zum Marelle Card Game heraus", "options": [{"type": 6, "name": "person", "description": "Wen?", "required": True}]},
+    {"name": "accept", "description": "Nimmt eine Herausforderung zum Marelle Card Game an"},
     {"name": "freunde", "description": "Zeigt, mit wem du befreundet bist, oder jemand anderes", "options": [{"type": 6, "name": "person", "description": "Wessen Freunde?"}]},
     {"name": "freundschaften", "description": "Wer ist mit wem befreundet, und wer kann sich nicht leiden?"},
     {"name": "top", "description": "Zeigt die fleißigsten Leute und die reichsten Hühner"},
@@ -70,7 +73,7 @@ COMMANDS: list[dict[str, Any]] = [{**c, "contexts": [0], "integration_types": [0
 # ---- Setting up ----
 
 def reset(store: Store) -> None:
-    store.change(lambda s: s["discord"].update(guild="", channel="", place="", ping="", announce=False, roles=False, paper=False))
+    store.change(lambda s: s["discord"].update(guild="", channel="", place="", ping="", game="", game_place="", announce=False, roles=False, paper=False))
     store.set("discord_roles", {})
     store.edit("game_vote", lambda v: v.update(open=False) if v else None)
 
@@ -197,7 +200,7 @@ def interact(store: Store, event: dict[str, Any], now: float | None = None) -> d
         typing = next((o["name"] for o in data.get("options") or [] if o.get("focused")), "name")
         return {"type": 8, "data": {"choices": suggest(store, mine, name, typing, options, now) if here and mine else []}}
     if event.get("type") == 3 and me and here:
-        return pressed(store, settings, me, mine, str(data.get("custom_id", "")).split(":"), str(event.get("channel_id") or ""), now)
+        return pressed(store, settings, me, mine, str(data.get("custom_id", "")).split(":"), str(event.get("channel_id") or ""), now, [str(v) for v in data.get("values") or []])
     if event.get("type") != 2 or not me:
         return reply("Das kenne ich nicht.", private=True)
     if not here:
@@ -236,7 +239,7 @@ def interact(store: Store, event: dict[str, Any], now: float | None = None) -> d
     user, twitch = mine
     if name == "expedition":
         return trip_command(store, user, now) if settings["discord"]["trips"] else reply("Reisen sind gerade aus.", private=True)
-    if name in ("päckchen", "karten", "tauschen") and not settings["discord"]["cards"]:
+    if name in ("päckchen", "karten", "tauschen", "challenge", "accept") and not settings["discord"]["cards"]:
         return reply("Sammelkarten sind gerade aus.", private=True)
     if name == "päckchen":
         return open_pack(store, user, twitch, now)
@@ -244,6 +247,11 @@ def interact(store: Store, event: dict[str, Any], now: float | None = None) -> d
         return album(store, user, twitch, now, True)
     if name == "tauschen":
         return offer(store, mine, options, now)
+    if name == "challenge":
+        other = options.get("person", "")
+        return challenge(store, me, mine, other, linked(store, other) if other else None, str(event.get("channel_id") or ""), settings["discord"]["game"], now)
+    if name == "accept":
+        return accept(store, me, now)
     if name == "huhn":
         return card(store, user, twitch, now)
     if name == "füttern":
@@ -257,9 +265,14 @@ def interact(store: Store, event: dict[str, Any], now: float | None = None) -> d
     return reply("Das kenne ich nicht.", private=True)
 
 
-def pressed(store: Store, settings: dict[str, Any], me: str, mine: tuple[str, str] | None, what: list[str], channel: str, now: float) -> dict[str, Any]:
-    """A button below one of the bot's messages."""
+def pressed(store: Store, settings: dict[str, Any], me: str, mine: tuple[str, str] | None, what: list[str], channel: str, now: float,
+            values: list[str] | None = None) -> dict[str, Any]:
+    """A button below one of the bot's messages, or a choice in one of its lists (values)."""
     kind, key, more = (*what, "", "")[:3]
+    if kind == "game" and len(what) >= 3:
+        if not settings["discord"]["cards"]:
+            return reply("Das ist gerade aus.", private=True)
+        return game_pressed(store, what[1], what[2], (*what, "")[3], values or [], me, store.get("discord").get("token", ""), call, now)
     if kind == "vote":
         return vote_press(store, key, more, me)   # works without a linked chicken
     if kind == "story":

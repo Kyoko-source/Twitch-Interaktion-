@@ -1,4 +1,4 @@
-"""Trading cards made from the stream itself: pictures of the streamer's face, each with a title, LP and AGS.
+"""Trading cards made from the stream itself: pictures of the streamer's face, each with a title and six values.
 
 While the stream runs, the bot fetches Twitch's preview picture now and then (it changes about every five minutes)
 and cuts out the camera (where it sits is set in the control program, in percent of the picture). Once the stream
@@ -30,6 +30,11 @@ KEEP = 40                     # pictures kept while the stream runs, the eight a
 FIRST, GAP = (240, 600), (360, 900)   # seconds until the first picture, and between two (Twitch renews it about every five minutes)
 ORDER = ("legendary", "epic", "rare", "rare", "common", "common", "common", "common")
 STATS = {"common": ((50, 90), (10, 30)), "rare": ((80, 120), (25, 50)), "epic": ((110, 160), (45, 75)), "legendary": ((150, 200), (70, 99))}   # LP, AGS
+MORE = {"common": (10, 45), "rare": (30, 65), "epic": (50, 85), "legendary": (70, 99)}   # charisma, stupidity, motivation and hotness
+# Every value of a card: key, name on the card and in the game (twitch_bot_game.py), short name in lists, colour on the card.
+VALUES = (("lp", "LP", "LP", (226, 59, 90)), ("ags", "AGS", "AGS", (255, 138, 40)), ("charisma", "Charisma", "CHA", (214, 72, 186)),
+          ("dummheit", "Dummheit", "DUM", (92, 170, 60)), ("motivation", "Motivation", "MOT", (40, 140, 230)), ("hotness", "Hotness", "HOT", (240, 70, 30)))
+NEW = ("charisma", "dummheit", "motivation", "hotness")
 NAMES = {"common": "GEWÖHNLICH", "rare": "SELTEN", "epic": "EPISCH", "legendary": "LEGENDÄR"}
 FRAME = {"common": ((154, 164, 181), (74, 80, 94)), "rare": ((77, 163, 255), (22, 64, 128)), "epic": ((178, 95, 224), (70, 28, 104)), "legendary": ((255, 201, 60), (150, 92, 10))}
 TITLES = {
@@ -54,6 +59,10 @@ def table(store: Store) -> Iterator[sqlite3.Connection]:
             db.execute(one)
         db.execute("CREATE TABLE IF NOT EXISTS card_shot (id TEXT PRIMARY KEY, stream TEXT NOT NULL, n INTEGER NOT NULL, at REAL NOT NULL, title TEXT NOT NULL,"
                    " rarity TEXT NOT NULL, lp INTEGER NOT NULL, ags INTEGER NOT NULL, face TEXT NOT NULL, file TEXT NOT NULL)")
+        have = {r[1] for r in db.execute("PRAGMA table_info(card_shot)")}
+        for value in NEW:   # cards from before these values; upgrade() gives them some
+            if value not in have:
+                db.execute(f"ALTER TABLE card_shot ADD COLUMN {value} INTEGER NOT NULL DEFAULT 0")
         db.execute("CREATE TABLE IF NOT EXISTS card_opened (user TEXT NOT NULL, stream TEXT NOT NULL, PRIMARY KEY(user, stream))")
         yield db
 
@@ -97,8 +106,8 @@ def cut(picture: bytes, crop: list[float]) -> bytes | None:
     return out.getvalue()
 
 
-def render(face: bytes, title: str, rarity: str, lp: int, ags: int, footer: str) -> bytes:
-    """The card: 600 x 840, frame in the colour of the rarity, the picture, the title and the stats."""
+def render(face: bytes, title: str, rarity: str, values: dict[str, int], footer: str) -> bytes:
+    """The card: 600 x 840, frame in the colour of the rarity, the picture, the title and six values."""
     from PIL import Image, ImageDraw, ImageFont, ImageOps
     light, dark = FRAME[rarity]
     card = Image.new("RGB", (600, 840), dark)
@@ -126,12 +135,13 @@ def render(face: bytes, title: str, rarity: str, lp: int, ags: int, footer: str)
     card.paste(photo, (40, 134), mask)
     draw.rounded_rectangle((200, 520, 400, 560), 20, fill=light, outline=(20, 18, 28), width=3)
     draw.text((300, 540), NAMES[rarity], font=font(24), fill=(20, 18, 28), anchor="mm")
-    for x, label, value, color in ((52, "LP", lp, (226, 59, 90)), (316, "AGS", ags, (255, 138, 40))):   # two stat boxes
-        draw.rounded_rectangle((x, 588, x + 232, 716), 18, fill=(255, 255, 255), outline=(20, 18, 28), width=4)
-        draw.ellipse((x + 16, 610, x + 100, 694), fill=color, outline=(20, 18, 28), width=3)
-        draw.text((x + 58, 652), label, font=font(30 if len(label) < 3 else 25), fill=(255, 255, 255), anchor="mm", stroke_width=2, stroke_fill=(20, 18, 28))
-        draw.text((x + 166, 652), str(value), font=font(60), fill=(20, 18, 28), anchor="mm")
-    draw.text((300, 770), footer, font=font(26), fill=(255, 255, 255), anchor="mm", stroke_width=2, stroke_fill=(20, 18, 28))
+    for i, (key, label, _, color) in enumerate(VALUES):   # three boxes in two rows
+        x, y = 34 + i % 3 * 180, 576 + i // 3 * 88
+        draw.rounded_rectangle((x, y, x + 172, y + 80), 16, fill=(255, 255, 255), outline=(20, 18, 28), width=3)
+        draw.rounded_rectangle((x + 3, y + 3, x + 169, y + 28), 13, fill=color)
+        draw.text((x + 86, y + 16), label.upper(), font=font(19), fill=(255, 255, 255), anchor="mm", stroke_width=2, stroke_fill=(20, 18, 28))
+        draw.text((x + 86, y + 53), str(values[key]), font=font(40), fill=(20, 18, 28), anchor="mm")
+    draw.text((300, 786), footer, font=font(26), fill=(255, 255, 255), anchor="mm", stroke_width=2, stroke_fill=(20, 18, 28))
     out = io.BytesIO()
     card.save(out, "JPEG", quality=88)
     return out.getvalue()
@@ -143,8 +153,27 @@ def footer(stream_start: float, n: int) -> str:
 
 # ---- During and after the stream ----
 
+def values_for(rarity: str) -> dict[str, int]:
+    (lp_low, lp_high), (ags_low, ags_high) = STATS[rarity]
+    return {"lp": random.randint(lp_low, lp_high), "ags": random.randint(ags_low, ags_high), **{k: random.randint(*MORE[rarity]) for k in NEW}}
+
+
+def upgrade(store: Store) -> None:
+    """Cards made before charisma, stupidity, motivation and hotness get them, and a new picture (a new name, Discord keeps old ones)."""
+    with table(store) as db:
+        old = [r[0] for r in db.execute("SELECT id FROM card_shot WHERE charisma = 0")]
+    for card in old:
+        found = next(c for c in shots(store) if c["id"] == card)
+        values, where, file = {**values_for(found["rarity"]), "lp": found["lp"], "ags": found["ags"]}, folder(store), secrets.token_hex(8)
+        (where / f"{file}.jpg").write_bytes(render((where / f"{found['face']}.jpg").read_bytes(), found["title"], found["rarity"], values, footer(found["start"], found["n"])))
+        with table(store) as db:
+            db.execute("UPDATE card_shot SET charisma=?, dummheit=?, motivation=?, hotness=?, file=? WHERE id=?", (*(values[k] for k in NEW), file, card))
+        (where / f"{found['file']}.jpg").unlink(missing_ok=True)
+
+
 def shoot(store: Store, now: float, get: Any = requests.get) -> None:
     """Called again and again (twitch_bot_discord.look_after): a picture now and then, and the cards once the stream is over."""
+    upgrade(store)
     rules = store.settings()
     live, saved = store.get("live").get("id", ""), store.get("card_shots")
     if saved.get("stream") and saved["stream"] != live and not saved.get("done"):
@@ -180,12 +209,11 @@ def finish(store: Store, saved: dict[str, Any], now: float) -> None:
     titles = {r: random.sample(TITLES[r], len(TITLES[r])) for r in TITLES}
     with table(store) as db:
         for n, (shot, rarity) in enumerate(zip(chosen, rarities), 1):
-            (lp_low, lp_high), (ags_low, ags_high) = STATS[rarity]
             card = {"id": f"s{secrets.token_hex(5)}", "stream": saved["stream"], "n": n, "at": shot["at"], "title": titles[rarity].pop(), "rarity": rarity,
-                    "lp": random.randint(lp_low, lp_high), "ags": random.randint(ags_low, ags_high), "face": shot["file"], "file": secrets.token_hex(8)}
+                    **values_for(rarity), "face": shot["file"], "file": secrets.token_hex(8)}
             face = (where / f"{shot['file']}.jpg").read_bytes()
-            (where / f"{card['file']}.jpg").write_bytes(render(face, card["title"], rarity, card["lp"], card["ags"], footer(start, n)))
-            db.execute("INSERT INTO card_shot VALUES (:id, :stream, :n, :at, :title, :rarity, :lp, :ags, :face, :file)", card)
+            (where / f"{card['file']}.jpg").write_bytes(render(face, card["title"], rarity, card, footer(start, n)))
+            db.execute(f"INSERT INTO card_shot ({', '.join(card)}) VALUES ({', '.join(':' + k for k in card)})", card)
     for shot in raw:
         if shot not in chosen:
             (where / f"{shot['file']}.jpg").unlink(missing_ok=True)
@@ -215,7 +243,7 @@ def retitle(store: Store, card: str, title: str) -> bool:
         return False
     where, file = folder(store), secrets.token_hex(8)
     face = (where / f"{found['face']}.jpg").read_bytes()
-    (where / f"{file}.jpg").write_bytes(render(face, title, found["rarity"], found["lp"], found["ags"], footer(found["start"], found["n"])))
+    (where / f"{file}.jpg").write_bytes(render(face, title, found["rarity"], found, footer(found["start"], found["n"])))
     with table(store) as db:
         db.execute("UPDATE card_shot SET title=?, file=? WHERE id=?", (title, file, card))
     (where / f"{found['file']}.jpg").unlink(missing_ok=True)
@@ -227,10 +255,11 @@ def try_out(store: Store, crop: list[float], get: Any = requests.get) -> tuple[b
     face = cut(fetch(store.settings()["channel"], get), crop)
     if not face:
         raise ValueError("In diesem Bereich ist nichts zu sehen. Ist die Kamera an, und stimmt der Bereich?")
-    return face, render(face, random.choice(TITLES["legendary"]), "legendary", 180, 95, footer(datetime.now(TZ).timestamp(), 1))
+    return face, render(face, random.choice(TITLES["legendary"]), "legendary", {**values_for("legendary"), "lp": 180, "ags": 95}, footer(datetime.now(TZ).timestamp(), 1))
 
 
 def shots_overview(store: Store) -> dict[str, Any]:
     saved, newest = store.get("card_shots"), latest(store)
     return {"taking": 0 if saved.get("done") else len(saved.get("raw", [])), "crop": store.settings()["discord"]["crop"],
-            "cards": [{"id": c["id"], "title": c["title"], "rarity": c["rarity"], "lp": c["lp"], "ags": c["ags"], "image": address(c["file"])} for c in shots(store, newest)] if newest else []}
+            "cards": [{"id": c["id"], "title": c["title"], "rarity": c["rarity"], "lp": c["lp"], "ags": c["ags"],
+                       "values": " · ".join(f"{short} {c[k]}" for k, _, short, _ in VALUES), "image": address(c["file"])} for c in shots(store, newest)] if newest else []}

@@ -187,6 +187,72 @@ class FunTests(unittest.TestCase):
         self.assertEqual(len(self.have("nr-mia")), 3)
         self.give("nr-mia", *ids, *[ids[0]] * 4); answer = self.press("swap")["data"]; self.assertIn("alle Karten", answer.get("content"), answer)
 
+    # ---- Marelle Card Game ----
+
+    def command(self, name, who="d1", channel="55", **options):
+        return discord.interact(self.store, {"type": 2, "guild_id": GUILD, "channel_id": channel, "member": {"user": {"id": who}},
+                                             "data": {"name": name, "options": [{"name": k, "value": v} for k, v in options.items()]}}, self.now)
+
+    def choose(self, what, values, who="d1"):
+        return discord.interact(self.store, {"type": 3, "guild_id": GUILD, "channel_id": "55", "member": {"user": {"id": who}},
+                                             "data": {"custom_id": what, "values": values}}, self.now)
+
+    def test_old_cards_get_the_new_values(self):
+        self.join(); self.stream("s1", 9); card = shots.shots(self.store)[0]
+        with shots.table(self.store) as db:
+            db.execute("UPDATE card_shot SET charisma=0, hotness=0 WHERE id=?", (card["id"],))
+        shots.upgrade(self.store); again = next(c for c in shots.shots(self.store) if c["id"] == card["id"])
+        self.assertTrue(again["charisma"] >= 10 and again["hotness"] >= 10); self.assertEqual((again["lp"], again["ags"]), (card["lp"], card["ags"]))
+        self.assertNotEqual(again["file"], card["file"]); self.assertFalse((shots.folder(self.store) / f"{card['file']}.jpg").exists())
+        self.give("nr-mia", card["id"]); self.assertIn("HOT ", str(self.ask("karten")))
+
+    def test_card_game(self):
+        from app import twitch_bot_game as game
+        self.two(); self.stream("s1", 9); ids = [c["id"] for c in shots.shots(self.store)]
+        self.give("nr-mia", *ids[:5]); self.give("nr-ben", *ids[3:])
+        self.assertIn("selbst", self.command("challenge", person="d1")["data"]["content"]); self.assertIn("nicht verbunden", self.command("challenge", person="d9")["data"]["content"])
+        self.join("d3", "kim"); self.assertIn("kim hat noch keine karten", self.command("challenge", person="d3")["data"]["content"].lower())
+        self.store.change(lambda s: s["discord"].update(game="66")); self.assertIn("nur in <#66>", self.command("challenge", person="d2")["data"]["content"])
+        self.store.change(lambda s: s["discord"].update(game="55"))
+        asked = self.command("challenge", person="d2")["data"]; self.assertEqual(asked["allowed_mentions"]["users"], ["d2"]); self.assertNotIn("flags", asked)
+        self.assertIn("schon", self.command("challenge", person="d2")["data"]["content"]); self.assertIn("niemand", self.command("accept")["data"]["content"])
+        started = self.command("accept", "d2")["data"]; deck = started["components"][0]["components"][0]["custom_id"]; key = deck.split(":")[2]
+        self.assertIn("nicht dein Spiel", self.press(deck, "d3")["data"]["content"])
+        offered = self.press(deck, "d1")["data"]; menu = offered["components"][0]["components"][0]
+        self.assertEqual((offered["flags"], len(menu["options"]), menu["max_values"]), (64, 5, 5)); self.assertIn("HOT ", menu["options"][0]["description"])
+        self.sent.clear(); mine = self.choose(menu["custom_id"], [*ids[:5], ids[7]])["data"]; self.assertIn("Jetzt wählt Ben noch", mine["content"])
+        self.assertFalse(self.sent); self.assertIn("steht schon", self.press(deck, "d1")["data"]["content"])
+        self.choose(menu["custom_id"], ids[3:], "d2"); posted = self.sent[-1]
+        self.assertEqual(posted[1], "channels/55/messages"); self.assertEqual(posted[2]["components"][0]["components"][0]["custom_id"], f"game:card:{key}")
+        self.assertEqual(game.games(self.store)[key]["p"][0]["deck"], ids[:5])
+        before = (self.have("nr-mia"), self.have("nr-ben")); rounds = 0
+        with patch.object(game.random, "choice", lambda _: "hotness"):
+            while game.games(self.store)[key]["state"] == "play":
+                rounds += 1; self.sent.clear()
+                for who in ("d1", "d2"):
+                    menu = self.press(f"game:card:{key}", who)["data"]["components"][0]["components"][0]
+                    self.assertEqual(menu["custom_id"], f"game:played:{key}:{rounds}"); self.assertEqual(menu["max_values"], 1)
+                    self.choose(menu["custom_id"], [menu["options"][0]["value"]], who)
+                    self.assertIn("schon eine Karte", self.press(f"game:card:{key}", who)["data"]["content"]) if who == "d1" else None
+                shown, told = (s[2] for s in self.sent); self.assertEqual(len(shown["embeds"]), 2); self.assertIn("Hotness", told["embeds"][0]["title"])
+                self.assertLess(rounds, game.ROUNDS + 1)
+        over = game.games(self.store)[key]; self.assertIn("Das Spiel ist vorbei", str(told)); self.assertNotIn("components", told)
+        if over["winner"]:
+            self.assertTrue(any(p["wins"] == 3 or not set(p["deck"]) - set(p["out"]) for p in over["p"]))
+        self.assertEqual((self.have("nr-mia"), self.have("nr-ben")), before, "nobody loses cards from the album")
+        self.assertIn("vorbei", self.press(f"game:card:{key}", "d1")["data"]["content"])
+        self.assertIn("vorbei", self.choose(f"game:played:{key}:1", [ids[0]])["data"]["content"])
+        self.store.change(lambda s: s["discord"].update(cards=False)); self.assertIn("gerade aus", str(self.command("challenge", person="d2")))
+
+    def test_challenge_runs_out(self):
+        from app import twitch_bot_game as game
+        self.two(); self.stream("s1", 9); ids = [c["id"] for c in shots.shots(self.store)]
+        self.give("nr-mia", ids[0]); self.give("nr-ben", ids[1])
+        self.command("challenge", person="d2"); self.now += game.ASK + 1
+        self.assertIn("niemand", self.command("accept", "d2")["data"]["content"]); self.assertIn("Marelle Card Game", str(self.command("challenge", "d2", person="d1")))
+        self.store.set("card_games", {"list": {k: {**g, "state": "play", "at": self.now - game.IDLE - 1} for k, g in game.games(self.store).items()}})
+        self.assertIn("Marelle Card Game", str(self.command("challenge", person="d2")))
+
     # ---- Vote ----
 
     def test_vote(self):

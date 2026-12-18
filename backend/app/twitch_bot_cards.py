@@ -18,7 +18,7 @@ from typing import Any, Iterator
 from .twitch_bot_discord_web import GOLD, GREEN, HOME, button, change, drawing, linked, reply, row, safe
 from .twitch_bot_hat_art import HATS, RARITY, SHOP
 from .twitch_bot_hats import give, own, person, worn
-from .twitch_bot_shots import CARDS, address, latest, shots, table as shot_table
+from .twitch_bot_shots import CARDS, VALUES, address, latest, shots, table as shot_table
 from .twitch_bot_stats import TZ, some
 from .twitch_bot_store import Store, plain
 
@@ -71,7 +71,8 @@ class Book:
             if key not in self.sets:
                 self.sets[key] = {"name": f"Stream vom {datetime.fromtimestamp(shot['start'], TZ):%d.%m.%Y}", "cards": [], "kind": "stream", "now": shot["stream"] == newest, "stream": shot["stream"]}
             self.sets[key]["cards"].append(shot["id"])
-            self.cards[shot["id"]] = {"name": shot["title"], "rarity": shot["rarity"], "image": address(shot["file"]), "lp": shot["lp"], "ags": shot["ags"]}
+            self.cards[shot["id"]] = {"name": shot["title"], "rarity": shot["rarity"], "image": address(shot["file"]), "lp": shot["lp"], "ags": shot["ags"],
+                                     "values": {k: shot[k] for k, *_ in VALUES}}
         self.sets["hats"] = {"name": "Hüte (alte Serie)", "cards": [f"h-{h}" for h in SHOP], "kind": "hats", "now": False}
         every = series(store)
         hats = worn(store, {b["user"] for s in every for b in s["birds"] if b["user"]})
@@ -85,7 +86,7 @@ class Book:
 
     def label(self, card: str) -> str:
         c = self.cards[card]
-        return f"{SIGN[c['rarity']]} {safe(c['name'])}" + (f" · LP {c['lp']} · AGS {c['ags']}" if "lp" in c else "")
+        return f"{SIGN[c['rarity']]} {safe(c['name'])}" + (f" · {values_line(c)}" if "values" in c else "")
 
     def current(self) -> list[str]:
         return [c for s in self.sets.values() if s["now"] for c in s["cards"]]
@@ -96,6 +97,10 @@ class Book:
     def image(self, card: str) -> str:
         c = self.cards[card]
         return c.get("image") or drawing("karten", f"{c['art']}-{c['rarity']}")
+
+
+def values_line(card: dict[str, Any]) -> str:
+    return " · ".join(f"{short} {card['values'][k]}" for k, _, short, _ in VALUES)
 
 
 def mine(db: sqlite3.Connection, user: str, book: Book) -> dict[str, int]:

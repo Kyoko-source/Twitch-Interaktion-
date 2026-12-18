@@ -41,9 +41,10 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             # cake on stream (twitch_bot_birthday.py), !verpasst (twitch_bot_recap.py), questions when the chat is quiet (twitch_bot_quiet.py)
                             "birthdays": {"on": True}, "recap": {"on": True}, "quiet": {"on": False, "minutes": 5, "polls": True, "builtin": True, "own": []},
                             # place: name of the server and channel; ping: "", "here", "everyone" or the number of a role (twitch_bot_discord.py);
-                            # trips, cards, roles, paper: twitch_bot_trips.py, _cards.py, _roles.py, _paper.py
+                            # trips, cards, roles, paper: twitch_bot_trips.py, _cards.py, _roles.py, _paper.py; game: the channel of the card game (twitch_bot_game.py), "" = everywhere
                             "discord": {"announce": False, "report": True, "guild": "", "channel": "", "place": "", "ping": "",
-                                        "trips": True, "cards": True, "friends": True, "roles": False, "paper": False, "crop": [0, 0, 18.3, 22.2]}, "people": []}   # people: former bot accounts, may still use the program
+                                        "trips": True, "cards": True, "friends": True, "roles": False, "paper": False, "crop": [0, 0, 18.3, 22.2],
+                                        "game": "", "game_place": ""}, "people": []}   # people: former bot accounts, may still use the program
 GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
