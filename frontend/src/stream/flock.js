@@ -8,6 +8,7 @@ import { Families, Karaoke } from "./flock-family.js";
 import { Night, Nuke } from "./flock-finale.js";
 import { Grill } from "./flock-grill.js";
 import { Train } from "./flock-train.js";
+import { Swat, drawGear, drawRifle } from "./flock-swat.js";
 import { Star, Ufo, Wedding } from "./flock-shows.js";
 
 const FRAME = 1000 / 31;
@@ -103,7 +104,7 @@ export class Flock {
     if (names.some((name) => this.birds.has(name) && this.taken(this.birds.get(name)))) return;
     if (late < 14 && (this.hunt || this.duel || this.police || this.bus)) return;
     this.shows.shift();
-    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night, train: Train }[s.what];
+    const Scene = { wedding: Wedding, star: Star, ufo: Ufo, affair: Affair, revenge: Revenge, funeral: Funeral, bits: Feast, nuke: Nuke, night: Night, train: Train, swat: Swat }[s.what];
     if (Scene) this.show = new Scene(this, ...names.map((name) => name && this.call(name)), s);
   }
 
@@ -247,7 +248,7 @@ export class Flock {
   }
 
   /** "!snipe NAME": a hunter comes, aims and shoots. The chicken flies, with far too much blood. */
-  startHunt({ by, name, shield }) {
+  startHunt({ by, name, shield, broken }) {
     if (this.hunt) return;
     let foe = null;
     if (shield) {   // a mod: it will hit whoever sent the hunter
@@ -260,7 +261,7 @@ export class Flock {
     Object.assign(prey, { held: true, leaves: false, fallen: false });
     const spot = clamp(prey.x, 170, W - 170), dir = spot > W / 2 ? 1 : -1;
     this.sound("hunter");
-    this.hunt = { by, foe, guard: 0, prey, spot, dir, x: dir > 0 ? -120 : W + 120, stop: clamp(spot - dir * 640, 130, W - 130), phase: "in", at: this.t, lift: 0, step: 0 };
+    this.hunt = { by, foe, broken, guard: 0, prey, spot, dir, x: dir > 0 ? -120 : W + 120, stop: clamp(spot - dir * 640, 130, W - 130), phase: "in", at: this.t, lift: 0, step: 0 };
   }
 
   moveHunt(dt) {
@@ -290,6 +291,7 @@ export class Flock {
       Object.assign(h, { vx: dir * 620, vy: 620, spurt: 0, told: false, rests: false });
       this.bleed(prey.x, GROUND - 48 * s, 170, dir);
       this.puff(prey.x, GROUND - 45 * s, 22, [prey.color]);
+      if (h.broken) { this.sound("glass"); this.puff(prey.x, GROUND - 60 * s, 45, ["#9bd8ff", "#ffffff", "#57c8ff"]); }
     } else if (h.foe) this.moveBeam(dt, h, t, next);
     else if (h.phase === "shot") {
       if (!h.rests) {
@@ -301,7 +303,7 @@ export class Flock {
         }
       }
       if (t < 2.8 && t > h.spurt) { h.spurt = t + 0.05; this.bleed(prey.x, GROUND - (prey.hop + 40) * s, 7, h.rests ? 0 : -dir); }
-      if (!h.told && t > 0.8) { h.told = true; this.onBounty({ by: h.by, name: prey.name }); }
+      if (!h.told && t > 0.8) { h.told = true; this.onBounty({ by: h.by, name: prey.name, broken: h.broken }); }
       if (t > 2.2) h.lift = clamp(1 - (t - 2.2) / 0.5, 0, 1);
       if (t > 4.6) { this.puff(prey.x, GROUND - 25 * s, 14, [prey.color]); this.sound("pop"); this.birds.delete(prey.name); next("away"); h.soul = { x: prey.x, at: this.t }; }
     } else {
@@ -412,6 +414,11 @@ export class Flock {
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * r * 0.6, y + b * r * 0.6); ctx.lineTo(x + a * r * 1.4, y + b * r * 1.4); }
       ctx.stroke(); ctx.fillStyle = "#ff2a2a"; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
     }
+    if (h.broken && h.phase === "aim") {   // a mod feels safe behind the shield, but this one flickers
+      const r = 72 * this.scale, weak = 0.45 + Math.sin(this.t * 7) * 0.2;
+      ctx.globalAlpha = weak; ctx.fillStyle = "rgba(70,160,255,0.3)"; ctx.strokeStyle = "#9bd8ff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(prey.x, GROUND - 42 * this.scale, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (h.broken && h.phase === "shot" && t < 2.6) this.write(ctx, "🛡️ Schild kaputt!", h.spot, GROUND - 200 * this.scale, 44, "#fff", "rgba(30,90,180,0.95)");
     ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(h.x, floor, 40 * s, 6 * s, 0, 0, 7); ctx.fill();
     ctx.translate(h.x - face * kick * 14, floor); ctx.scale(face * s, s);
     ctx.strokeStyle = "#1d1a12"; ctx.lineWidth = 3;
@@ -639,7 +646,7 @@ export class Flock {
   drawBird(ctx, bird, dt) {
     const s = this.scale * bird.size, t = this.t, dance = bird.danceUntil > t, j = t - bird.jumpAt;
     const bought = bird.worn && !bird.dress && !bird.guest && !(bird.lurks && bird.sleeps) && this.wardrobe.get(bird.worn);
-    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bought || bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm"].some((h) => hats.includes(h)) || Boolean(bought);
+    const hats = [...bird.hats.filter((h) => h !== "krone" || !(bought || bird.dress || (bird.lurks && bird.sleeps))), bird.dress, bird.alien && "fühler", bird.lurks && bird.sleeps && "schlafmütze"], hat = ["schlafmütze", "krone", "polizei", "zylinder", "pfarrer", "stahlhelm", "sek"].some((h) => hats.includes(h)) || Boolean(bought);
     const jump = j >= 0 && j < 0.75 ? Math.sin((j / 0.75) * Math.PI) * 105 : 0;
     const rave = this.raves(bird) ? this.rave(bird) : null;
     const hop = (bird.hop || 0) + jump + (rave ? rave.hop : dance ? Math.abs(Math.sin(t * 9)) * 16 : 0);
@@ -660,9 +667,9 @@ export class Flock {
     if (rave?.tilt) ctx.rotate(rave.tilt);
     if (dance && !rave) ctx.rotate(Math.sin(t * 9) * 0.2);
     ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
-    const down = asleep ? 14 : 0;
+    const low = asleep || bird.ducks, down = low ? 14 : 0;   // ducks: flat on the ground, but wide awake
     if (bird.lurks && asleep) { ctx.fillStyle = "#f4f1ff"; ctx.strokeStyle = "#9a93b8"; ctx.beginPath(); ctx.ellipse(-2, -2, 50, 11, 0, 0, 7); ctx.fill(); ctx.stroke(); }   // pillow
-    if (!asleep) {   // legs
+    if (!low) {   // legs
       ctx.strokeStyle = "#e08a1e";
       for (const side of [-1, 1]) {
         const foot = side * 6 + swing * side * 9;
@@ -685,8 +692,9 @@ export class Flock {
     if (open === null) { ctx.fillStyle = "#f5a623"; ctx.beginPath(); ctx.moveTo(29, -64 + down); ctx.lineTo(41, -59 + down); ctx.lineTo(29, -55 + down); ctx.closePath(); ctx.fill(); }
     else this.drawBeak(ctx, open, down);
     if (asleep) { ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(22, -62 + down, 3.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
-    else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62, 2.6, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(23, -62 + down, 2.6, 0, 7); ctx.fill(); }
     if (!bird.burnt) this.drawHats(ctx, hats, down);
+    if (hats.includes("sek")) drawGear(ctx, bird); else if (bird.rifle) drawRifle(ctx);
     if (!bird.burnt && bought) ctx.drawImage(bought, -6, -109 + down, 50, 65);   // the head of the drawing is at (50, 98) of 100 x 130
     if (bird.lurks && asleep) this.drawBlanket(ctx, bird);
     if (bird.bag) this.emoji(ctx, "🧳", 42, -15, 30);

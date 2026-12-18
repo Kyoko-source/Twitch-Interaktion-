@@ -1,9 +1,11 @@
 """Makes the loud sounds of the chicken hunter and the ion beam: frontend/public/audio/stream/*.mp3
     python tools/stream-sounds/make.py      (needs numpy, scipy and ffmpeg)
 m1-garand.ogg is a real recording, public domain: commons.wikimedia.org, "Manic Digger - M1GarandGun-SoundBible.com-1519788442.ogg".
-Everything else is calculated here.
+polizei-*.ogg are spoken by the bot's own voice (Piper, Thorsten). Everything else is calculated here.
+    python tools/stream-sounds/make.py heli sek      makes only these
 """
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -50,9 +52,13 @@ def save(name, left, right, drive=1.0):
                    input=both.T.astype("<f4").tobytes(), check=True)
 
 
+def record(name):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(HERE / name), "-ac", "1", "-ar", str(R), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, "<f4").astype(float)
+
+
 def shot():
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(HERE / "m1-garand.ogg"), "-ac", "1", "-ar", str(R), "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    gun = np.frombuffer(raw, "<f4").astype(float)
+    gun = record("m1-garand.ogg")
     deep = np.interp(np.arange(0, len(gun) - 1, 0.62), np.arange(len(gun)), gun)   # the same shot from a far bigger rifle
     dry = np.zeros(int(3.4 * R))
     put(dry, gun); put(dry, band(deep, "lowpass", 2200), 0, 0.8)
@@ -140,6 +146,62 @@ def nuke():
     save("nuke", *sides, drive=2.4)
 
 
+def heli():
+    """From left to right in 5 seconds (FLY in flock-swat.js), and its machine gun all the way."""
+    s = 6.2
+    t = time(s)
+    near = np.exp(-((t - 2.5) / 1.7) ** 2) * 0.85 + 0.15
+    near *= np.minimum(1, t / 0.3) * np.clip((s - t) / 1.2, 0, 1)
+    chop = np.zeros(len(t))
+    for at in np.arange(0, s - 0.2, 1 / 11.5):
+        put(chop, band(noise(0.085), "lowpass", 420) * np.exp(-time(0.085) * 32), at, 3.2)
+        put(chop, sweep(92, 38, 0.085) * np.exp(-time(0.085) * 22), at, 1.0)
+    pitch = 1 - 0.07 * np.tanh((t - 2.5) * 1.5)   # Doppler
+    whine = sum(np.sin(2 * np.pi * np.cumsum(f * pitch) / R) for f in (640, 967, 1290)) / 3
+    motor = (chop + whine * 0.08 + band(noise(s), "bandpass", (200, 1800)) * 0.16) * near
+    gun = record("m1-garand.ogg")
+    start = int(np.argmax(np.abs(gun) > 0.1 * np.abs(gun).max()))
+    one = gun[start:start + int(0.16 * R)] / np.abs(gun).max()
+    one = one * np.exp(-time(0.16)[:len(one)] * 17)
+    guns = np.zeros(len(t))
+    for at in np.arange(0.45, 4.45, 0.068):
+        put(guns, one, at + rng.uniform(0, 0.006), rng.uniform(0.8, 1.0))
+        put(guns, sweep(140, 55, 0.06) * np.exp(-time(0.06) * 40), at, 0.5)
+    right = np.clip(t / 5, 0, 1)
+    sides = []
+    for pan in (np.cos(right * np.pi / 2), np.sin(right * np.pi / 2)):
+        dry = motor * (0.45 + 0.55 * pan) + guns * (0.4 + 0.6 * pan) * 1.25
+        sides.append(dry + fftconvolve(dry, outside(1.6, 2400))[:len(dry)] * 0.3)
+    save("heli", *sides, drive=1.6)
+
+
+def sek():
+    """Forty officers shout the same thing, some of them through a megaphone, and boots."""
+    s = 4.6
+    voices = [record(f"polizei-{i}.ogg") for i in range(3)]
+    voices = [v / np.abs(v).max() for v in voices]
+    sides = [np.zeros(int(s * R)) for _ in range(2)]
+
+    def shout(v, at, fast, pan, loud, horn=False):
+        v = np.interp(np.arange(0, len(v) - 1, fast), np.arange(len(v)), v)
+        v = np.tanh(band(v, "highpass", 260) * (9 if horn else 4))
+        v = band(v, "bandpass", (500, 3400)) * 1.3 if horn else v
+        put(sides[0], v, at, loud * np.cos(pan * np.pi / 2)); put(sides[1], v, at, loud * np.sin(pan * np.pi / 2))
+
+    for start in (0.12, 1.95):   # everybody twice
+        shout(voices[0], start, 1.12, 0.5, 0.95, horn=True)
+        for n in range(15):
+            shout(voices[0 if n % 3 else 2], start + rng.uniform(0, 0.16), rng.uniform(0.98, 1.3), n % 2 * 0.8 + 0.1, rng.uniform(0.1, 0.22))
+    for at in rng.uniform(0, 2.1, 110):
+        step = band(noise(0.06), "lowpass", 500) * np.exp(-time(0.06) * 70)
+        for side in sides:
+            put(side, step, at, rng.uniform(0.2, 0.9))
+    sides = [x + fftconvolve(x, outside(1.2, 3000))[:len(x)] * 0.18 for x in sides]
+    save("sek", *sides, drive=1.6)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    shot(); charge(); ion(); shield(); cannon(); nuke()
+    for make in (shot, charge, ion, shield, cannon, nuke, heli, sek):
+        if len(sys.argv) < 2 or make.__name__ in sys.argv[1:]:
+            make()

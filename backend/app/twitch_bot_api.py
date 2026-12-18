@@ -403,7 +403,7 @@ class GameVote(BaseModel):
 
 
 class FlockTest(BaseModel):
-    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train", "grill"]
+    what: Literal["fox", "bus", "police", "snipe", "ion", "ufo", "wedding", "star", "affair", "revenge", "funeral", "bits", "egg", "karaoke", "nuke", "train", "grill", "swat"]
 
 
 class CinemaRules(BaseModel):
@@ -837,8 +837,8 @@ def test_flock(body: FlockTest, session: str = Depends(token)) -> dict[str, Any]
     elif body.what == "ufo":
         if not ufo(store(), rules, time.time()):
             raise HTTPException(400, "Es ist gerade schon viel los, oder alle Hühner sind vor dem UFO geschützt.")
-    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits", "nuke", "train"):
-        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "nuke": {"name": "Testhuhn"}, "train": {"name": "Testhuhn"}, "bits": {"name": "Testfan", "bits": 500},
+    elif body.what in ("wedding", "star", "affair", "revenge", "funeral", "bits", "nuke", "train", "swat"):
+        more = {"star": {"name": "Testsub", "text": "ist jetzt Sub!"}, "funeral": {"name": "Testhuhn"}, "nuke": {"name": "Testhuhn"}, "train": {"name": "Testhuhn"}, "swat": {"name": "Testhuhn", "kid": "Testküken"}, "bits": {"name": "Testfan", "bits": 500},
                 "wedding": {"names": ["Testhuhn", "Testhenne"]}}.get(body.what, {"names": ["Testhuhn", "Testhenne", "Testhahn"]})
         if not store().edit("flock", lambda flock: add_show(flock, body.what, time.time(), [], **more)):
             raise HTTPException(400, "Es ist gerade schon viel los. Versuch es gleich noch einmal.")

@@ -19,6 +19,7 @@ class FlockTests(unittest.TestCase):
         self.store.change(lambda s: (s.update(channel="streamerin"), s["flock"].update(on=True), s["combo"].update(on=True, start=3)))
         self.bot = twitch_bot.Commands(self.store, lambda *a, **k: None, self.said.append, lambda: [], lambda: self.now)
         self.bot.flock.now = self.bot.combo.now = lambda: self.now
+        luck = patch.object(flock, "SHIELD_FAILS", 0); luck.start(); self.addCleanup(luck.stop)
 
     def write(self, user, text="hallo", level=0, wait=1, emote="", **more):
         self.now += wait
@@ -317,6 +318,52 @@ class FlockTests(unittest.TestCase):
         self.write("chefin", "!snipe mod", level=4, wait=60)
         self.look(16)
         self.assertEqual((len(self.banned), "Chefin" in self.birds()), (1, False), "no timeout among mods")
+
+    def test_the_shield_fails_now_and_then(self):
+        self.write("mia"); self.write("mod", level=3); self.write("chefin", level=4)
+        with patch.object(flock, "SHIELD_FAILS", 0.1), patch.object(flock.random, "random", lambda: 0.1):
+            self.write("mia", "!snipe mod")
+        self.assertEqual((self.picture()["snipe"]["shield"], self.picture()["snipe"]["broken"]), (True, False))
+        self.now += 120; self.write("mia"); self.write("mod", level=3); self.write("chefin", level=4)
+        with patch.object(flock, "SHIELD_FAILS", 0.1), patch.object(flock.random, "random", lambda: 0.09):
+            self.write("mia", "!snipe chefin")
+        self.assertEqual((self.picture()["snipe"]["shield"], self.picture()["snipe"]["broken"]), (False, True))
+        self.assertEqual(sorted(self.birds()), ["Mia", "Mod"], "this time it hits the streamer")
+        before = len(self.banned)
+        self.look(8)
+        self.assertEqual(len(self.banned), before, "Twitch allows no timeout for mods")
+        self.now += 7
+        self.assertEqual(self.shows(), [{"what": "funeral", "name": "Chefin"}])
+
+    def chick(self):
+        self.write("mia"); self.marry(); self.write("mia", "!ei")
+        for n in range(20):
+            self.write(f"u{n}")
+        self.write("ben"); self.write("tom"); self.now += 20
+        self.assertEqual(self.picture()["families"][0]["kids"][0]["name"], "Mien")
+
+    def test_nobody_shoots_at_chicks(self):
+        self.chick()
+        self.write("tom", "!snipe @mien")
+        self.assertIn("🚨 NOTRUF! Tom zielt auf das Küken Mien!", self.said[-1])
+        self.assertEqual([(s["what"], s["name"], s["kid"]) for s in self.picture()["shows"]], [("swat", "Tom", "Mien")])
+        self.assertIsNone(self.picture()["snipe"], "no hunter would do that")
+        self.look(5)
+        self.assertEqual((self.banned, "Tom" in self.birds()), ([], True), "the helicopter is still on its way")
+        self.look(2); self.look(1)
+        self.assertEqual(([b[:2] for b in self.banned], "Tom" in self.birds()), ([("nr-tom", 10)], False))
+        self.moderate("timeout", "tom")
+        self.assertEqual(self.arrested(), [], "the SEK has him already")
+        self.assertEqual(self.picture()["families"][0]["kids"][0]["name"], "Mien", "nothing happened to the chick")
+        self.write("ben", "!snipe mien"); self.assertIn("Sekunden Pause", self.said[-1])
+        self.now += 40
+        self.assertIn("Tom", self.birds())
+
+    def test_the_sek_takes_mods_too(self):
+        self.chick(); self.write("mod", level=3)
+        self.write("mod", "!snipe mien", level=3)
+        self.look(8)
+        self.assertEqual((self.banned, "Mod" in self.birds()), ([], False))
 
     def moderate(self, action, user):
         twitch_bot.on_other("channel.moderate", {"action": action, "moderator_user_name": "Moni", action: {"user_id": f"nr-{user}", "user_name": user.title()}}, SimpleNamespace(user_id="b"), self.bot)

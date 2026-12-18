@@ -155,6 +155,9 @@ export class StreamAudio extends DerbyAudio {
         for (let i = 0; i < 44; i++) this.burst({ freq: rand(900, 1700), q: 4, gain: 0.35, dur: 0.05, delay: i * 0.11 });
         break;
       }
+      case "sek-ready": this.loadLoud("heli"); this.loadLoud("sek"); break;
+      case "sek-heli": this.loud("heli"); break;   // with its machine gun
+      case "sek-shout": this.loud("sek"); break;
       case "cannon-shot": this.loud("cannon"); break;
       case "hock": this.burst({ freq: 420, q: 3, gain: 0.9, dur: 0.75, rate: 0.5 }); for (let i = 0; i < 16; i++) this.burst({ freq: rand(250, 700), q: 5, gain: 0.8, dur: 0.04, delay: 0.1 + i * 0.042 }); break;
       case "spit": this.burst({ freq: 3200, q: 0.8, gain: 0.9, dur: 0.09 }); this.sweep(520, 160, 0.08, { gain: 0.3 }); this.burst({ freq: 700, gain: 0.7, dur: 0.12, delay: 0.4 }); break;

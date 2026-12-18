@@ -53,6 +53,8 @@ export class Families {
     for (const [id, c] of this.kids) {
       if (c.leaves) { if (stepTo(c, c.x < W / 2 ? -70 : W + 70, 190 * dt)) this.kids.delete(id); c.step += dt * 16; continue; }
       if (f.show?.door !== undefined) { if (!c.inside && stepTo(c, f.show.door, 330 * dt)) c.inside = true; c.sleeps = c.dances = false; c.step += dt * 18; continue; }   // "Gute Nacht"
+      c.ducks = Boolean(f.show?.cover);
+      if (c.ducks) { c.walking = c.sleeps = c.dances = false; continue; }   // a helicopter is shooting
       const parents = c.near.map((name) => f.birds.get(name)).filter((b) => b && !f.taken(b) && !b.leaves && !b.sings && !b.rides), age = f.t - c.born;
       c.sleeps = parents.length > 0 && parents.every((b) => b.sleeps) && !f.party; c.dances = f.party || parents.some((b) => b.danceUntil > f.t);
       c.walking = false;
@@ -100,8 +102,8 @@ export class Families {
       ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(c.x, floor, 20 * s, 4 * s, 0, 0, 7); ctx.fill();
       ctx.save(); ctx.translate(c.x, floor - hop * f.scale); ctx.scale(s * c.dir, s); ctx.lineJoin = ctx.lineCap = "round";
       if (c.dances) ctx.rotate(Math.sin(t * 9 + c.place) * 0.2);
-      const down = c.sleeps ? 8 : 0, swing = c.walking ? Math.sin(c.step) * 7 : 0;
-      if (!c.sleeps) { ctx.strokeStyle = "#e08a1e"; ctx.lineWidth = 3.5; for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(k * 6, -10); ctx.lineTo(k * 6 + swing * k, 0); ctx.lineTo(k * 6 + swing * k + 7, 0); ctx.stroke(); } }
+      const down = c.sleeps || c.ducks ? 8 : 0, swing = c.walking ? Math.sin(c.step) * 7 : 0;
+      if (!down) { ctx.strokeStyle = "#e08a1e"; ctx.lineWidth = 3.5; for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(k * 6, -10); ctx.lineTo(k * 6 + swing * k, 0); ctx.lineTo(k * 6 + swing * k + 7, 0); ctx.stroke(); } }
       ctx.translate(0, down); ctx.fillStyle = c.color; ctx.strokeStyle = "rgba(40,22,10,0.9)"; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(-18, -34); ctx.lineTo(-31, -32); ctx.lineTo(-22, -21); ctx.closePath(); ctx.fill(); ctx.stroke();   // tail
       ctx.beginPath(); ctx.ellipse(-2, -24, 22, 17, 0, 0, 7); ctx.fill(); ctx.stroke();

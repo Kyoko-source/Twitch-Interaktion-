@@ -169,6 +169,7 @@ test.describe("overlay", () => {
     ["nuke", { name: "Ben" }, {}, "☢️ NUKLEAR-ALARM ☢️Ben wird gleich explodieren!"],
     ["night", {}, {}, "🌙 Gute Nacht! 🌙Danke, dass ihr da wart! 💜"],
     ["train", { name: "Ben" }, {}, ""],
+    ["swat", { name: "Ben", kid: "Mien", kid_id: "k1" }, {}, "🚨 SEK-EINSATZ 🚨Ben zielt auf das Küken Mien!"],
     ["affair", { names: ["Mia<b>", "Ben", "Tom"] }, { rides: true }, "Mia<b> geht mit Tom fremd! 💔Ben, schreib !rache"],
     ["revenge", { names: ["Mia<b>", "Ben", "Tom"] }, {}, "Die Ehe von Ben und Mia<b>ist gescheitert 💔"],
   ]) test(`chickens: the scene "${what}" runs once and lets everybody go again`, async ({ page }) => {
@@ -179,16 +180,18 @@ test.describe("overlay", () => {
     const names = ["Mia<b>", "Ben", "Tom", "Kyoko", "Lea", "Max"], rest = { duel: null, fox: null, bus: null, police: [], snipe: null };
     const birds = (done) => names.map((name, i) => ({ name, hats: i === 3 ? ["krone"] : i % 2 ? ["schal"] : [], cup: false, sleeps: i === 4, act: "", acted: 0, mate: done && after.mate && i < 2 ? names[1 - i] : "", alien: Boolean(done && after.alien && i === 1), rides: (done ? after.rides : what === "revenge") && i === 0 ? "Tom" : "", sad: Boolean((done ? after.rides : what === "revenge") && i === 1) }));
     await page.goto("/stream/control");
-    fire.board({ flock: { ...rest, birds: birds(false), shows: [] } });
+    const families = what === "swat" ? [{ near: ["Mia<b>", "Tom"], parents: ["Mia<b>", "Tom"], egg: null, kids: [{ id: "k1", name: "Mien", grown: 0.2 }] }] : [];
+    fire.board({ flock: { ...rest, birds: birds(false), families, shows: [] } });
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
-    fire.board({ flock: { ...rest, birds: birds(false), shows: [{ id: "x", age: 0, what, ...show }] } });
-    for (let i = 0; i < (SHOTS ? (["bits", "nuke", "night", "train"].includes(what) ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
+    fire.board({ flock: { ...rest, birds: birds(false), families, shows: [{ id: "x", age: 0, what, ...show }] } });
+    for (let i = 0; i < (SHOTS ? (["bits", "nuke", "night", "train", "swat"].includes(what) ? 99 : ["revenge", "funeral"].includes(what) ? 72 : 48) : 0); i++) { await page.waitForTimeout(230); await shot(`${what}-${String(i).padStart(2, "0")}`); }
     if (!SHOTS && headline) await expect(page.locator(".scBounty p")).toHaveText(headline, { timeout: 30000 });
     if (!SHOTS && !headline) await page.waitForTimeout(16000);
-    fire.board({ flock: { ...rest, birds: birds(true), shows: [] } });
+    fire.board({ flock: { ...rest, birds: birds(true), families, shows: [] } });
+    if (what === "swat" && !SHOTS) await expect(page.locator(".scBounty p")).toHaveText("Ben ist festgenommen! 🚔Hände weg von den Küken.", { timeout: 20000 });
     await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 15000 });
-    await page.waitForTimeout(["bits", "nuke", "night", "train"].includes(what) ? 22000 : 6000);
+    await page.waitForTimeout(["bits", "nuke", "night", "train", "swat"].includes(what) ? 22000 : 6000);
     for (let i = 0; i < 4; i++) { await shot(`${what}-z${i}`); await page.waitForTimeout(700); }
     fire.board({ flock: null });
     await page.waitForTimeout(1500);
@@ -255,7 +258,7 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
-  test("chickens: the hunter shoots one, and everybody reads who paid for it", async ({ page }) => {
+  for (const broken of [false, true]) test(`chickens: the hunter shoots one${broken ? " although it is a mod, because the shield breaks" : ""}, and everybody reads who paid for it`, async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const fire = feed(page), shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -264,9 +267,9 @@ test.describe("overlay", () => {
     fire.board({ flock: { ...rest, snipe: null, birds: [bird("Mia", ["brille"]), bird("Ben", ["schal"])] } });
     await page.waitForTimeout(2500);
     if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
-    fire.board({ flock: { ...rest, birds: [bird("Mia", ["brille"])], snipe: { id: "s", age: 0, by: "Mia<b>", name: "Ben" } } });
-    for (let i = 0; i < (SHOTS ? 48 : 0); i++) { await page.waitForTimeout(150); await shot(`snipe-${String(i).padStart(2, "0")}`); }
-    if (!SHOTS) await expect(page.locator(".scBounty p")).toHaveText("Mia<b> hat einen Kopfgeldjäger auf Ben gesetzt.", { timeout: 20000 });
+    fire.board({ flock: { ...rest, birds: [bird("Mia", ["brille"])], snipe: { id: "s", age: 0, by: "Mia<b>", name: "Ben", shield: false, broken } } });
+    for (let i = 0; i < (SHOTS ? 48 : 0); i++) { await page.waitForTimeout(150); await shot(`snipe${broken ? "-broken" : ""}-${String(i).padStart(2, "0")}`); }
+    if (!SHOTS) await expect(page.locator(".scBounty p")).toHaveText(`Mia<b> hat einen Kopfgeldjäger auf Ben gesetzt.${broken ? "Der Schild hat versagt!" : ""}`, { timeout: 20000 });
     await expect(page.locator(".scBounty")).toHaveCount(0, { timeout: 12000 });
     expect(errors).toEqual([]);
   });

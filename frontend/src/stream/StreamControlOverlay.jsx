@@ -150,11 +150,13 @@ function News({ kind, a, b, c, name, text }) {
   if (kind === "bits") return <div className="scBounty"><p>💎 <b>{name}</b> 💎<br />{text}</p></div>;
   if (kind === "nuke") return <div className="scBounty"><p>☢️ <em>NUKLEAR-ALARM</em> ☢️<br /><b>{name}</b> wird gleich explodieren!</p></div>;
   if (kind === "nuked") return <div className="scBounty"><p>💥 <b>{name}</b> 💥<br />ist nicht mehr ganz da.</p></div>;
+  if (kind === "swat") return <div className="scBounty"><p>🚨 <em>SEK-EINSATZ</em> 🚨<br /><b>{a}</b> zielt auf das Küken <b>{b}</b>!</p></div>;
+  if (kind === "busted") return <div className="scBounty"><p><b>{name}</b> ist <em>festgenommen</em>! 🚔<br /><i>Hände weg von den Küken.</i></p></div>;
   if (kind === "night") return <div className="scBounty"><p>🌙 <b>Gute Nacht!</b> 🌙<br />Danke, dass ihr da wart! 💜</p></div>;
   return <div className="scBounty"><p>⭐ <b>{name}</b> ⭐<br />{text}</p></div>;
 }
 
-function Bounty({ by, name, shield }) {
+function Bounty({ by, name, shield, broken }) {
   if (shield) return <div className="scBounty"><p><b>{by}</b> wollte <b>{name}</b> snipen.<br /><i>Keine gute Idee.</i></p></div>;
   return (
     <div className="scBounty">
@@ -165,7 +167,7 @@ function Bounty({ by, name, shield }) {
           {runs.map(([x, length, wide], n) => <line key={n} x1={x} y1="52" x2={x} y2={52 + length} strokeWidth={wide} pathLength="1" />)}
         </svg>
       ))}
-      <p><b>{by}</b> hat einen <em>Kopfgeldjäger</em> auf <b>{name}</b> gesetzt.</p>
+      <p><b>{by}</b> hat einen <em>Kopfgeldjäger</em> auf <b>{name}</b> gesetzt.{broken && <><br /><i>Der Schild hat versagt!</i></>}</p>
     </div>
   );
 }
@@ -193,7 +195,7 @@ export function StreamControlOverlay() {
   const [bounty, setBounty] = useState(null);
   const [news, setNews] = useState(null);
   const [beam, setBeam] = useState(null);
-  const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke" or "night"
+  const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train" or "swat"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
@@ -454,7 +456,7 @@ export function StreamControlOverlay() {
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
   return (
     <div className="scRoot">
-      {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} shield={bounty.shield} />}
+      {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} shield={bounty.shield} broken={bounty.broken} />}
       {news && !cinema && !ad && <News {...news} key={news.key} />}
       {beam && !cinema && !ad && <Beam {...beam} />}
       {cinema && (

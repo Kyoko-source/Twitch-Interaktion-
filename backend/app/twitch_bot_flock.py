@@ -43,7 +43,9 @@ BANG = 7            # seconds until he has aimed and shot; then comes the timeou
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
-SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28, "train": 25}   # seconds these scenes take; one after the other
+SHIELD_FAILS = 0.1  # how often the shield of a mod or the streamer does not hold, and the hunter hits after all
+SWAT = 7            # seconds until the helicopter has shot whoever aimed at a chick
+SHOW = {"wedding": 17, "star": 17, "ufo": 15, "affair": 13, "revenge": 24, "funeral": 16, "bits": 29, "nuke": 26, "night": 28, "train": 25, "swat": 21}   # seconds these scenes take; one after the other
 SHOW_WAIT = 90      # seconds a scene may have to wait, otherwise it is left out
 GRILL = 90          # seconds the grill burns, if nobody overdoes it
 FIRE = 24           # seconds from the fire until the firefighter has put it out and is gone
@@ -162,6 +164,12 @@ def warm(flock: dict[str, Any], user: str, now: float) -> list[dict[str, Any]]:
             del couple["egg"]
             born.append({"name": kids[-1]["name"], "parents": couple["names"]})
     return born
+
+
+def find_chick(flock: dict[str, Any], birds: dict[str, dict[str, Any]], login: str) -> dict[str, Any] | None:
+    """A chick with this name that can be seen on stream. A person with the same name goes first."""
+    here = [c for c in flock.get("couples", []) if any(u in birds for u in c["users"])]
+    return next((k for c in here for k in c.get("kids", []) if login and k["name"].lower() == login), None)
 
 
 def yes_or_no(text: str) -> bool | None:
@@ -320,6 +328,9 @@ class Flock:
         def hire(flock: dict[str, Any]) -> str:
             birds = visible(flock, rules, now)
             login, prey = find_bird(birds, wanted)
+            chick = None if prey else find_chick(flock, birds, login)
+            if chick:
+                return self.swat(flock, rules, user, name, chick, birds, now)
             if not login:
                 return "so geht's: !snipe NAME. Die Person braucht gerade ein Huhn im Stream."
             if not prey:
@@ -340,7 +351,8 @@ class Flock:
             flock["sniped"] = now
             met[:] = [((user, name), (prey, birds[prey]["name"]), "snipe")]
             me = flock["birds"].get(user, {"safe": True})
-            if mod:
+            fails = mod and random.random() < SHIELD_FAILS
+            if mod and not fails:
                 me["gone"] = now + BEAM_ALL + SHOT
                 birds[prey]["busy"] = now + BEAM_ALL
                 send_hunter(flock, me.get("name", name), birds[prey]["name"], now, "" if me["safe"] else user, shield=True)
@@ -348,14 +360,37 @@ class Flock:
                     bury(flock, user, me.get("name", name), now, BEAM_ALL)
                 return ""
             birds[prey]["gone"] = now + SHOT
-            send_hunter(flock, name, birds[prey]["name"], now, prey)
+            send_hunter(flock, name, birds[prey]["name"], now, "" if mod else prey, broken=fails)
             if rules["funeral"]:
                 bury(flock, prey, birds[prey]["name"], now, SNIPE)
             return ""
         met: list[Any] = []
         problem = self.store.edit("flock", hire)
         self.bond(met if not problem else [])
+        shows = self.store.get("flock").get("shows", []) if not problem and not met else []
+        if shows:   # it was a chick
+            self.say(f"🚨 NOTRUF! {shows[-1]['name']} zielt auf das Küken {shows[-1]['kid']}! Das SEK ist unterwegs! 🚁")
+            recap_add(self.store, f"🚁 Das SEK hat {shows[-1]['name']} abgeführt")
         return problem
+
+    def swat(self, flock: dict[str, Any], rules: dict[str, Any], user: str, name: str, chick: dict[str, Any], birds: dict[str, Any], now: float) -> str:
+        """"!snipe" with the name of a chick: the helicopter shoots whoever tried it, mods too, and the police takes them away."""
+        if user not in birds:
+            return "dein Huhn ist gerade nicht da."
+        if busy(birds[user], now):
+            return "dein Huhn hat gerade etwas anderes vor. Warte kurz."
+        if busy_hunter(flock, now):
+            return "der Jäger ist gerade beschäftigt."
+        left = rules["snipe_pause"] - (now - flock.get("sniped", 0))
+        if left > 0:
+            return f"der Jäger macht noch {math.ceil(left)} Sekunden Pause."
+        show = add_show(flock, "swat", now, [user], name=birds[user]["name"], kid=chick["name"], kid_id=chick["id"])
+        if not show:
+            return "gerade ist schon viel los. Versuch es gleich noch einmal."
+        flock["sniped"] = show["at"]
+        flock["swat"] = {"id": show["id"], "at": show["at"], "user": "" if birds[user]["safe"] else user}
+        birds[user].update(gone_at=show["at"] + SWAT, gone=show["at"] + SHOW["swat"] + 15)
+        return ""
 
     def nuke(self, rules: dict[str, Any], user: str, name: str) -> str:
         """"!nuklear": any chicken that is awake, even one's own, grows until it explodes. Returns what is wrong, or nothing."""
@@ -747,9 +782,10 @@ def call_police(flock: dict[str, Any], name: str, now: float) -> None:
     flock["police"] = [p for p in flock.get("police", []) if now - p["at"] < BUS] + [{"id": secrets.token_hex(4), "at": now, "name": name}]
 
 
-def send_hunter(flock: dict[str, Any], name: str, prey: str, now: float, user: str = "", shield: bool = False) -> None:
-    """user: who gets the timeout; nobody for mods (Twitch would refuse) and tests. shield: the target is a mod."""
-    flock["snipe"] = {"id": secrets.token_hex(4), "at": now, "by": name[:30], "name": prey, "user": user, "shield": shield}
+def send_hunter(flock: dict[str, Any], name: str, prey: str, now: float, user: str = "", shield: bool = False, broken: bool = False) -> None:
+    """user: who gets the timeout; nobody for mods (Twitch would refuse) and tests. shield: the target is a mod.
+    broken: a mod as well, but this time the shield does not hold."""
+    flock["snipe"] = {"id": secrets.token_hex(4), "at": now, "by": name[:30], "name": prey, "user": user, "shield": shield, "broken": broken}
 
 
 def busy_hunter(flock: dict[str, Any], now: float) -> bool:
@@ -877,18 +913,21 @@ def look_at_hats(store: Store, rules: dict[str, Any], hats: dict[str, Any], now:
 
 
 def look_at_hunter(store: Store, rules: dict[str, Any], now: float, timeout: Callable[..., None]) -> None:
-    shot = store.get("flock").get("snipe") or {}
-    if not shot.get("user") or now - shot["at"] < (BEAM if shot.get("shield") else BANG):
-        return
-    store.edit("flock", lambda flock: flock["snipe"].update(user="") if flock["snipe"]["id"] == shot["id"] else None)
-    if not rules["timeout"] or now - shot["at"] > 60:
-        return
-    try:
-        timeout(shot["user"], DEAD, "Vom Ionenstrahl getroffen ⚡" if shot.get("shield") else "Vom Kopfgeldjäger erwischt 🎯")
-        store.set("flock_problem", {})
-    except (requests.RequestException, NotReady) as error:
-        log(f"Kein Timeout vom Jäger: {error}")
-        store.set("flock_problem", {"text": "Der Jäger konnte keinen Timeout geben. Ist der Bot Mod im Kanal und neu verbunden?"})
+    """The timeout for whoever was shot, by the hunter, the ion beam or the helicopter, once it has happened on stream."""
+    for key in ("snipe", "swat"):
+        shot = store.get("flock").get(key) or {}
+        after, reason = (SWAT, "Wollte auf ein Küken schießen 🚁") if key == "swat" else (BEAM, "Vom Ionenstrahl getroffen ⚡") if shot.get("shield") else (BANG, "Vom Kopfgeldjäger erwischt 🎯")
+        if not shot.get("user") or now - shot["at"] < after:
+            continue
+        store.edit("flock", lambda flock: flock[key].update(user="") if flock[key]["id"] == shot["id"] else None)
+        if not rules["timeout"] or now - shot["at"] > 60:
+            continue
+        try:
+            timeout(shot["user"], DEAD, reason)
+            store.set("flock_problem", {})
+        except (requests.RequestException, NotReady) as error:
+            log(f"Kein Timeout vom Jäger: {error}")
+            store.set("flock_problem", {"text": "Der Jäger konnte keinen Timeout geben. Ist der Bot Mod im Kanal und neu verbunden?"})
 
 
 def look(store: Store, now: float, say: Callable[[str], None], timeout: Callable[..., None]) -> float:
@@ -1074,7 +1113,7 @@ def flock_on_stream(flock: dict[str, Any], rules: dict[str, Any], now: float, so
     demo(answer, flock.get("demo") or {"what": "", "at": 0}, now)
     shot = flock.get("snipe") or {}
     if busy_hunter(flock, now):
-        answer["snipe"] = {"id": shot["id"], "age": now - shot["at"], "by": shot["by"], "name": shot["name"], "shield": bool(shot.get("shield"))}
+        answer["snipe"] = {"id": shot["id"], "age": now - shot["at"], "by": shot["by"], "name": shot["name"], "shield": bool(shot.get("shield")), "broken": bool(shot.get("broken"))}
     duel, fox, ride = (flock.get(key) or {} for key in ("duel", "fox", "bus"))
     if duel and now - duel["at"] < DUEL:
         answer["duel"] = {"id": duel["id"], "age": now - duel["at"], "a": duel["names"][0], "b": duel["names"][1], "winner": duel["won"]}
