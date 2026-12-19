@@ -75,6 +75,10 @@ class CommandTests(unittest.TestCase):
         self.chat("!werbung quatsch", level=3)
         self.assertEqual(self.fired, [("ad", "kanaltrailer"), ("ad-stop",)])
         self.assertIn("!werbung trailer", self.said[-1])
+        self.fired.clear()
+        for text in ("!werbung doku", "!werbung news", "!werbung Gacker TV"):
+            self.chat(text, level=3)
+        self.assertEqual(self.fired, [("ad", "tierdoku"), ("ad", "gacker-tv"), ("ad", "gacker-tv")])
         self.fired[:] = [("ad",), ("stop",)]
         self.chat("!bot subs", level=3)
         self.chat("!konfetti", level=0)

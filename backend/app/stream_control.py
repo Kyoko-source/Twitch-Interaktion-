@@ -34,8 +34,9 @@ gg rip respect clutch fail wow countdown ad stop
 # Soundboard: "sound" plays stream-media/sounds/<id>.mp3 (the files only exist on the server, see
 # tools/publish-stream-sounds.mjs), "sound-stop" ends all sounds but leaves the effects running.
 SOUND_EVENTS = frozenset({"sound", "sound-stop"})
-VIDEOS = {"kanaltrailer": "Kanaltrailer", "marelle-trailer": "Marelle Trailer", "after-play": "After Play Trailer"}
-LENGTHS = {"kanaltrailer": 137, "marelle-trailer": 104, "after-play": 103}   # seconds
+VIDEOS = {"kanaltrailer": "Kanaltrailer", "marelle-trailer": "Marelle Trailer", "after-play": "After Play Trailer",
+          "tierdoku": "Tierdoku: Das Stream-Huhn", "gacker-tv": "Gacker TV: Die Nachrichten"}
+LENGTHS = {"kanaltrailer": 137, "marelle-trailer": 104, "after-play": 103, "tierdoku": 76, "gacker-tv": 71}   # seconds
 
 
 class Fire(BaseModel):

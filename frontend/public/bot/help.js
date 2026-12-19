@@ -45,6 +45,7 @@ function commandList() {
       ["!huhnzilla", "Ein Huhn wird zum Riesenmonster, und alle kämpfen dagegen. Beenden: !huhnzilla stopp", "mods", chickens],
       ["!gutenacht", "Alle Hühner packen und fahren mit dem Bus weg. Zurückholen: !gutenacht stopp", "mods", chickens],
       ["!abspann", "Alle Namen laufen durchs Bild. Beenden: !abspann stopp", "mods"],
+      ["!werbung doku", "Spielt die Tierdoku über die Hühner.", "mods"], ["!werbung news", "Spielt die Nachrichten von Gacker TV.", "mods"],
       ["!werbung trailer", "Spielt den Kanaltrailer. Auch: !werbung marelle und !werbung afterplay", "mods"], ["!werbung stopp", "Beendet die Werbung.", "mods"]]],
     ["🛡️ Für Mods", [
       ["!stopp", "Stoppt sofort alles im Stream.", "mods"], ["!party stopp", "Beendet die Party.", "mods"], ["!skip", "Überspringt das Lied.", "mods", !s.songs.connected && "Spotify ist nicht verbunden"],

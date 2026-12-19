@@ -68,6 +68,8 @@ export const VIDEOS = [
   { id: "kanaltrailer", label: "Kanaltrailer", file: "/stream-media/kanaltrailer-2.mp4", thumb: 40 },
   { id: "marelle-trailer", label: "Marelle Trailer", file: "/stream-media/marelle-trailer.mp4", thumb: 4 },
   { id: "after-play", label: "After Play Trailer", file: "/stream-media/after-play-nachtschicht.mp4", thumb: 36 },
+  { id: "tierdoku", label: "Tierdoku: Das Stream-Huhn", file: "/stream-media/tierdoku-stream-huhn.mp4", thumb: 6.6 },
+  { id: "gacker-tv", label: "Gacker TV: Die Nachrichten", file: "/stream-media/gacker-tv-nachrichten.mp4", thumb: 2 },
 ];
 
 // Soundboard files live on the server only (tools/publish-stream-sounds.mjs).

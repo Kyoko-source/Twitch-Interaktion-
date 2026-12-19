@@ -39,7 +39,7 @@ function pageAds() {
     el("div", { className: "card" }, el("ul", { className: "list" }, state.ads.map((ad) => el("li", {},
       el("span", { className: "grow" }, el("b", {}, ad.label), el("div", { className: "soft" }, long(ad.seconds))),
       el("button", { className: "btn main", id: `ad-${ad.id}`, disabled: Boolean(now), "aria-label": `${ad.label} abspielen`, onclick: () => act("POST", "ad", { video: ad.id }, `${ad.label} startet im Stream`) }, "▶ Abspielen")))),
-      el("p", { className: "soft" }, "Mods können auch im Chat starten: !werbung trailer, und mit !werbung stopp beenden.")),
+      el("p", { className: "soft" }, "Mods können auch im Chat starten: !werbung trailer, doku, news, marelle oder afterplay, und mit !werbung stopp beenden.")),
     muteCard(),
   ];
 }

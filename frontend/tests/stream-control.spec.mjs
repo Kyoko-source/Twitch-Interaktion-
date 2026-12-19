@@ -586,7 +586,7 @@ await expect.poll(() => lit(0.01, 0.5)).toBeGreaterThan(0);
 
   test("Werbung is fetched in advance and then needs no internet", async ({ page }) => {
     test.setTimeout(90000);
-    const fire = feed(page), films = ["kanaltrailer-2", "marelle-trailer", "after-play-nachtschicht"].map((f) => `/stream-media/${f}.mp4`);
+    const fire = feed(page), films = ["kanaltrailer-2", "marelle-trailer", "after-play-nachtschicht", "tierdoku-stream-huhn", "gacker-tv-nachrichten"].map((f) => `/stream-media/${f}.mp4`);
     await page.goto("/stream/control");
     const kept = () => page.evaluate(async () => (await (await caches.open("stream-films")).keys()).map((r) => new URL(r.url).pathname));
     await expect.poll(kept, { timeout: 60000 }).toEqual(films);

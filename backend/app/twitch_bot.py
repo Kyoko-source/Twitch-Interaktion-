@@ -70,7 +70,8 @@ EFFECTS: dict[str, tuple[str, int, str]] = {
     "clutch": ("clutch", 5, "⚡"), "fail": ("fail", 5, "🎺"), "wow": ("wow", 5, "😮"),
     "countdown": ("countdown", 5, "⏱️"),
 }
-ADS = {"trailer": "kanaltrailer", "kanaltrailer": "kanaltrailer", "marelle": "marelle-trailer", "afterplay": "after-play"}
+ADS = {"trailer": "kanaltrailer", "kanaltrailer": "kanaltrailer", "marelle": "marelle-trailer", "afterplay": "after-play",
+       "doku": "tierdoku", "tierdoku": "tierdoku", "news": "gacker-tv", "nachrichten": "gacker-tv", "gackertv": "gacker-tv"}
 WHO = {"alle": 0, "follower": 0.5, "subs": 1, "vips": 2, "mods": 3}
 WHO_TEXT = {"alle": "alle", "follower": "Follower, Subs, VIPs und Mods", "subs": "Subs, VIPs und Mods", "vips": "VIPs und Mods", "mods": "nur Mods"}
 FOLLOWS = 3600   # seconds until the bot asks Twitch again whether somebody still follows
@@ -583,7 +584,7 @@ class Commands:
             elif plain(rest) in ("stopp", "stop", "aus"):
                 self.fire("ad-stop", 10)
             else:
-                self.say("So geht's: !werbung trailer, !werbung marelle oder !werbung afterplay · !werbung stopp")
+                self.say("So geht's: !werbung trailer, doku, news, marelle oder afterplay · !werbung stopp")
         elif word == "kino":
             self.cinema(plain(rest))
         elif word == "timer":
