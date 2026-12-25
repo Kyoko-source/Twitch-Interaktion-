@@ -257,7 +257,8 @@ class FlockTests(unittest.TestCase):
         self.look(1)
         self.assertEqual(self.banned, [])
 
-    def test_raid_bus(self):
+    def test_raid_bus(self):   # without the raid show the bus comes at once (with it: test_twitch_bot_raid.py)
+        self.store.change(lambda s: s["raid"].update(on=False))
         event = {"notice_type": "raid", "raid": {"user_name": "Kyoko", "viewer_count": 45}}
         twitch_bot.on_other("channel.chat.notification", event, SimpleNamespace(user_id="b"), self.bot)
         self.assertEqual({k: v for k, v in self.picture()["bus"].items() if k in ("name", "people")}, {"name": "Kyoko", "people": 45})

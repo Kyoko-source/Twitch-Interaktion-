@@ -26,6 +26,7 @@ from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop
 from .twitch_bot_ads import ad_now
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_next, cinema_on_stream, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
+from .twitch_bot_raid import raid_busy, raid_start
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import DiscordProblem, connect as connect_to_discord, disconnect as leave_discord, discord_overview, genuine, interact, places, send_paper, start_vote, stop_vote, test_post
@@ -355,6 +356,11 @@ class OnOff(BaseModel):
     on: bool
 
 
+class RaidRules(BaseModel):
+    on: bool
+    volume: int = Field(ge=0, le=100)
+
+
 class QuietRules(BaseModel):
     on: bool
     minutes: int = Field(ge=1, le=60)   # without a message until the bot asks something
@@ -535,7 +541,7 @@ def state(session: str) -> dict[str, Any]:
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "hats": {**settings["hats"], **hats_overview(s)},
         "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
-        "recap": {**settings["recap"], **recap_overview(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
+        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
         "discord": {**settings["discord"], **discord_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
@@ -879,6 +885,19 @@ def save_birthdays(body: OnOff, session: str = Depends(token)) -> dict[str, Any]
 def test_cake(session: str = Depends(token)) -> dict[str, Any]:
     nothing_in_front()
     cake_test(store(), store().settings()["channel"] or "Testhuhn", time.time())
+    return state(session)
+
+
+@router.put("/raid")
+def save_raid(body: RaidRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["raid"].update(on=body.on, volume=body.volume))
+
+
+@router.post("/raid/test")
+def test_raid(session: str = Depends(token)) -> dict[str, Any]:
+    """A raid show with the channel's own name, as if 42 people came; without the bus."""
+    nothing_in_front()
+    raid_start(store(), store().settings()["channel"] or "Testraider", 42, "", time.time())
     return state(session)
 
 

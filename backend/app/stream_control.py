@@ -18,6 +18,7 @@ from .twitch_bot_ads import ad_report, ad_start, ad_stop
 from .twitch_bot_cinema import cinema_old_address, cinema_report, cinema_stop, silence
 from .twitch_bot_credits import credits_now
 from .twitch_bot_party import party_stop
+from .twitch_bot_raid import raid_stop
 from .twitch_bot_show import overlay
 from .twitch_bot_store import Store
 
@@ -75,6 +76,7 @@ def add_event(effect: str, duration: int, video: str | None = None, sound: str |
         try:
             party_stop(Store())
             cinema_stop(Store())
+            raid_stop(Store())
         except sqlite3.Error:
             pass   # stopping the effects matters more
     if effect in ("stop", "ad-stop"):

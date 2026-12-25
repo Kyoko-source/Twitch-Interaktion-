@@ -1,11 +1,23 @@
 "use strict";
-// Extras "Geburtstage", "Stille-Retter" and "Was war los?" (backend/app/twitch_bot_birthday.py, _quiet.py, _recap.py).
+// Extras "Raid-Show", "Geburtstage", "Stille-Retter" and "Was war los?" (backend/app/twitch_bot_raid.py, _birthday.py, _quiet.py, _recap.py).
 // Uses el, act, submit, pick, field, toggle, state ... from bot.js and extras.js.
 Object.assign(EXTRAS, {
+  raid: ["🚨", "Raid-Show", "40 Sekunden Eskalation mit dem Namen, wer euch raidet", () => (state.raid.on ? "An" : "Aus")],
   birthdays: ["🎂", "Geburtstage", "Torte im Stream für Geburtstagskinder", () => (state.birthdays.on ? `An · ${state.birthdays.people} eingetragen` : "Aus")],
   quiet: ["🤫", "Stille-Retter", "Ist der Chat ruhig, stellt der Bot eine Frage", () => (state.quiet.on ? `An · nach ${state.quiet.minutes} Min.` : "Aus")],
   recap: ["⏪", "Was war los?", "!verpasst hilft allen, die später kommen", () => (state.recap.on ? `An${state.recap.items.length ? ` · ${state.recap.items.length} gemerkt` : ""}` : "Aus")],
 });
+
+SUBPAGES.raid = () => {
+  const r = state.raid, save = (change) => submit("PUT", "raid", { on: r.on, volume: r.volume, ...change });
+  return [
+    el("p", { className: "soft" }, "Raidet euch jemand, gehört der Stream 40 Sekunden lang dem Raider: Alarm, Countdown, dann knallt der Name rein, mit Profilbild, Hühnern, Feuerwerk und eigener Musik, und es eskaliert bis Stufe 9000. Am Ende sagt sie ruhig Willkommen."),
+    el("div", { className: "card" }, el("div", { className: "row" }, toggle(r.on, "Raid-Show", () => save({ on: !r.on })), el("h2", { className: "grow flat" }, "Raid-Show"),
+      el("button", { className: "btn", disabled: r.busy, onclick: () => act("POST", "raid/test", undefined, "Die Raid-Show kommt gleich") }, r.busy ? "Läuft …" : "🚨 Ausprobieren")),
+      el("p", { className: "soft below" }, "Zum Ausprobieren kommt dein eigener Kanalname mit 42 Zuschauern. Sind die Hühner an, kommt nach der Show der Raid-Bus. Stoppen geht wie bei allen Effekten mit !stopp.")),
+    pick("Wie laut ist die Musik?", r.volume, [[40, "Leise"], [80, "Normal"], [100, "Laut"]], (volume) => save({ volume })),
+  ];
+};
 
 SUBPAGES.birthdays = () => {
   const b = state.birthdays;

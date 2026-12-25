@@ -30,10 +30,11 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
+from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import link as link_discord, unlink as unlink_discord, watch_discord
-from .twitch_bot_flock import Combo, Flock, emotes_in, protect, watch_flock, good_morning, good_night, zilla_start, zilla_stop
+from .twitch_bot_flock import Combo, Flock, bus as flock_bus, emotes_in, protect, watch_flock, good_morning, good_night, zilla_start, zilla_stop
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_quiet import Quiet
 from .twitch_bot_recap import raid_text, recap_add, recap_drop, recap_forget, recap_game, recap_text, star_text
@@ -861,9 +862,13 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             recap_add(commands.store, raid_text(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0)))
         elif (star := new_star(event)) and (not star[2] or commands.stats.public(star[2], star[0])):
             recap_add(commands.store, star_text(star[0], star[1]))
-        if settings["on"] and settings["flock"]["on"]:
+        flock_on = settings["on"] and settings["flock"]["on"]
+        if event.get("notice_type") == "raid" and settings["on"] and settings["raid"]["on"]:   # the raid show; the bus comes after it
+            r = event["raid"]
+            raid_start(commands.store, r.get("user_name") or "", int(r.get("viewer_count") or 0), r.get("profile_image_url") or "", time.time(), bus=flock_on)
+        if flock_on:
             thank(commands.store, settings["hats"], event)
-            if event.get("notice_type") == "raid":
+            if event.get("notice_type") == "raid" and not settings["raid"]["on"]:
                 commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
             elif settings["flock"]["star"] and (star := new_star(event)):
                 commands.flock.star(*star)
@@ -968,7 +973,8 @@ def watch_extras(store: Store) -> None:
             stream_control.add_event(found[0], found[1], sound=found[2])
     while True:
         problem = ""
-        for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time())):
+        for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time()),
+                     lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people))):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot
@@ -977,6 +983,13 @@ def watch_extras(store: Store) -> None:
             log(f"Kino, Timer oder Torte: {problem}")
         last = problem
         time.sleep(1)
+
+
+def raid_bus(store: Store, name: str, people: int) -> None:
+    """After the raid show: the chickens' raid bus, if they are still on."""
+    settings = store.settings()
+    if settings["on"] and settings["flock"]["on"]:
+        flock_bus(store, name, people, time.time())
 
 
 def keep(who: str) -> None:

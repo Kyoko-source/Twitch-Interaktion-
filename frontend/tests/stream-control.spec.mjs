@@ -41,6 +41,28 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a raid takes the whole picture with its own music, and leaves again", async ({ page }) => {
+    const errors = [], music = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("request", (r) => { if (r.url().endsWith("/audio/stream/raid.mp3")) music.push(r.url()); });
+    const fire = feed(page);
+    await page.goto("/stream/control");
+    await page.waitForTimeout(1200);
+    await expect(page.locator(".scRaid")).toHaveCount(0);
+    fire.board({ raid: { id: "r1", name: "Kollegin_<b>", people: 23, picture: "", volume: 80, age: 9.8 } });   // right at the drop: the name
+    await expect(page.locator(".scRaid")).toHaveCount(1, { timeout: 3000 });
+    await page.waitForTimeout(1500);
+    const lit = await page.locator(".scRaid").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4000) n += d[i] > 200; return n / (d.length / 4000); });
+    expect(lit).toBeGreaterThan(0.9);   // covers the stream
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/raid.png` });
+    expect(music).toEqual([], "joined after 4 s: no music that would not fit the picture");
+    fire.board({ raid: { id: "r2", name: "Zweite", people: 1, picture: "", volume: 80, age: 0 } });
+    await expect.poll(() => music.length, { timeout: 3000 }).toBeGreaterThan(0);
+    fire.board({});
+    await expect(page.locator(".scRaid")).toHaveCount(0, { timeout: 3000 });
+    expect(errors).toEqual([]);
+  });
+
   test("shows the counters of the bot in the chosen corner", async ({ page }) => {
     const fire = feed(page), tode = (value) => ({ name: "tode", label: "Tode", emoji: "💀", value });
     fire.board({ counters: [tode(3), { name: "siege", label: "Siege", emoji: "🏆", value: 12 }], corner: "unten-rechts" });

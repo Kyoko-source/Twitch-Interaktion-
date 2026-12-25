@@ -118,6 +118,26 @@ export class StreamAudio extends DerbyAudio {
     this.battleNow = { src, g };
   }
 
+  /** The raid show (RaidShow.jsx, tools/stream-sounds/raid.py): plays once from "at" seconds. Returns stop(). */
+  raidMusic({ at = 0, volume = 80 } = {}) {
+    let now = null, stopped = false;
+    if (!this.sfxOn || !this.ensure()) return () => {};
+    const asked = performance.now();
+    this.loadLoud("raid").then((buffer) => {
+      if (!buffer || stopped) return;
+      const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), start = at + (performance.now() - asked) / 1000;
+      if (start >= buffer.duration - 0.5) return;
+      src.buffer = buffer; g.gain.value = volume / 100;
+      src.connect(g).connect(this.fightBus()); src.start(0, Math.max(0, start));
+      src.onended = () => { src.disconnect(); g.disconnect(); };
+      now = { src, g };
+    });
+    return () => {
+      stopped = true;
+      if (now) { now.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); now.src.stop(this.ctx.currentTime + 0.9); now = null; }
+    };
+  }
+
   battleVolume(volume) { this.battleNow?.g.gain.setTargetAtTime(volume / 100, this.ctx.currentTime, 0.1); }
 
   battleEnd(fade = 0.12) {

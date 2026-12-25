@@ -12,6 +12,7 @@ import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
 import { HatHunt } from "./HatHunt.jsx";
+import { RaidShow } from "./RaidShow.jsx";
 import { Cake, Talk } from "./Together.jsx";
 import { GameVote, Trip } from "./Trip.jsx";
 import "./stream-control.css";
@@ -356,7 +357,7 @@ export function StreamControlOverlay() {
         const response = await fetch(`/api/stream-control${String(report) && `?${report}`}`, { cache: "no-store", signal: ctrl?.signal });
         if (response.ok) {
           const data = await response.json();
-          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, talk: data.talk, cake: data.cake, trip: data.trip, vote: data.vote, combo: data.combo, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
+          const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, talk: data.talk, cake: data.cake, trip: data.trip, vote: data.vote, combo: data.combo, raid: data.raid && { id: data.raid.id, name: data.raid.name, people: data.raid.people, picture: data.raid.picture, volume: data.raid.volume, at: Math.round((data.server_time - data.raid.age) * 10) / 10 }, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
@@ -426,7 +427,7 @@ export function StreamControlOverlay() {
     setLayers([]);
     play({ id: `sample-${moved.n}`, effect, duration: 5 });
   }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema) || Boolean(board.raid);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -446,7 +447,8 @@ export function StreamControlOverlay() {
     if (muted) return undefined;
     const load = () => { if (adOn.current === null) loadFilms(VIDEOS.map((v) => v.file)); };
     const first = setTimeout(load, 5000), again = setInterval(load, 120000);
-    return () => { clearTimeout(first); clearInterval(again); stopLoading(); };
+    const raid = setTimeout(() => fetch("/audio/stream/raid.mp3").catch(() => {}), 20000);   // so the raid music is there at once
+    return () => { clearTimeout(first); clearInterval(again); clearTimeout(raid); stopLoading(); };
   }, [muted]);
 
   const counters = sample && !board.counters.length ? SAMPLE.counters : board.counters;
@@ -474,6 +476,7 @@ export function StreamControlOverlay() {
       <canvas ref={ground} className="scFlock" aria-hidden="true" />
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
+      {board.raid && !sample && !cinema && !ad && <RaidShow key={board.raid.id} raid={board.raid} serverNow={serverNow} audio={audio} muted={muted} />}
       {board.cake && !sample && !cinema && !ad && <Cake key={board.cake.id} name={board.cake.name} onStart={() => { audio.ensure(); audio.fx("birthday"); play({ id: `cake-${board.cake.id}`, effect: "confetti-cannon" }); }} />}
       {board.trip && !sample && !cinema && !ad && <Trip key={board.trip.id} trip={board.trip} onStart={() => { audio.ensure(); audio.fx("cluck"); }} onFind={() => audio.fx("pop")} />}
       {board.vote && !sample && !cinema && !ad && <GameVote key={board.vote.id} vote={board.vote} onStart={() => { audio.ensure(); play({ id: `vote-${board.vote.id}`, effect: "confetti-cannon" }); }} />}
