@@ -66,6 +66,11 @@ def zombies_hear(store: Store, name: str, text: str, now: float) -> str:
     return store.edit("chaos", shoot)
 
 
+def zombies_now(store: Store, now: float) -> dict[str, Any] | None:
+    show = running(store.get("chaos"), now)
+    return {"id": show["id"], "game": zombies.on_stream(show["game"], now - show["at"])} if show and show["kind"] == "zombies" else None
+
+
 def chaos_start(store: Store, kind: str, now: float) -> bool:
     """False if something else is still running."""
     if kind in CAMERA and giant_busy(store, now):

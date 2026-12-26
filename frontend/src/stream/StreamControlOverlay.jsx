@@ -348,7 +348,6 @@ export function StreamControlOverlay() {
   useEffect(() => {
     let timer = 0, alive = true;
     const poll = async () => {
-      let pause = 1000;
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const abort = setTimeout(() => ctrl?.abort(), 4000);
       try {
@@ -365,7 +364,6 @@ export function StreamControlOverlay() {
             const { age, ...show } = data.chaos;
             if (chaosZero.current.id !== show.id) chaosZero.current = { id: show.id, zero: performance.now() - age * 1000 };
             next.chaos = show;
-            if (show.kind === "zombies") pause = 250;   // the chat shoots, that must not come late
           }
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
@@ -387,7 +385,7 @@ export function StreamControlOverlay() {
         }
       } catch { /* keep polling */ }
       clearTimeout(abort);
-      if (alive) timer = setTimeout(poll, pause);
+      if (alive) timer = setTimeout(poll, 1000);
     };
     poll();
     return () => { alive = false; clearTimeout(timer); };

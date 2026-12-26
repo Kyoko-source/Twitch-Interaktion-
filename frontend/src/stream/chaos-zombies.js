@@ -2,7 +2,7 @@
 // backend/app/twitch_bot_zombies.py; "game" comes anew with every poll (update), everything in between is worked out here.
 import { H, W, clamp, dice, mix, part, soft, text } from "./chaos-base.js";
 
-const START = 4.5, STOP = 64.5, LENGTH = 76.5, CX = W / 2, SKY = 400, TAU = Math.PI * 2, CRITICAL = 35, MAGAZINE = 12;
+const START = 4.5, STOP = 64.5, LENGTH = 76.5, CX = W / 2, SKY = 400, TAU = Math.PI * 2, CRITICAL = 35, HOLD = 4, MAGAZINE = 12;
 const HUD = "Consolas, 'Courier New', monospace", INK = "#0d130c";
 // from so many kills on: name, colour, light, sound
 const GUNS = [[0, "LASERPISTOLE", "#ff3b3b", "#ffd0c0", "laser"], [7, "DOPPELLASER", "#2dff8a", "#e0ffee", "laser2"], [16, "PLASMAWERFER", "#c04dff", "#f6e0ff", "plasma"], [28, "BLITZKANONE", "#35c8ff", "#ffffff", "bolt"]];
@@ -16,9 +16,25 @@ export class Zombies {
     this.update(show);
   }
 
-  update(show) { if (show.game) this.game = show.game; }
+  /** Two lines bring the game, the slower one must not turn it back. */
+  update({ game }) { if (game && (game.t ?? 0) >= (this.game.t ?? 0)) this.game = game; }
 
-  begin(audio, t) { this.audio = audio; return audio.showMusic("zombies", { at: t, volume: 62 }); }
+  begin(audio, t, id) {
+    this.audio = audio; const stop = audio.showMusic("zombies", { at: t, volume: 62 });
+    let alive = true, seen = "";
+    const listen = async () => {   // the server answers in the moment somebody shoots
+      while (alive) {
+        const asked = performance.now(), frames = this.frames || 0, ctrl = new AbortController(), late = setTimeout(() => ctrl.abort(), 4000);
+        try {
+          const answer = await fetch(`/api/stream-control/zombies?seen=${seen}&fps=${this.fps || 0}`, { cache: "no-store", signal: ctrl.signal }), data = answer.ok ? await answer.json() : null;
+          if (alive && data?.id === id) { seen = data.seen; this.update(data); } else await new Promise((go) => { setTimeout(go, 500); });
+        } catch { await new Promise((go) => { setTimeout(go, 500); }); }
+        clearTimeout(late); const took = performance.now() - asked; if (took > 400) this.fps = Math.round(((this.frames || 0) - frames) / took * 1000);
+      }
+    };
+    listen();
+    return () => { alive = false; stop(); };
+  }
   play(name) { this.audio?.fx(name); }
 
   // ---- What happened since the last picture ----
@@ -27,7 +43,7 @@ export class Zombies {
 
   think(t) {
     const g = this.game, count = {};
-    for (const [n, at, name, points] of g.hits) {
+    for (const [n, at, name, points, late] of g.hits) {
       count[n] = (count[n] || 0) + 1; const key = `${n}:${count[n]}`;
       if (this.shots.has(key)) continue;
       const z = g.zombies.find((one) => one.n === n), old = t - at > 3;   // the overlay was loaded in the middle
@@ -36,7 +52,7 @@ export class Zombies {
       if (dead && z.kind !== "kit") this.kills += 1;
       this.combo = when - (this.comboAt ?? -9) < 3.5 ? this.combo + 1 : 1; this.comboAt = when;
       this.fired += 1; const level = GUNS.reduce((best, [from], i) => (this.kills > from || from === 0 ? i : best), 0);
-      if (!old) this.effects.push({ what: "shot", at: when, z, dead, name, points, level: this.gun, combo: this.combo, seed: n * 7 + count[n] });
+      if (!old) this.effects.push({ what: "shot", at: when, z, dead, name, points, late, level: this.gun, combo: this.combo, seed: n * 7 + count[n] });
       if (level > this.gun) { this.gun = level; this.gunAt = old ? -9 : when + 0.35; }
       if (this.fired >= MAGAZINE) { this.fired = 0; this.reload = when + 0.25; }
     }
@@ -68,7 +84,7 @@ export class Zombies {
     const end = this.game.over, p = clamp(((end === null ? t : Math.min(t, end)) - z.at) / z.walk), depth = 1 + 9 * (1 - p) ** 1.8, big = (760 / depth) * SIZE[z.kind];
     if (z.kind === "kit") { const y = mix(-200, 620, soft(p * 1.4)), x = CX + z.x * 480 + Math.sin(t * 1.6) * 70; return { x, y, big: 230, p, head: y - 210, chest: [x, y - 40] }; }
     const wild = z.kind === "runner" ? Math.sin(t * 2.4 + z.n) * 90 * (1 - p) : Math.sin(t * 0.9 + z.n) * 24;
-    const x = CX + z.x * mix(790, 640, p) + wild, y = SKY + 60 + 700 / depth + (p > 0.9 ? (p - 0.9) * 1300 : 0);
+    const x = CX + z.x * mix(790, 640, p) + wild, y = SKY + 60 + 700 / depth + (p > 0.9 ? (p - 0.9) * 1300 : 0) - (p >= 1 ? Math.abs(Math.sin(t * 9 + z.n)) * 26 : 0);
     return { x, y, big, p, head: y - big, chest: [x, y - big * 0.68] };
   }
 
@@ -155,10 +171,11 @@ export class Zombies {
       const w = c.measureText(word).width + 36, h = size * 1.35, tall = z.kind === "boss" ? 70 : 0, x = clamp(m.x, w / 2 + 12, W - w / 2 - 12); let y = clamp(m.head - h * 0.75, tall ? 215 : 150, 800);
       for (let i = 0; i < 12; i += 1) { const hit = taken.find((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 6 && Math.abs(o.y - y) < (o.h + h) / 2 + 6); if (!hit) break; y = hit.y - (hit.h + h) / 2 - 8; }
       if (y < 110) y = 110;
-      taken.push({ x, y: y - tall / 2, w, h: h + tall }); const hot = m.p > 0.78 && z.kind !== "kit";
+      taken.push({ x, y: y - tall / 2, w, h: h + tall }); const hot = m.p > 0.78 && z.kind !== "kit", held = z.kind === "kit" ? 0 : (t - z.at - z.walk) / HOLD;
       const before = this.heights.get(z.n); y = before === undefined ? y : before + (y - before) * 0.25; this.heights.set(z.n, y);
       c.save(); c.globalAlpha = part(t, z.at, z.at + 0.5); c.fillStyle = hot ? "rgba(120,8,8,0.92)" : "rgba(6,10,8,0.88)"; c.strokeStyle = hot ? "#ffdd55" : EDGE[z.kind]; c.lineWidth = 5; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2, y - h / 2, w, h, 12) : c.rect(x - w / 2, y - h / 2, w, h); c.fill(); c.stroke();
       text(c, word, x, y + 2, size, { font: HUD, edge: null, color: z.kind === "kit" ? "#8dffb0" : "#fff" });
+      if (held > 0) { c.fillStyle = "#2a0002"; c.fillRect(x - w / 2, y + h / 2 + 26, w, 16); c.fillStyle = "#ffdd55"; c.fillRect(x - w / 2, y + h / 2 + 26, w * clamp(1 - held), 16); }   // so long until it bites
       if (z.words.length > 1) { text(c, "BOSS KEVIN", x, y - h / 2 - 28, 34, { color: "#ff5a4d" }); for (let i = 0; i < z.words.length; i += 1) { c.fillStyle = i < hits ? "#444" : "#ff3b3b"; c.fillRect(x - z.words.length * 26 + i * 52 + 3, y + h / 2 + 8, 46, 12); } }
       c.restore();
     }
@@ -199,7 +216,7 @@ export class Zombies {
           c.restore();
         }
         if (e.name && age < 1.5) { const k = part(age, 0, 0.12); c.save(); c.globalAlpha = 1 - part(age, 1.1, 1.5); const heal = e.z.kind === "kit", tx = clamp(x, 220, W - 220), ty = clamp(y + Math.max(64, m.big * 0.3) - age * 22, 300, 800);   // below, so that no word is covered
-          text(c, e.name, tx, ty, 46 * k, { color: heal ? "#8dffb0" : light }); text(c, heal ? "+30 LEBEN" : `+${e.points}${e.combo > 2 ? `   ${e.combo}er-KOMBO!` : ""}`, tx, ty + 44, 34 * k, { color: "#ffe25f" }); c.restore(); }
+          text(c, e.name, tx, ty, 46 * k, { color: heal ? "#8dffb0" : light }); text(c, heal ? "+30 LEBEN" : `${e.late ? "GERADE NOCH! " : ""}+${e.points}${e.combo > 2 ? `   ${e.combo}er-KOMBO!` : ""}`, tx, ty + 44, 34 * k, { color: "#ffe25f" }); c.restore(); }
       } else if (e.what === "miss" && age < 1.4) {
         const x = 560 + dice(e.seed) * 700, y = 640 + dice(e.seed + 5) * 110 - age * 40; c.save(); c.globalAlpha = 1 - part(age, 1, 1.4); text(c, `„${e.word}“`, x, y, 40, { color: "#c9ced8", most: 600 }); text(c, `${e.name}: knapp daneben!`, x, y + 42, 32, { color: "#ff9d5c", most: 700 }); c.restore();
       } else if (e.what === "bite" && age < 1) {   // claws over the picture
@@ -270,7 +287,7 @@ export class Zombies {
   }
 
   draw(c, t) {
-    this.think(t); this.world(c, t);
+    this.frames = (this.frames || 0) + 1; this.think(t); this.world(c, t);
     this.shake *= 0.88; c.save(); if (this.shake > 0.5) c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     this.everybody(c, t); this.fire(c, t); this.weapon(c, t); c.restore();
     this.alarm(c, t); this.hud(c, t); this.words(c, t); this.result(c, t);

@@ -3,6 +3,7 @@ admin area; a full-screen OBS browser source (/stream/control) polls the public 
 each new event once. The feed only carries what is visible on stream anyway."""
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import time
 from typing import Any
@@ -15,7 +16,7 @@ from . import ratelimit
 from .auth import require_admin
 from .economy import economy
 from .twitch_bot_ads import ad_report, ad_start, ad_stop
-from .twitch_bot_chaos import camera_now, camera_report, chaos_stop
+from .twitch_bot_chaos import camera_now, camera_report, chaos_stop, zombies_now
 from .twitch_bot_cinema import cinema_old_address, cinema_report, cinema_stop, silence
 from .twitch_bot_credits import credits_now
 from .twitch_bot_giant import giant_now
@@ -134,6 +135,26 @@ def feed(response: Response, played: int = 0, ad: int = 0, ad_over: int = 0, cin
         rows = db.execute("SELECT * FROM stream_events WHERE created >= ? ORDER BY id DESC LIMIT 40", (now - FEED_WINDOW,)).fetchall()
         last = db.execute("SELECT COALESCE(MAX(id), 0) FROM stream_events").fetchone()[0]
     return {"server_time": now, "last_id": last, "events": [row(r) for r in reversed(rows)], **board()}
+
+
+@router.get("/api/stream-control/zombies")
+async def zombie_game(response: Response, seen: str = "", fps: int = 0) -> dict[str, Any]:
+    """The zombie attack for the overlay: answers as soon as somebody has shot, bitten or come, so that shots do not wait for the
+    next poll. seen: the state the overlay knows; fps: how smooth it runs there, only for the server log."""
+    response.headers["Cache-Control"] = "no-store"
+    store, until = Store(), time.monotonic() + 1
+    while True:
+        try:
+            now = await asyncio.to_thread(zombies_now, store, time.time())
+        except sqlite3.Error:
+            now = None
+        if not now:
+            return {"game": None}
+        game = now["game"]
+        state = "-".join(str(n) for n in (len(game["zombies"]), len(game["hits"]), len(game["misses"]), len(game["bites"]), game["hp"], int(game["over"] is not None)))
+        if state != seen or time.monotonic() > until:
+            return {**now, "seen": state}
+        await asyncio.sleep(0.04)
 
 
 @router.get("/api/stream-control/ad")

@@ -80,21 +80,28 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
-  test("zombies: the overlay asks more often, shoots, bites and shows the result", async ({ page }) => {
-    const errors = [], polls = [];
+  test("zombies: a shot arrives at once, then bites and the result", async ({ page }) => {
+    const errors = [], waiting = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("request", (r) => { if (r.url().endsWith("/api/stream-control")) polls.push(Date.now()); });
     const fire = feed(page), show = page.locator('.scChaos[data-kind="zombies"]');
     const lit = (x, y, w, h) => show.evaluate((c, [x, y, w, h]) => { const d = c.getContext("2d").getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 40) n += d[i + 3] > 215 && d[i] > 150; return n / (d.length / 40); }, [x, y, w, h]);
     const zombies = [{ n: 0, kind: "walker", words: ["Gehirn"], at: 5, walk: 17, x: 0 }, { n: 1, kind: "boss", words: ["Kevin", "geh"], at: 6, walk: 20, x: 0.5 }, { n: 2, kind: "hen", words: ["Ei"], at: 6, walk: 15, x: -0.6 }, { n: 3, kind: "kit", words: ["Pflaster"], at: 8, walk: 12, x: -0.2 }];
     const game = { zombies, hits: [], misses: [], bites: [], hp: 100, over: null, won: false, best: 3 }, at = Date.now() - 14000;
-    const send = (more) => { Object.assign(game, more); fire.board({ chaos: { id: "z1", kind: "zombies", age: (Date.now() - at) / 1000, game } }); };
-    await page.goto("/stream/control"); send({}); await expect(show).toHaveCount(1, { timeout: 3000 });
-    const before = polls.length; await page.waitForTimeout(1500); expect(polls.length - before).toBeGreaterThanOrEqual(4);
-    send({ hits: [[0, 15.6, "Mia<b>", 60], [1, 15.7, "Ben", 100]], misses: [[15.8, "Lisa", "Pflastr"]], bites: [[2, 15.9]], hp: 30 });
+    const now = () => (Date.now() - at) / 1000;
+    const send = (more) => { Object.assign(game, more, { t: now() }); while (waiting.length) waiting.pop()(); };   // the fast line only
+    await page.route("**/api/stream-control/zombies*", async (route) => {
+      if (!route.request().url().includes("seen=&")) await Promise.race([new Promise((go) => { waiting.push(go); }), new Promise((go) => { setTimeout(go, 1000); })]);
+      await route.fulfill({ json: { id: "z1", seen: "x", game: { ...game, t: now() } } }).catch(() => {});
+    });
+    fire.board({ chaos: { id: "z1", kind: "zombies", age: now(), game: { ...game, hits: [], t: 14 } } }); await page.goto("/stream/control"); await expect(show).toHaveCount(1, { timeout: 3000 });
+    await page.waitForTimeout(1200);
+    const red = (x) => lit(x, 380, 260, 260), calm = await red(830), shotAt = Date.now(); send({ hits: [[0, now(), "Mia<b>", 60]] });
+    await expect.poll(() => red(830), { timeout: 1500, intervals: [15] }).toBeGreaterThan(calm + 0.02); const took = Date.now() - shotAt; console.log("Treffer bis Schuss:", took, "ms"); expect(took).toBeLessThan(700);
+    await page.waitForTimeout(1300);   // a slow, older answer of the normal poll must not bring the zombie back
+    send({ hits: [...game.hits, [1, now(), "Ben", 100, "late"]], misses: [[now(), "Lisa", "Pflastr"]], bites: [[2, now()]], hp: 30 });
     await page.waitForTimeout(700); if (SHOTS) await page.screenshot({ path: `${SHOTS}/zombies.png` });
-    await expect.poll(() => lit(0, 300, 60, 400), { timeout: 3000 }).toBeGreaterThan(0.2);   // red alarm at the edge
-    send({ hits: [...game.hits, [1, 17, "Ben", 100], [3, 17.1, "Mia<b>", 80]], hp: 0, over: (Date.now() - at) / 1000 });
+    await expect.poll(() => lit(0, 300, 24, 400), { timeout: 3000, intervals: [60] }).toBeGreaterThan(0.2);   // red alarm at the edge
+    send({ hits: [...game.hits, [1, now(), "Ben", 100], [3, now(), "Mia<b>", 80]], hp: 0, over: now() });
     await page.waitForTimeout(3600); expect(await lit(500, 190, 900, 130)).toBeGreaterThan(0.1); if (SHOTS) await page.screenshot({ path: `${SHOTS}/zombies-ende.png` });
     fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 }); expect(errors).toEqual([]);
   });

@@ -1,11 +1,17 @@
 """The zombie attack: who bites, who is shot, and what counts as "without a mistake"."""
+import asyncio
+import copy
 import random
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app import twitch_bot, twitch_bot_chaos as chaos, twitch_bot_zombies as Z
+from fastapi import Response
+
+from app import stream_control, twitch_bot, twitch_bot_chaos as chaos, twitch_bot_zombies as Z
 from app.twitch_bot_show import overlay
 from app.twitch_bot_store import Store
 
@@ -19,11 +25,11 @@ class RuleTests(unittest.TestCase):
         return {**Z.begin(), "zombies": list(zombies)}
 
     def test_without_a_mistake(self):
-        for text in ("Gehirn", "gehirn", " GEHIRN ", "gehirn \U000e0000", "Gehirn\u200b"):
+        for text in ("Gehirn", "gehirn", " GEHIRN ", "gehirn \U000e0000", "Gehirn\u200b", "gehirn#", "Gehirn!!"):
             game = self.game(zombie()); self.assertEqual(Z.shoot(game, "Mia", text, 8), "hit", text); self.assertEqual(Z.kills(game), 1)
         for text in ("Gehrin", "Gehirm", "Gehir", "Gehiirn"):
             game = self.game(zombie()); self.assertEqual(Z.shoot(game, "Mia", text, 8), "miss", text); self.assertEqual((Z.kills(game), len(game["misses"])), (0, 1))
-        for text in ("Gehirn!!", "das Gehirn", "hallo", "", "x" * 500):
+        for text in ("das Gehirn", "hallo", "", "x" * 500, "###"):
             self.assertEqual(Z.shoot(self.game(zombie()), "Mia", text, 8), "", text)
         for text in ("Kettensäge", "kettensaege", "Kettensa\u0308ge"):
             self.assertEqual(Z.shoot(self.game(zombie(word="Kettensäge")), "Mia", text, 8), "hit", text)
@@ -31,8 +37,19 @@ class RuleTests(unittest.TestCase):
     def test_too_early_and_too_late(self):
         game = self.game(zombie())
         self.assertEqual(Z.shoot(game, "Mia", "Gehirn", 4), "", "not there yet")
-        self.assertEqual(Z.shoot(game, "Mia", "Gehirn", 15.1), "", "has already bitten")
-        self.assertEqual((game["hp"], game["bites"]), (88, [[0, 15.0]]))
+        Z.settle(game, 18.9); self.assertEqual((game["hp"], game["bites"]), (100, []), "stands at the glass first")
+        Z.settle(game, 19.1); self.assertEqual((game["hp"], game["bites"]), (85, [[0, 19.0]]))
+        late = copy.deepcopy(game); self.assertEqual(Z.shoot(late, "Mia", "Gehirn", 22), "hit", "was written in time")
+        self.assertEqual((late["hp"], late["bites"], Z.kills(late)), (100, [], 1)); self.assertEqual(Z.shoot(late, "Ben", "Gehirn", 22), "")
+        self.assertEqual(Z.shoot(game, "Mia", "Gehirn", 23.5), "", "too late"); self.assertEqual(game["hp"], 85)
+
+    def test_several_words_at_once(self):
+        def three(): return self.game(zombie(0), zombie(1, "Keks"), zombie(2, ["Kevin", "geh", "nach", "Hause"], "boss"))
+        game = three(); self.assertEqual(Z.shoot(game, "Mia", "keks gehirn", 8), "hit"); self.assertEqual(Z.kills(game), 2)
+        self.assertEqual(Z.shoot(game, "Mia", "Kevin geh nach Hause!", 8), "hit"); self.assertEqual(Z.kills(game), 3)
+        game = three(); self.assertEqual(Z.shoot(game, "Mia", "mein Keks", 8), ""); self.assertEqual(game["hits"], [], "a sentence is no shot")
+
+    def test_once(self):
         game = self.game(zombie()); Z.shoot(game, "Mia", "Gehirn", 8)
         self.assertEqual(Z.shoot(game, "Ben", "Gehirn", 8.1), "", "only once"); Z.settle(game, 40); self.assertEqual(game["hp"], 100)
 
@@ -86,9 +103,19 @@ class StreamTests(unittest.TestCase):
         self.assertIsNone(self.show()); self.assertEqual(chaos.chaos_state(self.store, self.now)["zombies"], 1)
         self.assertTrue(chaos.chaos_start(self.store, "zombies", self.now)); self.assertEqual(self.show()["game"]["best"], 1)
 
+    def test_the_fast_line(self):
+        ask = lambda seen="": asyncio.run(stream_control.zombie_game(Response(), seen))
+        with patch.object(stream_control, "Store", lambda: self.store):
+            self.assertEqual(ask(), {"game": None}); chaos.chaos_start(self.store, "zombies", self.now)
+            self.store.edit("chaos", lambda c: c["show"]["game"]["zombies"].append(zombie())); self.now += 8
+            first = ask(); self.assertEqual((first["seen"], first["game"]["t"], first["id"]), ("1-0-0-0-100-0", 8.0, self.show()["id"]))
+            shot = threading.Timer(0.3, lambda: self.write("mia", "gehirn")); shot.start(); began = time.monotonic(); second = ask(first["seen"]); took = time.monotonic() - began; shot.join()
+            self.assertEqual(second["seen"], "1-1-0-0-100-0"); self.assertTrue(0.25 < took < 0.7, took)
+            began = time.monotonic(); self.assertEqual(ask(second["seen"])["seen"], second["seen"]); self.assertLess(time.monotonic() - began, 1.5)
+
     def test_a_bite_shows_between_two_steps(self):
         chaos.chaos_start(self.store, "zombies", self.now); self.store.edit("chaos", lambda c: c["show"]["game"]["zombies"].append(zombie()))
-        self.now += 15.2; self.assertEqual(self.show()["game"]["hp"], 88); chaos.chaos_stop(self.store); self.assertIsNone(self.show())
+        self.now += 19.2; self.assertEqual(self.show()["game"]["hp"], 85); chaos.chaos_stop(self.store); self.assertIsNone(self.show())
         self.write("mia", "Gehirn"); self.assertIsNone(self.show())
 
 

@@ -153,6 +153,8 @@ class Commands:
     def message(self, message: dict[str, Any]) -> None:
         """Every chat message, command or not."""
         settings = self.store.settings()
+        if settings["on"] and message["login"].lower() not in BOTS and zombies_hear(self.store, message["name"], message["text"], time.time()):
+            self.stats.add("command", "Zombie-Wort")   # first of all, every moment counts
         self.stats.message(message["user"], message["login"], message["name"])
         self.stats.add("bits", n=message.get("bits", 0))
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
@@ -160,8 +162,6 @@ class Commands:
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
-        if settings["on"] and message["login"].lower() not in BOTS and zombies_hear(self.store, message["name"], message["text"], time.time()):
-            self.stats.add("command", "Zombie-Wort")
         self.quiet.heard(message)
         if settings["on"] and settings["birthdays"]["on"]:
             self.celebrate(message["user"], message["login"], message["name"])

@@ -2,7 +2,8 @@
 
 The game lies in the show of twitch_bot_chaos.py ("game"), all times are seconds since it began. The bot adds zombies once a
 second (as many as the chat can handle) and hears the words; the picture is frontend/src/stream/chaos-zombies.js.
-Zombies need long for their way, because viewers see the stream some seconds late."""
+Zombies need long for their way, because viewers see the stream some seconds late. For the same reason they stand at the glass
+for HOLD seconds before they bite, and a word that comes up to LATE seconds after the bite still counts and heals it."""
 from __future__ import annotations
 
 import copy
@@ -14,7 +15,8 @@ START, STOP, END = 4.5, 64.5, 12.0   # the attack begins, is over, time for the 
 LENGTH = STOP + END
 LAST, BOSS = 55.0, 43.0              # no new zombies after this; the boss comes
 LIFE, HEAL = 100, 30
-KINDS = {"walker": (18.0, 12), "runner": (13.0, 10), "hen": (15.0, 8), "brute": (21.0, 22), "boss": (21.0, 45), "kit": (12.0, 0)}   # seconds of the way, damage
+HOLD, LATE = 4.0, 4.0                # HOLD as in chaos-zombies.js
+KINDS = {"walker": (17.0, 15), "runner": (13.0, 13), "hen": (15.0, 11), "brute": (20.0, 25), "boss": (20.0, 50), "kit": (12.0, 0)}   # seconds of the way, damage
 
 SHORT = ("Hirn Ei Huhn Grab Biss Blut Gift Axt Maul Zahn Mond Nacht Angst Knall Bumm Matsch Keks Pizza Wurst Kaffee Skill Lag Noob Combo Loot Boss Level Panik Alarm "
          "Rotz Pups Sumpf Geist Gruft Sarg Schrei Kralle Socke Hose Toast Gurke Banane Kuchen Nudel Pommes Ketchup Stinker Flucht Finger Knochen Augen Nase Bauch").split()
@@ -41,7 +43,8 @@ def plain(text: str) -> str:
     seen = "".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c) not in ("Cf", "Cn", "Co", "Cc"))
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue")):
         seen = seen.casefold().replace(a, b)
-    return " ".join(seen.split())
+    words = ("".join(c if c.isalnum() else " " for c in word).split() for word in seen.split())   # a # from the Enter key is no mistake
+    return " ".join(part for word in words for part in word)
 
 
 def alive(game: dict[str, Any]) -> list[dict[str, Any]]:
@@ -54,7 +57,7 @@ def settle(game: dict[str, Any], t: float) -> None:
     if game["over"] is not None:
         return
     for z in sorted(alive(game), key=lambda z: z["at"] + z["walk"]):
-        there = z["at"] + z["walk"]
+        there = z["at"] + z["walk"] + (HOLD if z["kind"] != "kit" else 0)
         if there > min(t, STOP):
             break
         game["bites"].append([z["n"], round(there, 2)])
@@ -107,24 +110,47 @@ def near(a: str, b: str) -> bool:
 
 
 def shoot(game: dict[str, Any], name: str, text: str, t: float) -> str:
-    """A message of the chat: "hit", "miss" (nearly right) or ""."""
+    """A message of the chat: "hit", "miss" (nearly right) or "". Several words in one message are several shots."""
     settle(game, t)
     said = plain(text)
-    if game["over"] is not None or not said or len(said) > 40:
+    if game["over"] is not None or not said or len(said) > 120:
         return ""
-    there = sorted((z for z in alive(game) if z["at"] <= t), key=lambda z: z["at"] + z["walk"])
-    words = [(z, z["words"][sum(hit[0] == z["n"] for hit in game["hits"])]) for z in there]
-    for z, word in words:
-        if plain(word) == said:
-            game["hits"].append([z["n"], round(t, 2), name, 10 * len(word) * (2 if z["kind"] == "boss" else 1)])
-            if z["kind"] == "kit":
-                game["hp"] = min(LIFE, game["hp"] + HEAL)
+    if one(game, name, said, t):
+        return "hit"
+    tokens = said.split()
+    if 1 < len(tokens) <= 8:   # only if every single one is right, so that normal sentences do not shoot
+        test = copy.deepcopy(game)
+        if all(one(test, name, token, t) for token in tokens):
+            game.update(test)
             return "hit"
-    for _, word in words:
+    for _, word in targets(game, t):
         if len(said) >= 4 and near(plain(word), said) and len(game["misses"]) < 60:
             game["misses"].append([round(t, 2), name, text.strip()[:30]])
             return "miss"
     return ""
+
+
+def targets(game: dict[str, Any], t: float) -> list[tuple[dict[str, Any], str]]:
+    """The word over everybody who is there, the nearest one first."""
+    there = sorted((z for z in alive(game) if z["at"] <= t), key=lambda z: z["at"] + z["walk"])
+    return [(z, z["words"][sum(hit[0] == z["n"] for hit in game["hits"])]) for z in there]
+
+
+def one(game: dict[str, Any], name: str, said: str, t: float) -> bool:
+    for z, word in targets(game, t):
+        if plain(word) == said:
+            game["hits"].append([z["n"], round(t, 2), name, 10 * len(word) * (2 if z["kind"] == "boss" else 1)])
+            if z["kind"] == "kit":
+                game["hp"] = min(LIFE, game["hp"] + HEAL)
+            return True
+    for bite in game["bites"]:   # it was written in time, but the stream and Twitch are slow
+        z = next(z for z in game["zombies"] if z["n"] == bite[0])
+        if t <= bite[1] + LATE and len(z["words"]) == 1 and z["kind"] != "kit" and plain(z["words"][0]) == said:
+            game["bites"].remove(bite)
+            game["hp"] = min(LIFE, game["hp"] + KINDS[z["kind"]][1])
+            game["hits"].append([z["n"], round(t, 2), name, 10 * len(said), "late"])
+            return True
+    return False
 
 
 def step(game: dict[str, Any], t: float, dice: random.Random) -> None:
@@ -140,4 +166,5 @@ def kills(game: dict[str, Any]) -> int:
 def on_stream(game: dict[str, Any], t: float) -> dict[str, Any]:
     fresh = copy.deepcopy(game)   # the bot steps only once a second
     settle(fresh, t)
+    fresh["t"] = round(t, 2)
     return fresh
