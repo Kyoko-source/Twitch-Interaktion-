@@ -50,8 +50,8 @@ class ChaosTests(unittest.TestCase):
 
     def test_every_fate_exists(self):
         for what, text, _ in chaos.FATES:
-            self.assertTrue(what in ("!nothing", "!crash", "!end", "!giant", "!theft", "!pinball", "!clean") or what in twitch_bot.WORDS, what)
-        for what in ("!crash", "!end", "!clean"):
+            self.assertTrue(what in ("!nothing", "!crash", "!end", "!giant", "!theft", "!pinball", "!clean", "!popups") or what in twitch_bot.WORDS, what)
+        for what in ("!crash", "!end", "!clean", "!popups"):
             self.start("button"); self.press(what); self.step(chaos.REVEAL)
             self.assertEqual(self.show()["kind"], what[1:]); self.now += 60
         self.assertEqual(self.fired, [])

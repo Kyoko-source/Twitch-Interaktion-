@@ -1,4 +1,4 @@
-"""Chaos on stream: chickens steal the facecam, pinball with it, a chicken cleans the screen, a fake crash, and a red button
+"""Chaos on stream: chickens steal the facecam, pinball with it, a chicken cleans the screen, advert windows, a fake crash, and a red button
 that nobody may press (!drücken).
 
 One show at a time, kept under "chaos" in the store. The pictures are frontend/src/stream/chaos-scene.js.
@@ -19,7 +19,7 @@ from .twitch_bot_giant import giant_busy, giant_start
 from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL}   # seconds, as in chaos-scene.js
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0}   # seconds, as in chaos-scene.js
 CAMERA = ("theft", "pinball")   # these need the control program
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
@@ -32,7 +32,8 @@ W, H, FLOOR, HEN = 1920.0, 1080.0, 1066.0, 112.0   # as in chaos-scene.js; HEN: 
 FATES = [("konfetti", "Konfetti!", 3), ("feuerwerk", "Feuerwerk!", 3), ("huehner", "Hühner-Invasion!", 3), ("eier", "Eierregen!", 2), ("geldregen", "Alle werden reich!", 2),
          ("disco", "Disco!", 2), ("horror", "Oh nein. Horror.", 2), ("riss", "Der Bildschirm ist kaputt!", 2), ("schwindel", "Alles dreht sich!", 1),
          ("!nothing", "Es passiert … nichts.", 2), ("!crash", "Uups. Systemfehler.", 3), ("!end", "Weltuntergang!", 3),
-         ("!giant", "Riesen-Marelle!", 3), ("!theft", "Hühner klauen Marelle!", 3), ("!pinball", "Marelle-Flipper!", 3), ("!clean", "Frühjahrsputz!", 3)]
+         ("!giant", "Riesen-Marelle!", 3), ("!theft", "Hühner klauen Marelle!", 3), ("!pinball", "Marelle-Flipper!", 3), ("!clean", "Frühjahrsputz!", 3),
+         ("!popups", "Eine kurze Werbung!", 3)]
 
 
 def running(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:

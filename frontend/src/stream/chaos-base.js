@@ -1,4 +1,4 @@
-// What all pictures of the chaos on stream are drawn with (chaos-scene.js, chaos-pinball.js, chaos-clean.js).
+// What all pictures of the chaos on stream are drawn with (chaos-scene.js, chaos-pinball.js, chaos-clean.js, chaos-popups.js).
 export const W = 1920, H = 1080;
 export const FLOOR = 1066, TAU = Math.PI * 2;   // FLOOR and the height of the chickens as in twitch_bot_chaos.py
 export const FONT = "Inter, 'Segoe UI', system-ui, sans-serif";

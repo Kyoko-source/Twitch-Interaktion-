@@ -46,12 +46,13 @@ function camCards(version) {
   ];
 }
 
-EXTRAS.chaos = ["🌪️", "Chaos", "Flipper, Putzhuhn, Roter Knopf und mehr", () => (state.chaos.now ? "Läuft" : "Bereit")];
+EXTRAS.chaos = ["🌪️", "Chaos", "Pop-ups, Flipper, Putzhuhn, Roter Knopf und mehr", () => (state.chaos.now ? "Läuft" : "Bereit")];
 
 // [what, emoji, name, message, description]; also on the Streamdeck
 const CHAOS = [
   ["button", "🔴", "Roter Knopf", "Der Knopf kommt. Bloß nicht drücken!", "Ein großer Knopf erscheint, auf dem NICHT DRÜCKEN steht. Wer zuerst !drücken schreibt, steht groß im Bild, und dann passiert etwas Zufälliges: von Konfetti bis Weltuntergang. Drückt eine Minute lang niemand, verschwindet er wieder."],
   ["crash", "💻", "Fake-Absturz", "Oh nein, Marelle.exe stürzt ab", "Ein blauer Bildschirm sagt: Marelle.exe funktioniert nicht mehr. Dann klopft es, und ein Huhn pickt sich von innen durch. Das dauert 15 Sekunden."],
+  ["popups", "🪟", "Werbe-Pop-ups", "Eine kurze Werbung", "Alte Internet-Fenster ploppen auf: „Heiße Hennen in deiner Nähe!“ Ein Huhn klickt sie genervt weg, aber für jedes kommen zwei neue, bis der Bildschirm voll ist und ihm der Kragen platzt. Das dauert 21 Sekunden."],
   ["pinball", "🎰", "Marelle-Flipper", "Marelle wird abgeschossen", "Die Facecam ist die Kugel. Sie knallt gegen Pilze aus Eiern und sammelt Punkte, unten schießen zwei Hühner sie wieder hoch. Am Ende steht der Highscore da. Das dauert 22 Sekunden."],
   ["clean", "🧽", "Putzhuhn", "Das Putzhuhn kommt", "Ein Huhn putzt den Bildschirm von innen, haucht dagegen, malt ein Herz und rutscht quietschend ab. Das dauert 17 Sekunden."],
   ["theft", "🐔", "Hühner klauen Marelle", "Die Hühner schleichen sich an", "Vier Hühner tragen die Facecam quer über den Bildschirm, streiten sich und lassen sie fallen. Danach hängen sie Marelle wieder gerade hin. Das dauert 20 Sekunden."],

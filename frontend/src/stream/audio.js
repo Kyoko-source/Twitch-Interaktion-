@@ -239,6 +239,7 @@ export class StreamAudio extends DerbyAudio {
       case "peck": if (this.ctx.currentTime > (this.pecked || 0)) { this.pecked = this.ctx.currentTime + 0.05; this.burst({ freq: rand(1600, 2600), q: 4, gain: 0.5, dur: 0.03 }); } break;
       case "burp": { const t = this.ctx.currentTime; for (const [f, at, d] of [[92, 0, 0.75], [128, 0.3, 0.4], [74, 0.62, 0.55]]) this.tone(f, t + at, d, { type: "sawtooth", gain: 0.3, cutoff: 750, vibrato: 14 }); this.burst({ freq: 300, q: 1.5, gain: 0.5, dur: 0.6, rate: 0.5 }); break; }
       case "bumper": { const f = [660, 784, 988][Math.floor(Math.random() * 3)]; this.sweep(f, f * 1.5, 0.16, { type: "square", gain: 0.07 }); this.sweep(f * 2, f * 2, 0.3, { gain: 0.12 }); this.burst({ freq: 1800, gain: 0.3, dur: 0.03 }); break; }
+      case "ding": this.sweep(523, 523, 0.35, { type: "triangle", gain: 0.2 }); this.sweep(784, 784, 0.45, { type: "triangle", gain: 0.14, delay: 0.02 }); break;
       case "flipper": this.burst({ freq: 260, type: "lowpass", gain: 0.9, dur: 0.07 }); this.burst({ freq: 2200, gain: 0.3, dur: 0.02 }); break;
       case "wipe": this.sweep(1150, 1750, 0.16, { gain: 0.09 }); this.sweep(1750, 1300, 0.12, { gain: 0.07, delay: 0.16 }); this.burst({ freq: 1400, q: 0.6, gain: 0.12, dur: 0.25 }); break;
       case "breath": this.burst({ freq: 700, q: 0.5, gain: 0.7, dur: 1.1, rate: 0.5 }); break;
