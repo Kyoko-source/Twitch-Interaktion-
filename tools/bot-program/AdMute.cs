@@ -12,16 +12,18 @@ using System.Web.Script.Serialization;
 
 class AdMute : IDisposable
 {
-    const string Overlay = "/stream/control";
+    public const string Overlay = "/stream/control";
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 1000 };
     readonly ManualResetEvent stop = new ManualResetEvent(false);
     readonly string url, file;   // file: what we muted, so that it comes back even after a crash
     readonly Thread thread;
+    readonly Giant giant;        // hears about its button here, so that only one of us asks the server
     string done = "";            // the advert that is already taken care of
     DateTime until = DateTime.MinValue;
 
-    public AdMute(string url, string folder)
+    public AdMute(string url, string folder, Giant giant)
     {
+        this.giant = giant;
         this.url = url;
         file = Path.Combine(folder, "stumm.json");
         try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch (NotSupportedException) { }
@@ -81,6 +83,7 @@ class AdMute : IDisposable
                 Dictionary<string, object> all = json.DeserializeObject(text.ReadToEnd()) as Dictionary<string, object>;
                 if (all == null || !all.ContainsKey("ad")) return false;
                 ad = all["ad"] as Dictionary<string, object>;
+                giant.Go(Streamlabs.Text(all, "giant"));
                 return true;
             }
         }

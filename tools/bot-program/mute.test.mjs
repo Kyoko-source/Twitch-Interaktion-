@@ -16,11 +16,11 @@ async function until(check, what) { for (let i = 0; i < 80; i += 1) { if (check(
 
 fs.writeFileSync(path.join(dir, "Main.cs"), `using System; static class T { static void Main(string[] a) {
   Console.OutputEncoding = System.Text.Encoding.UTF8;
-  AdMute m = new AdMute(a[0], a[1]); string line;
+  AdMute m = new AdMute(a[0], a[1], new Giant(a[1])); string line;
   while ((line = Console.ReadLine()) != null) Console.WriteLine(Streamlabs.Answer(line) ?? m.Answer(line) ?? "null");
   m.Dispose(); } }`);
 const net4 = `${process.env.WINDIR}\\Microsoft.NET\\Framework64\\v4.0.30319`, exe = path.join(dir, "t.exe");
-execFileSync(`${net4}\\csc.exe`, ["/nologo", "/codepage:65001", `/out:${exe}`, "/r:System.dll", "/r:System.Core.dll", "/r:System.Web.Extensions.dll", path.join(here, "Streamlabs.cs"), path.join(here, "AdMute.cs"), path.join(dir, "Main.cs")], { stdio: "inherit" });
+execFileSync(`${net4}\\csc.exe`, ["/nologo", "/codepage:65001", `/out:${exe}`, "/r:System.dll", "/r:System.Core.dll", "/r:System.Web.Extensions.dll", path.join(here, "Streamlabs.cs"), path.join(here, "AdMute.cs"), path.join(here, "Giant.cs"), path.join(dir, "Main.cs")], { stdio: "inherit" });
 
 let sources;
 const fresh = (reroute = true) => { sources = {

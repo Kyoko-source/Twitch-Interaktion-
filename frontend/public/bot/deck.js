@@ -14,7 +14,7 @@ function paint(id, color) {
 
 const colorPick = (now, choose) => [el("label", {}, "Farbe"), el("div", { className: "colors", role: "group", "aria-label": "Farbe" },
   Object.entries(COLORS).map(([id, label]) => el("button", { id: `color-${id}`, className: `color c-${id || "keine"}`, title: label, "aria-label": label, "aria-pressed": String(id === now), onclick: () => { choose(id); render(); } })))];
-// 1: scenes, 2: also own buttons, 3: also mutes Streamlabs during an advert, 4: also volumes
+// 1: scenes, 2: also own buttons, 3: also mutes Streamlabs during an advert, 4: also volumes, 5: also the huge facecam (giant.js)
 const deckReady = (version = 1) => window.streamdeck >= version && Boolean(window.chrome?.webview);
 const tellDeck = (message) => window.chrome.webview.postMessage(message);
 const closeForm = () => { deck.form = null; render(); };
@@ -45,6 +45,7 @@ window.chrome?.webview?.addEventListener("message", ({ data }) => {
   if (!data?.deck) return;
   queueMicrotask(() => remote.heard?.());   // after the lines below
   if ("mute" in data) { hearMute(data); return; }
+  if ("cam" in data) { hearCam(data); return; }
   if ("sounds" in data || "leveled" in data) { hearSounds(data); return; }
   if ("buttons" in data || "picked" in data || "error" in data) { hearButtons(data); return; }
   if (!deck.on || !("active" in data || "problem" in data)) return;

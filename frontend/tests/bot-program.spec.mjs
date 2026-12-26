@@ -36,7 +36,7 @@ async function server(page) {
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, zilla: true, zilla_minutes: 90, zilla_seconds: 9, zilla_music: 60, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
-    raid: { on: true, volume: 80, busy: false },
+    raid: { on: true, volume: 80, busy: false }, giant: { busy: false },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
@@ -96,6 +96,7 @@ async function server(page) {
     if (path === "quiet/ask") state.quiet.asking = true;
     if (path === "birthdays/test") state.birthdays.cake = true;
     if (path === "raid") Object.assign(state.raid, body);
+    if (path === "giant") state.giant.busy = true;
     if (path === "raid/test") state.raid.busy = true;
     if (path === "recap/notes") state.recap.items.unshift({ id: "x", at: 950, text: body.text, note: true });
     if (path === "combo/reset") state.combo.best = {};
@@ -1044,6 +1045,37 @@ test("bot program: raid show", async ({ page }) => {
   await page.getByRole("switch", { name: "Raid-Show" }).click();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/raid-show.png`, fullPage: true });
   expect(calls).toEqual([["PUT", "raid", { on: true, volume: 100 }], ["POST", "raid/test", null], ["PUT", "raid", { on: false, volume: 100 }]]);
+  expect(errors).toEqual([]);
+});
+
+test("bot program: huge facecam", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  const { calls } = await server(page);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.addInitScript(() => {
+    localStorage.setItem("bot.session", "geheim");
+    if (location.search === "?alt") return;
+    const heard = []; let chosen = ""; window.streamdeck = 5; window.asked = [];
+    Object.defineProperty(window, "chrome", { value: { webview: { addEventListener: (_, f) => heard.push(f), postMessage: (ask) => setTimeout(() => {
+      if (ask.deck !== "cam") return;
+      if ("choose" in ask) { chosen = ask.choose; window.asked.push(chosen); }
+      heard.forEach((f) => f({ data: { deck: true, cam: "ready", chosen, cams: [{ id: "a", name: "Facecam <b>" }, { id: "b", name: "Capture Card" }] } }));
+    }, 10) } } });
+  });
+  await page.goto("/bot/index.html");
+  await page.locator("#nav-extras").click();
+  await page.locator("#extra-giant").click();
+  await expect(page.getByRole("status").filter({ hasText: "Bereit" })).toBeVisible();
+  await expect(button("Automatisch")).toHaveAttribute("aria-pressed", "true");
+  await button("Facecam <b>").click(); await expect(button("Facecam <b>")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.asked)).toEqual(["a"]);
+  await page.locator("#giant-go").click(); await expect(page.locator("#giant-go")).toBeDisabled();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/giant.png`, fullPage: true });
+  expect(calls).toEqual([["POST", "giant", null]]);
+  await page.goto("/bot/index.html?alt");   // old program or browser: the button works, and it says what the streaming PC needs
+  await page.locator("#nav-extras").click(); await page.locator("#extra-giant").click();
+  await expect(page.locator("#giant-go")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

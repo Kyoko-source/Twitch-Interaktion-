@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Fyokos Handlanger")]
 [assembly: AssemblyProduct("Fyokos Handlanger")]
 [assembly: AssemblyDescription("Steuerung für den Twitch-Bot")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 static class Program
 {
@@ -146,14 +146,15 @@ class BotWindow : Form
         // The page "Streamdeck": scenes and volumes of Streamlabs on this PC and the user's own buttons.
         DeckButtons buttons = new DeckButtons(this, Path.GetDirectoryName(data));
         // Mutes everything else in Streamlabs while an advert is on stream.
-        AdMute mute = new AdMute("https://" + Host + "/api/stream-control/ad", Path.GetDirectoryName(data));
-        FormClosed += delegate { mute.Dispose(); };
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 4;");
+        Giant giant = new Giant(Path.GetDirectoryName(data));   // the huge facecam
+        AdMute mute = new AdMute("https://" + Host + "/api/stream-control/ad", Path.GetDirectoryName(data), giant);
+        FormClosed += delegate { mute.Dispose(); giant.Dispose(); };
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 5;");
         web.WebMessageReceived += async delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
         {
             if (!a.Source.StartsWith(Home, StringComparison.Ordinal)) return;
             string ask = a.WebMessageAsJson;
-            string answer = await Task.Run(delegate { return Streamlabs.Answer(ask) ?? mute.Answer(ask); });
+            string answer = await Task.Run(delegate { return Streamlabs.Answer(ask) ?? mute.Answer(ask) ?? giant.Answer(ask); });
             if (IsDisposed) return;
             if (answer == null) answer = buttons.Answer(ask);   // back on the window's thread, it may open dialogs
             if (answer != null && !IsDisposed) web.PostWebMessageAsJson(answer);

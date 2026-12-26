@@ -1,5 +1,5 @@
 // Talks to Streamlabs Desktop on this PC through its named pipe "slobs" (on by default, no password).
-// The page may look at the scenes and switch between them, look at the volumes and change them, nothing else. AdMute.cs uses the same way in.
+// The page may look at the scenes and switch between them, look at the volumes and change them, nothing else. AdMute.cs and Giant.cs use the same way in.
 using System;
 using System.Collections.Generic;
 using System.IO;
