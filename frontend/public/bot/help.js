@@ -13,7 +13,8 @@ function commandList() {
     ["✨ Effekte und Sounds", [
       ["!effekte", "Zeigt die Namen aller Effekte.", effects === "mods" ? "mods" : "alle"], ["!sounds", "Zeigt die Namen aller Sounds.", effects === "mods" ? "mods" : "alle"],
       ["!sound NAME", "Spielt einen Sound. Der Anfang vom Namen reicht.", effects],
-      ["!party", "Startet die Party. Auch mit Länge: !party 90 oder !party 2m", s.party.who]]],
+      ["!party", "Startet die Party. Auch mit Länge: !party 90 oder !party 2m", s.party.who],
+      ["!drücken", "Drückt den roten Knopf, wenn er im Stream erscheint. Was dann passiert, weiß niemand.", "alle"]]],
     ["🎵 Musik und Vorlesen", [
       ["!song", "Sagt, welches Lied gerade läuft.", "alle", songs], ["!song TITEL", "Wünscht ein Lied.", s.songs.who, songs],
       ["!tts TEXT", "Eine Stimme liest den Text im Stream vor.", s.tts.who, !s.tts.on && "Vorlesen ist aus"]]],

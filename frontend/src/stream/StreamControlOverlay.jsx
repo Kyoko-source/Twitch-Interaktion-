@@ -8,6 +8,7 @@ import { BY_ID, VIDEOS, soundFile } from "./effects.js";
 import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
+import { ChaosShow } from "./ChaosShow.jsx";
 import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
@@ -201,6 +202,7 @@ export function StreamControlOverlay() {
   const [beam, setBeam] = useState(null);
   const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train", "swat" or "zilla"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
+  const chaosZero = useRef({ id: "", zero: 0 });
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
   const lastId = useRef(null);
@@ -358,6 +360,11 @@ export function StreamControlOverlay() {
         if (response.ok) {
           const data = await response.json();
           const next = { counters: data.counters || [], corner: data.corner || "oben-links", clip: data.clip || {}, song: data.song, goal: data.goal, raffle: data.raffle, talk: data.talk, cake: data.cake, trip: data.trip, vote: data.vote, combo: data.combo, raid: data.raid && { id: data.raid.id, name: data.raid.name, people: data.raid.people, picture: data.raid.picture, volume: data.raid.volume, at: Math.round((data.server_time - data.raid.age) * 10) / 10 }, hunt: data.hunt && { ...data.hunt, left: Math.ceil(data.hunt.left) }, clock: data.clock, cinema: data.cinema, party: data.party && { ...PARTY, ...data.party, left: data.party.left }, sizes: data.sizes || {} };
+          if (data.chaos) {   // the camera moves with it, so it needs the exact time, not serverNow()
+            const { age, ...show } = data.chaos;
+            if (chaosZero.current.id !== show.id) chaosZero.current = { id: show.id, zero: performance.now() - age * 1000 };
+            next.chaos = show;
+          }
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
@@ -427,7 +434,7 @@ export function StreamControlOverlay() {
     setLayers([]);
     play({ id: `sample-${moved.n}`, effect, duration: 5 });
   }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema) || Boolean(board.raid);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema) || Boolean(board.raid) || Boolean(board.chaos);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -477,6 +484,7 @@ export function StreamControlOverlay() {
       <canvas ref={canvas} className="scCanvas" aria-hidden="true" />
       {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
       {board.raid && !sample && !cinema && !ad && <RaidShow key={board.raid.id} raid={board.raid} serverNow={serverNow} audio={audio} muted={muted} />}
+      {board.chaos && !board.raid && !sample && !cinema && !ad && <ChaosShow key={board.chaos.id} show={board.chaos} zero={chaosZero.current.zero} audio={audio} />}
       {board.cake && !sample && !cinema && !ad && <Cake key={board.cake.id} name={board.cake.name} onStart={() => { audio.ensure(); audio.fx("birthday"); play({ id: `cake-${board.cake.id}`, effect: "confetti-cannon" }); }} />}
       {board.trip && !sample && !cinema && !ad && <Trip key={board.trip.id} trip={board.trip} onStart={() => { audio.ensure(); audio.fx("cluck"); }} onFind={() => audio.fx("pop")} />}
       {board.vote && !sample && !cinema && !ad && <GameVote key={board.vote.id} vote={board.vote} onStart={() => { audio.ensure(); play({ id: `vote-${board.vote.id}`, effect: "confetti-cannon" }); }} />}

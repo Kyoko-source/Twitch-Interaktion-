@@ -75,7 +75,7 @@ class AdMute : IDisposable
         ad = null;
         try
         {
-            HttpWebRequest ask = (HttpWebRequest)WebRequest.Create(url);
+            HttpWebRequest ask = (HttpWebRequest)WebRequest.Create(url + giant.Query);
             ask.Timeout = ask.ReadWriteTimeout = 4000;
             using (WebResponse answer = ask.GetResponse())
             using (StreamReader text = new StreamReader(answer.GetResponseStream(), Encoding.UTF8))
@@ -84,6 +84,8 @@ class AdMute : IDisposable
                 if (all == null || !all.ContainsKey("ad")) return false;
                 ad = all["ad"] as Dictionary<string, object>;
                 giant.Go(Streamlabs.Text(all, "giant"));
+                object camera;
+                giant.Camera(all.TryGetValue("camera", out camera) ? camera as Dictionary<string, object> : null);
                 return true;
             }
         }

@@ -63,6 +63,23 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("chaos: every show appears in time, draws, and leaves when it is stopped", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), show = page.locator(".scChaos");
+    const lit = () => show.evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 400) n += d[i] > 200; return n / (d.length / 400); });
+    const way = Array.from({ length: 401 }, (_, i) => [0.88 - i * 0.001, 0.17 + i * 0.001, 0, 1]);
+    await page.goto("/stream/control");
+    for (const [kind, age, least, most] of [["crash", 2, 0.99, 1], ["crash", 15.5, 0, 0.1], ["button", 2, 0.03, 0.5], ["pressed", 2, 0.03, 1], ["end", 8, 0.99, 1], ["theft", 5, 0.005, 0.2], ["brave", 0.5, 0.005, 0.2]]) {
+      fire.board({ chaos: { id: `${kind}${age}`, kind, age, name: "Mia<b>", text: "Konfetti!", home: [0.88, 0.17, 0.19, 0.23], rate: 20, way } });
+      await expect(page.locator(`.scChaos[data-kind="${kind}"]`)).toHaveCount(1, { timeout: 3000 });
+      await expect.poll(lit, { timeout: 3000 }).toBeGreaterThanOrEqual(least);
+      expect(await lit()).toBeLessThanOrEqual(most);
+      fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
+    }
+    expect(errors).toEqual([]);
+  });
+
   test("shows the counters of the bot in the chosen corner", async ({ page }) => {
     const fire = feed(page), tode = (value) => ({ name: "tode", label: "Tode", emoji: "💀", value });
     fire.board({ counters: [tode(3), { name: "siege", label: "Siege", emoji: "🏆", value: 12 }], corner: "unten-rechts" });

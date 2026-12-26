@@ -14,6 +14,7 @@ from .twitch_bot_hats import hunt_on_stream, worn
 from .twitch_bot_party import on_stream
 from .twitch_bot_spotify import SongProblem, Spotify, uris
 from .twitch_bot_birthday import cake_on_stream
+from .twitch_bot_chaos import chaos_on_stream
 from .twitch_bot_raid import raid_on_stream
 from .twitch_bot_trips import trip_on_stream
 from .twitch_bot_vote import vote_on_stream
@@ -202,7 +203,7 @@ def overlay(store: Store) -> dict[str, Any]:
                               "combo": combo_on_stream(combo, s["combo"], now), "flock": flock_on_stream(flock, s["flock"], now, song if song and now - song["at"] < FRESH else None,
                                                                                                        worn(store, flock.get("birds", {})) if hats else None),
                               "cinema": cinema_on_stream(cinema), "clock": clock_on_stream(clock, s["clock"], now), "cake": cake_on_stream(cake, now), "talk": talk_on_stream(talk, now),
-                              "trip": trip_on_stream(trip, now), "vote": vote_on_stream(vote, now), "raid": raid_on_stream(raid, s["raid"], now)}
+                              "trip": trip_on_stream(trip, now), "vote": vote_on_stream(vote, now), "raid": raid_on_stream(raid, s["raid"], now), "chaos": chaos_on_stream(store.get("chaos"), now)}
     if s["songs"]["show"] and song and now - song["at"] < FRESH:
         answer["song"] = {**{k: song[k] for k in ("title", "artist", "cover", "by")}, "corner": s["songs"]["corner"]}
     if s["goal"]["on"]:

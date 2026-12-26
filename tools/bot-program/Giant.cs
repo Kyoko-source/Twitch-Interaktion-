@@ -1,10 +1,13 @@
 // "Riesen Marelle": the facecam fills the whole picture for a moment, turns around twice and goes back to its place.
 // The button is in the page (Extras); the server passes it on and AdMute.cs, which asks there every second, calls Go().
+// Camera(): the server moves the camera along any way it likes (twitch_bot_chaos.py, chickens steal it). It first wants to know
+// where the camera is (Query goes along with the next question), then it sends the whole way and when it begins.
 // Only through placeAfter/setParent/setTransform of Streamlabs: its setNodesOrder breaks the scene when called from outside.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -18,8 +21,16 @@ class Giant : IDisposable
     readonly ManualResetEvent stop = new ManualResetEvent(false);
     readonly string file, choice;   // file: where the camera belongs, so that it goes back even after a crash
     readonly Thread thread;
-    string last = "";
+    string last = "", asked = "", moved = "";
+    volatile bool show;          // the button of the huge camera
+    volatile string scout = "", wanted = "", query = "";
+    volatile Way way;
     int refused;
+
+    class Way { public string Id; public double[][] Places; public double Rate, Late; public Stopwatch Clock; }
+
+    /// <summary>Goes along with the next question to the server.</summary>
+    public string Query { get { return query; } }
 
     public Giant(string folder)
     {
@@ -35,6 +46,34 @@ class Giant : IDisposable
     {
         if (string.IsNullOrEmpty(id) || id == last) return;
         last = id;
+        show = true;
+        go.Set();
+    }
+
+    /// <summary>{"id"}: where is the camera? {"id", "in", "rate", "way": [[x, y, degrees, size], ...]}: move it. Null: nothing (any more).</summary>
+    public void Camera(Dictionary<string, object> camera)
+    {
+        string id = Streamlabs.Text(camera, "id");
+        wanted = id;   // the show was stopped: the camera goes home at once
+        if (id == "") { query = ""; return; }
+        object found;
+        object[] places = camera.TryGetValue("way", out found) ? found as object[] : null;
+        if (places == null)
+        {
+            if (id == asked) return;
+            asked = id; scout = id;
+        }
+        else
+        {
+            query = "";
+            if (id == moved || places.Length < 2) return;
+            moved = id;
+            Way next = new Way();
+            next.Id = id; next.Rate = Number(camera, "rate"); next.Late = -Number(camera, "in"); next.Clock = Stopwatch.StartNew();
+            next.Places = Array.ConvertAll(places, delegate(object place) { return Array.ConvertAll((object[])place, delegate(object n) { return Convert.ToDouble(n); }); });
+            if (next.Rate <= 0 || Array.Exists(next.Places, delegate(double[] p) { return p.Length != 4; })) return;
+            way = next;
+        }
         go.Set();
     }
 
@@ -49,13 +88,17 @@ class Giant : IDisposable
         WaitHandle[] wait = { stop, go };
         while (true)
         {
-            int what = WaitHandle.WaitAny(wait, 1000);
-            if (what == 0) break;
+            if (WaitHandle.WaitAny(wait, 1000) == 0) break;
             try
             {
-                if (!Streamlabs.Open()) continue;
+                if (!Streamlabs.Open()) { show = false; scout = ""; way = null; continue; }
                 if (File.Exists(file)) Restore();
-                if (what == 1 && !File.Exists(file)) Show();
+                if (File.Exists(file)) continue;
+                string id = scout;
+                Way path = way;
+                if (id != "") { scout = ""; Report(id); }
+                if (path != null) { way = null; Follow(path); }
+                if (show) { show = false; Show(); }
             }
             catch (Exception) { /* Streamlabs busy or closing: the camera is put back in a second */ }
         }
@@ -65,7 +108,7 @@ class Giant : IDisposable
 
     class Spot
     {
-        public string Id, Scene, Resource, Source, Display, Parent, After;
+        public string Id, Scene, Resource, Source, Display, Parent, After, Overlay = "";
         public Dictionary<string, object> Transform;
         public double Width, Height, X, Y, ScaleX, ScaleY, Rotation, MiddleX, MiddleY, Big, ScreenX, ScreenY;
     }
@@ -97,31 +140,33 @@ class Giant : IDisposable
     static bool IsCam(Dictionary<string, object> source) { return Streamlabs.Text(source, "type") == "dshow_input"; }
 
     /// <summary>Only the PC that streams has the overlay; the camera of a moderator at home stays as it is.</summary>
-    bool HasOverlay(NamedPipeClientStream pipe, Dictionary<string, Dictionary<string, object>> sources)
+    string Overlay(NamedPipeClientStream pipe, Dictionary<string, Dictionary<string, object>> sources)
     {
         foreach (string id in sources.Keys)
         {
             if (Streamlabs.Text(sources[id], "type") != "browser_source") continue;
             Dictionary<string, object> settings = Ask(pipe, "Source[" + json.Serialize(id) + "]", "getSettings") as Dictionary<string, object>;
-            if (Streamlabs.Text(settings, "url").IndexOf(AdMute.Overlay, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (Streamlabs.Text(settings, "url").IndexOf(AdMute.Overlay, StringComparison.OrdinalIgnoreCase) >= 0) return id;
         }
-        return false;
+        return "";
     }
 
     /// <summary>All visible cameras of a scene, also in the scenes inside it.</summary>
-    void Look(NamedPipeClientStream pipe, string scene, Dictionary<string, Dictionary<string, object>> sources, HashSet<string> seen, List<Spot> spots)
+    void Look(NamedPipeClientStream pipe, string scene, Dictionary<string, Dictionary<string, object>> sources, HashSet<string> seen, List<Spot> spots, string overlay)
     {
         if (scene == "" || !seen.Add(scene)) return;
         Dictionary<string, string> before = new Dictionary<string, string>();   // the last node so far in every folder
+        string over = "";
         foreach (Dictionary<string, object> node in Streamlabs.List(Ask(pipe, "Scene[" + json.Serialize(scene) + "]", "getNodes")))
         {
             string id = Streamlabs.Text(node, "id"), parent = Streamlabs.Text(node, "parentId"), after;
             before.TryGetValue(parent, out after);
             before[parent] = id;
+            if (overlay != "" && over == "" && Streamlabs.Text(node, "sourceId") == overlay) over = id;
             object visible;
             Dictionary<string, object> source;
             if (!sources.TryGetValue(Streamlabs.Text(node, "sourceId"), out source) || !node.TryGetValue("visible", out visible) || !true.Equals(visible)) continue;
-            if (Streamlabs.Text(source, "type") == "scene") Look(pipe, Streamlabs.Text(node, "sourceId"), sources, seen, spots);
+            if (Streamlabs.Text(source, "type") == "scene") Look(pipe, Streamlabs.Text(node, "sourceId"), sources, seen, spots, overlay);
             if (!IsCam(source)) continue;
             Dictionary<string, object> transform = Part(node, "transform"), crop = Part(transform, "crop"), scale = Part(transform, "scale"), position = Part(transform, "position");
             Spot spot = new Spot();
@@ -136,6 +181,7 @@ class Giant : IDisposable
             spot.Rotation = Number(transform, "rotation");
             if (spot.Resource != "" && spot.Width > 0 && spot.Height > 0 && spot.ScaleX != 0 && spot.ScaleY != 0) spots.Add(spot);
         }
+        foreach (Spot spot in spots) if (spot.Scene == scene) spot.Overlay = over;
     }
 
     string Chosen()
@@ -144,10 +190,10 @@ class Giant : IDisposable
     }
 
     /// <summary>The facecam in the scene that is live: the chosen one, otherwise the one that sounds like a face.</summary>
-    List<Spot> Find(NamedPipeClientStream pipe, Dictionary<string, Dictionary<string, object>> sources)
+    List<Spot> Find(NamedPipeClientStream pipe, Dictionary<string, Dictionary<string, object>> sources, string overlay)
     {
         List<Spot> spots = new List<Spot>();
-        Look(pipe, Ask(pipe, "ScenesService", "activeSceneId") as string ?? "", sources, new HashSet<string>(), spots);
+        Look(pipe, Ask(pipe, "ScenesService", "activeSceneId") as string ?? "", sources, new HashSet<string>(), spots, overlay);
         string cam = Chosen();
         if (cam == "" || !sources.ContainsKey(cam))
         {
@@ -168,43 +214,102 @@ class Giant : IDisposable
         return spots;
     }
 
+    /// <summary>The camera on stream with everything about its place; empty if this is not the streaming PC or it is not to be seen.</summary>
+    List<Spot> Ready(NamedPipeClientStream pipe)
+    {
+        Dictionary<string, Dictionary<string, object>> sources = Sources(pipe);
+        string overlay = Overlay(pipe, sources);
+        if (overlay == "") return new List<Spot>();
+        List<Spot> spots = Find(pipe, sources, overlay);
+        Dictionary<string, object> screens = null;
+        try { screens = Ask(pipe, "VideoSettingsService", "baseResolutions") as Dictionary<string, object>; }
+        catch (Streamlabs.Refused) { /* another version of Streamlabs: the usual sizes */ }
+        foreach (Spot spot in spots)
+        {
+            Dictionary<string, object> screen = Part(screens, spot.Display);
+            bool upright = spot.Display == "vertical";
+            spot.ScreenX = Number(screen, "baseWidth"); spot.ScreenY = Number(screen, "baseHeight");
+            if (spot.ScreenX <= 0 || spot.ScreenY <= 0) { spot.ScreenX = upright ? 720 : 1920; spot.ScreenY = upright ? 1280 : 1080; }
+            spot.Big = Math.Max(spot.ScreenX / spot.Width, spot.ScreenY / spot.Height);
+            double[] middle = Middle(spot.Width * spot.ScaleX, spot.Height * spot.ScaleY, spot.Rotation);
+            spot.MiddleX = spot.X + middle[0]; spot.MiddleY = spot.Y + middle[1];
+        }
+        return spots;
+    }
+
+    /// <summary>Remembers where they belong, moves them (false: enough), and puts them back.</summary>
+    void Perform(NamedPipeClientStream pipe, List<Spot> spots, bool front, Func<bool> move)
+    {
+        List<object> saved = new List<object>();
+        foreach (Spot spot in spots)
+        {
+            Dictionary<string, object> one = new Dictionary<string, object>();
+            one["resource"] = spot.Resource; one["parent"] = spot.Parent; one["after"] = spot.After; one["transform"] = spot.Transform;
+            saved.Add(one);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        File.WriteAllText(file, json.Serialize(saved));
+        refused = 0;
+        try
+        {
+            foreach (Spot spot in spots) Ask(pipe, spot.Resource, "placeAfter", front ? "" : spot.Overlay);   // after nothing: in front of everything
+            while (!stop.WaitOne(8) && move()) { }
+        }
+        catch (Streamlabs.Refused) { /* the camera was deleted meanwhile */ }
+        Restore();
+    }
+
     void Show()
     {
         using (NamedPipeClientStream pipe = Streamlabs.Connect())
         {
-            Dictionary<string, Dictionary<string, object>> sources = Sources(pipe);
-            if (!HasOverlay(pipe, sources)) return;
-            List<Spot> spots = Find(pipe, sources);
+            List<Spot> spots = Ready(pipe);
             if (spots.Count == 0) return;
-            Dictionary<string, object> screens = null;
-            try { screens = Ask(pipe, "VideoSettingsService", "baseResolutions") as Dictionary<string, object>; }
-            catch (Streamlabs.Refused) { /* another version of Streamlabs: the usual sizes */ }
-            List<object> saved = new List<object>();
-            foreach (Spot spot in spots)
+            Stopwatch clock = Stopwatch.StartNew();
+            Perform(pipe, spots, true, delegate
             {
-                Dictionary<string, object> screen = Part(screens, spot.Display), one = new Dictionary<string, object>();
-                bool upright = spot.Display == "vertical";
-                spot.ScreenX = Number(screen, "baseWidth"); spot.ScreenY = Number(screen, "baseHeight");
-                if (spot.ScreenX <= 0 || spot.ScreenY <= 0) { spot.ScreenX = upright ? 720 : 1920; spot.ScreenY = upright ? 1280 : 1080; }
-                spot.Big = Math.Max(spot.ScreenX / spot.Width, spot.ScreenY / spot.Height);
-                double[] middle = Middle(spot.Width * spot.ScaleX, spot.Height * spot.ScaleY, spot.Rotation);
-                spot.MiddleX = spot.X + middle[0]; spot.MiddleY = spot.Y + middle[1];
-                one["resource"] = spot.Resource; one["parent"] = spot.Parent; one["after"] = spot.After; one["transform"] = spot.Transform;
-                saved.Add(one);
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(file));
-            File.WriteAllText(file, json.Serialize(saved));
-            refused = 0;
-            try
-            {
-                foreach (Spot spot in spots) Ask(pipe, spot.Resource, "placeAfter", "");   // after nothing: in front of everything
-                Stopwatch clock = Stopwatch.StartNew();
-                for (double at; (at = clock.Elapsed.TotalSeconds) < End && !stop.WaitOne(8);)
-                    foreach (Spot spot in spots) Draw(pipe, spot, at);
-            }
-            catch (Streamlabs.Refused) { /* the camera was deleted meanwhile */ }
+                double at = clock.Elapsed.TotalSeconds;
+                if (at >= End) return false;
+                foreach (Spot spot in spots) Draw(pipe, spot, at);
+                return true;
+            });
         }
-        Restore();
+    }
+
+    /// <summary>The overlay lies over the normal picture, so only the camera there, not its upright twin.</summary>
+    List<Spot> One(NamedPipeClientStream pipe)
+    {
+        List<Spot> spots = Ready(pipe);
+        Spot one = spots.Find(delegate(Spot s) { return s.Display == "horizontal"; }) ?? (spots.Count > 0 ? spots[0] : null);
+        return one == null ? new List<Spot>() : new List<Spot> { one };
+    }
+
+    void Report(string id)
+    {
+        using (NamedPipeClientStream pipe = Streamlabs.Connect())
+            foreach (Spot s in One(pipe))
+                query = string.Format(CultureInfo.InvariantCulture, "?cam={0},{1:0.#####},{2:0.#####},{3:0.#####},{4:0.#####}", id, s.MiddleX / s.ScreenX, s.MiddleY / s.ScreenY,
+                    s.Width * Math.Abs(s.ScaleX) / s.ScreenX, s.Height * Math.Abs(s.ScaleY) / s.ScreenY);
+    }
+
+    void Follow(Way path)
+    {
+        using (NamedPipeClientStream pipe = Streamlabs.Connect())
+        {
+            List<Spot> spots = One(pipe);
+            if (spots.Count == 0) return;
+            Spot s = spots[0];
+            Perform(pipe, spots, false, delegate
+            {
+                double at = (path.Clock.Elapsed.TotalSeconds + path.Late) * path.Rate;
+                if (wanted != path.Id || at >= path.Places.Length - 1) return false;
+                if (at < 0) return true;
+                double[] a = path.Places[(int)at], b = path.Places[(int)at + 1], p = new double[4];
+                for (int i = 0; i < 4; i++) p[i] = a[i] + (b[i] - a[i]) * (at - Math.Floor(at));
+                Put(pipe, s, p[0] * s.ScreenX, p[1] * s.ScreenY, s.ScaleX * p[3], s.ScaleY * p[3], s.Rotation + p[2]);
+                return true;
+            });
+        }
     }
 
     static double Soft(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }
@@ -221,9 +326,15 @@ class Giant : IDisposable
         double big = Math.Min(Soft(at / Grown), 1 - Soft((at - Shrink) / (End - Shrink)));
         double angle = s.Rotation * (1 - big) + 720 * Soft((at - Turn) / (Turned - Turn));
         double scaleX = s.ScaleX + (Math.Sign(s.ScaleX) * s.Big - s.ScaleX) * big, scaleY = s.ScaleY + (Math.Sign(s.ScaleY) * s.Big - s.ScaleY) * big;
+        Put(pipe, s, s.MiddleX + (s.ScreenX / 2 - s.MiddleX) * big, s.MiddleY + (s.ScreenY / 2 - s.MiddleY) * big, scaleX, scaleY, angle);
+    }
+
+    /// <summary>x, y: where its middle has to be.</summary>
+    void Put(NamedPipeClientStream pipe, Spot s, double x, double y, double scaleX, double scaleY, double angle)
+    {
         double[] middle = Middle(s.Width * scaleX, s.Height * scaleY, angle);
         Dictionary<string, object> transform = new Dictionary<string, object>();
-        transform["position"] = Pair(s.MiddleX + (s.ScreenX / 2 - s.MiddleX) * big - middle[0], s.MiddleY + (s.ScreenY / 2 - s.MiddleY) * big - middle[1]);
+        transform["position"] = Pair(x - middle[0], y - middle[1]);
         transform["scale"] = Pair(scaleX, scaleY);
         transform["rotation"] = angle % 360;
         Ask(pipe, s.Resource, "setTransform", transform);
@@ -281,7 +392,7 @@ class Giant : IDisposable
                 }
                 answer["cams"] = cams;
                 answer["chosen"] = sources.ContainsKey(Chosen()) ? Chosen() : "";
-                answer["cam"] = !HasOverlay(pipe, sources) ? "overlay" : cams.Count == 0 ? "none" : Find(pipe, sources).Count == 0 ? "hidden" : "ready";
+                answer["cam"] = Overlay(pipe, sources) == "" ? "overlay" : cams.Count == 0 ? "none" : Find(pipe, sources, "").Count == 0 ? "hidden" : "ready";
             }
         }
         catch (TimeoutException) { answer["cam"] = "closed"; }

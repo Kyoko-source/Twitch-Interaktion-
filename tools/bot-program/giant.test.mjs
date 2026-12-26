@@ -69,8 +69,9 @@ const slobs = net.createServer((client) => {
     }
   });
 });
-let giant = null;
-const server = http.createServer((_, r) => r.end(JSON.stringify({ ad: null, giant })));
+let giant = null, camera = null;
+const reports = [];
+const server = http.createServer((q, r) => { if (q.url.includes("cam=")) reports.push(decodeURIComponent(q.url.split("cam=")[1])); r.end(JSON.stringify({ ad: null, giant, camera })); });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const data = path.join(dir, "Ördner"), saved = path.join(data, "riesig.json");
 fs.mkdirSync(data);
@@ -116,7 +117,31 @@ try {
   assert.notEqual(JSON.stringify(scenes), before); start(); await back(before);
   giant = null; frames = []; await wait(1300);
   await press("vier"); program.stdin.end(); await back(before);                           // the window is closed in the middle
-  await wait(500); start();
+  giant = null; await wait(500); start();
+
+  // The server moves the camera: first it asks where it is, then it sends the way
+  await until(() => program.exitCode === null, "started"); dual = true; frames = []; before = JSON.stringify(scenes);
+  camera = { id: "abcd1234" }; await until(() => reports.length > 1, "says where the camera is");
+  const home = middle(find("c").transform, sources.cam), said1 = reports[0].split(",");
+  assert.equal(said1[0], "abcd1234");
+  [home[0] / 1920, home[1] / 1080, home[2] / 1920, home[3] / 1080].forEach((v, i) => assert.ok(Math.abs(v - said1[i + 1]) < 0.0001, `report ${reports[0]}`));
+  assert.equal(frames.length, 0);
+  const line = Array.from({ length: 41 }, (_, i) => [0.2 + i * 0.015, 0.5, i, 1 - i * 0.01]);   // two seconds from left to right
+  const starts = Date.now() + 1500; camera = { id: "abcd1234", in: 1.5, rate: 20, way: line };
+  const inOne = setInterval(() => { if (camera?.way) camera.in = (starts - Date.now()) / 1000; }, 50);
+  await until(() => frames.length > 10, "follows");
+  assert.equal(scenes.live[1].id, "c", "behind the overlay, in front of the rest");
+  await back(before); clearInterval(inOne);
+  assert.deepEqual([...new Set(frames.map((f) => f[0]))], ["c"], "only the camera of the normal picture");
+  let off = 0;
+  for (const [, at, tr] of frames.slice(0, -1)) {
+    const n = (at - starts) / 50, [x, y, w] = middle(tr, sources.cam);
+    assert.ok(Math.abs(y - 540) < 0.01); off = Math.max(off, Math.abs(x - (0.2 + n * 0.015) * 1920)); assert.ok(Math.abs(w / home[2] - (1 - (x / 1920 - 0.2) / 0.015 * 0.01)) < 0.001, "its size");
+  }
+  assert.ok(off < 1920 * 0.015 * 3, `never more than 0.15 s late: ${off}`);
+  assert.ok(frames.length > 60, `${frames.length} pictures in 2 s`); console.log(`Weg: ${frames.length} Bilder, höchstens ${Math.round(off)} px daneben`);
+  camera = { id: "abcd9999", in: 0, rate: 20, way: Array.from({ length: 200 }, () => [0.5, 0.5, 0, 1]) }; frames = [];
+  await until(() => frames.length > 10, "the next one"); camera = null; await back(before);   // !stopp
 
   active = "pause"; assert.equal((await ask({ deck: "cam" })).cam, "hidden"); active = "live";
   delete sources.overlay; frames = []; assert.equal((await ask({ deck: "cam" })).cam, "overlay");

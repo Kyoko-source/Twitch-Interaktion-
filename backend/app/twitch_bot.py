@@ -30,6 +30,7 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
+from .twitch_bot_chaos import chaos_press, chaos_step
 from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
@@ -86,7 +87,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
-            "huhnzilla", "ducken", "springen", "laser", "stampfen"}
+            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -238,6 +239,10 @@ class Commands:
             self.sound(user_id, rest, level)
         elif word == "zitat":
             self.info(word, level, lambda: [pick_quote(self.settings, rest)])
+        elif word == "druecken":
+            if chaos_press(self.store, name, time.time()):
+                self.stats.add("command", "!drücken")
+                self.say(f"🔴 @{name} hat gedrückt! Ich hab doch gesagt: NICHT DRÜCKEN! 😱")
         elif word == "los":
             self.enter_raffle(user_id, level, name)
         elif word == "party":
@@ -974,7 +979,8 @@ def watch_extras(store: Store) -> None:
     while True:
         problem = ""
         for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time()),
-                     lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people))):
+                     lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people)),
+                     lambda: chaos_step(store, time.time(), fire)):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot

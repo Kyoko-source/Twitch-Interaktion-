@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Fyokos Handlanger")]
 [assembly: AssemblyProduct("Fyokos Handlanger")]
 [assembly: AssemblyDescription("Steuerung für den Twitch-Bot")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 
 static class Program
 {
@@ -149,7 +149,7 @@ class BotWindow : Form
         Giant giant = new Giant(Path.GetDirectoryName(data));   // the huge facecam
         AdMute mute = new AdMute("https://" + Host + "/api/stream-control/ad", Path.GetDirectoryName(data), giant);
         FormClosed += delegate { mute.Dispose(); giant.Dispose(); };
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 5;");
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.streamdeck = 6;");
         web.WebMessageReceived += async delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
         {
             if (!a.Source.StartsWith(Home, StringComparison.Ordinal)) return;

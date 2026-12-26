@@ -35,11 +35,15 @@ class GiantTests(unittest.TestCase):
         client, asked = TestClient(app), lambda: client.get("/api/stream-control/ad").json()
         with patch.object(stream_control, "Store", lambda: self.store), patch.object(twitch_bot_api, "store", lambda: self.store):
             self.assertEqual(client.post("/api/bot/giant").status_code, 401)
-            self.assertEqual(asked(), {"ad": None, "giant": None})
+            self.assertEqual(asked(), {"ad": None, "giant": None, "camera": None})
             app.dependency_overrides[twitch_bot_api.token] = lambda: "x"
             self.assertTrue(client.post("/api/bot/giant").json()["giant"]["busy"])
             self.assertTrue(asked()["giant"])
             self.assertEqual(client.post("/api/bot/giant").status_code, 409)
+            self.assertEqual(client.post("/api/bot/chaos", json={"what": "theft"}).status_code, 409, "the camera is busy")
+            self.assertEqual(client.post("/api/bot/chaos", json={"what": "end"}).status_code, 422, "only as a surprise")
+            self.assertEqual(client.post("/api/bot/chaos", json={"what": "crash"}).json()["chaos"]["now"], "crash")
+            self.assertEqual(client.post("/api/bot/chaos", json={"what": "button"}).status_code, 409)
 
 
 if __name__ == "__main__":
