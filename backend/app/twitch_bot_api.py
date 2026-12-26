@@ -508,7 +508,7 @@ class Say(BaseModel):
 
 
 class Chaos(BaseModel):
-    what: Literal["theft", "crash", "button", "pinball", "clean", "popups"]
+    what: Literal["theft", "crash", "button", "pinball", "clean", "popups", "zombies"]
 
 
 class Reward(BaseModel):

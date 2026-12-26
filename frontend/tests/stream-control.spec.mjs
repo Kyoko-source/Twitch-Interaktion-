@@ -80,6 +80,25 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("zombies: the overlay asks more often, shoots, bites and shows the result", async ({ page }) => {
+    const errors = [], polls = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("request", (r) => { if (r.url().endsWith("/api/stream-control")) polls.push(Date.now()); });
+    const fire = feed(page), show = page.locator('.scChaos[data-kind="zombies"]');
+    const lit = (x, y, w, h) => show.evaluate((c, [x, y, w, h]) => { const d = c.getContext("2d").getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 40) n += d[i + 3] > 215 && d[i] > 150; return n / (d.length / 40); }, [x, y, w, h]);
+    const zombies = [{ n: 0, kind: "walker", words: ["Gehirn"], at: 5, walk: 17, x: 0 }, { n: 1, kind: "boss", words: ["Kevin", "geh"], at: 6, walk: 20, x: 0.5 }, { n: 2, kind: "hen", words: ["Ei"], at: 6, walk: 15, x: -0.6 }, { n: 3, kind: "kit", words: ["Pflaster"], at: 8, walk: 12, x: -0.2 }];
+    const game = { zombies, hits: [], misses: [], bites: [], hp: 100, over: null, won: false, best: 3 }, at = Date.now() - 14000;
+    const send = (more) => { Object.assign(game, more); fire.board({ chaos: { id: "z1", kind: "zombies", age: (Date.now() - at) / 1000, game } }); };
+    await page.goto("/stream/control"); send({}); await expect(show).toHaveCount(1, { timeout: 3000 });
+    const before = polls.length; await page.waitForTimeout(1500); expect(polls.length - before).toBeGreaterThanOrEqual(4);
+    send({ hits: [[0, 15.6, "Mia<b>", 60], [1, 15.7, "Ben", 100]], misses: [[15.8, "Lisa", "Pflastr"]], bites: [[2, 15.9]], hp: 30 });
+    await page.waitForTimeout(700); if (SHOTS) await page.screenshot({ path: `${SHOTS}/zombies.png` });
+    await expect.poll(() => lit(0, 300, 60, 400), { timeout: 3000 }).toBeGreaterThan(0.2);   // red alarm at the edge
+    send({ hits: [...game.hits, [1, 17, "Ben", 100], [3, 17.1, "Mia<b>", 80]], hp: 0, over: (Date.now() - at) / 1000 });
+    await page.waitForTimeout(3600); expect(await lit(500, 190, 900, 130)).toBeGreaterThan(0.1); if (SHOTS) await page.screenshot({ path: `${SHOTS}/zombies-ende.png` });
+    fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 }); expect(errors).toEqual([]);
+  });
+
   test("shows the counters of the bot in the chosen corner", async ({ page }) => {
     const fire = feed(page), tode = (value) => ({ name: "tode", label: "Tode", emoji: "💀", value });
     fire.board({ counters: [tode(3), { name: "siege", label: "Siege", emoji: "🏆", value: 12 }], corner: "unten-rechts" });

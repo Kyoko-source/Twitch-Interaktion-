@@ -119,11 +119,14 @@ export class StreamAudio extends DerbyAudio {
   }
 
   /** The raid show (RaidShow.jsx, tools/stream-sounds/raid.py): plays once from "at" seconds. Returns stop(). */
-  raidMusic({ at = 0, volume = 80 } = {}) {
+  raidMusic(how) { return this.showMusic("raid", how); }
+
+  /** Music that fits a show exactly: plays once from "at" seconds. Returns stop(). */
+  showMusic(name, { at = 0, volume = 80 } = {}) {
     let now = null, stopped = false;
     if (!this.sfxOn || !this.ensure()) return () => {};
     const asked = performance.now();
-    this.loadLoud("raid").then((buffer) => {
+    this.loadLoud(name).then((buffer) => {
       if (!buffer || stopped) return;
       const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), start = at + (performance.now() - asked) / 1000;
       if (start >= buffer.duration - 0.5) return;
@@ -240,6 +243,21 @@ export class StreamAudio extends DerbyAudio {
       case "burp": { const t = this.ctx.currentTime; for (const [f, at, d] of [[92, 0, 0.75], [128, 0.3, 0.4], [74, 0.62, 0.55]]) this.tone(f, t + at, d, { type: "sawtooth", gain: 0.3, cutoff: 750, vibrato: 14 }); this.burst({ freq: 300, q: 1.5, gain: 0.5, dur: 0.6, rate: 0.5 }); break; }
       case "bumper": { const f = [660, 784, 988][Math.floor(Math.random() * 3)]; this.sweep(f, f * 1.5, 0.16, { type: "square", gain: 0.07 }); this.sweep(f * 2, f * 2, 0.3, { gain: 0.12 }); this.burst({ freq: 1800, gain: 0.3, dur: 0.03 }); break; }
       case "ding": this.sweep(523, 523, 0.35, { type: "triangle", gain: 0.2 }); this.sweep(784, 784, 0.45, { type: "triangle", gain: 0.14, delay: 0.02 }); break;
+      // the zombie attack (chaos-zombies.js)
+      case "laser": this.sweep(2400, 180, 0.2, { type: "sawtooth", gain: 0.2 }); this.sweep(3200, 400, 0.12, { type: "square", gain: 0.07 }); this.burst({ freq: 3000, gain: 0.3, dur: 0.04 }); break;
+      case "laser2": for (const delay of [0, 0.06]) { this.sweep(2900, 260, 0.17, { type: "sawtooth", gain: 0.17, delay }); this.sweep(1450, 130, 0.17, { type: "square", gain: 0.07, delay }); } this.burst({ freq: 3600, gain: 0.3, dur: 0.04 }); break;
+      case "plasma": this.sweep(900, 60, 0.42, { type: "sawtooth", gain: 0.26 }); this.sweep(140, 34, 0.4, { gain: 0.5 }); this.burst({ freq: 900, q: 0.6, gain: 0.5, dur: 0.22 }); break;
+      case "bolt": this.fight("zap", { gain: 0.55, rate: rand(0.95, 1.15) }); this.sweep(180, 32, 0.4, { gain: 0.5 }); break;
+      case "empty": this.burst({ freq: 2600, q: 3, gain: 0.35, dur: 0.03 }); this.sweep(240, 130, 0.12, { type: "square", gain: 0.1, delay: 0.05 }); break;
+      case "reload": this.burst({ freq: 1500, q: 2, gain: 0.5, dur: 0.05 }); this.sweep(300, 900, 0.35, { type: "triangle", gain: 0.12, delay: 0.2 }); this.sweep(420, 420, 0.05, { type: "square", gain: 0.14, delay: 0.62 }); this.sweep(640, 640, 0.07, { type: "square", gain: 0.14, delay: 0.7 }); break;
+      case "charge2": [440, 660, 880, 1320].forEach((f, i) => this.sweep(f, f * 1.02, 0.16, { type: "square", gain: 0.1, delay: i * 0.07 })); this.sweep(200, 2400, 0.35, { type: "sawtooth", gain: 0.1 }); break;
+      case "groan": { const f = rand(75, 125); this.sweep(f, f * 1.35, 0.35, { type: "sawtooth", gain: 0.16 }); this.sweep(f * 1.35, f * 0.6, 0.8, { type: "sawtooth", gain: 0.15, delay: 0.33 }); this.burst({ freq: 420, q: 1, gain: 0.12, dur: 0.8, rate: 0.6 }); break; }
+      case "bossroar": this.fight("roar", { gain: 0.8 }); break;
+      case "hurt": this.sweep(170, 40, 0.35, { gain: 0.7 }); this.burst({ freq: 700, q: 0.7, gain: 0.8, dur: 0.18 }); this.sweep(420, 180, 0.25, { type: "sawtooth", gain: 0.16 }); break;
+      case "alarm": this.sweep(880, 880, 0.16, { type: "square", gain: 0.13 }); this.sweep(660, 660, 0.2, { type: "square", gain: 0.13, delay: 0.2 }); this.sweep(70, 40, 0.2, { gain: 0.6 }); break;
+      case "airstrike": this.fight("flyby", { gain: 0.8 }); this.fight("blast", { gain: 0.8 }); break;
+      case "winmusic": this.fight("victory", { gain: 0.7 }); break;
+      case "losemusic": this.fight("defeat", { gain: 0.7 }); break;
       case "flipper": this.burst({ freq: 260, type: "lowpass", gain: 0.9, dur: 0.07 }); this.burst({ freq: 2200, gain: 0.3, dur: 0.02 }); break;
       case "wipe": this.sweep(1150, 1750, 0.16, { gain: 0.09 }); this.sweep(1750, 1300, 0.12, { gain: 0.07, delay: 0.16 }); this.burst({ freq: 1400, q: 0.6, gain: 0.12, dur: 0.25 }); break;
       case "breath": this.burst({ freq: 700, q: 0.5, gain: 0.7, dur: 1.1, rate: 0.5 }); break;

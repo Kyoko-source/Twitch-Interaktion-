@@ -30,7 +30,7 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
-from .twitch_bot_chaos import chaos_press, chaos_step
+from .twitch_bot_chaos import chaos_press, chaos_step, zombies_hear
 from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
@@ -160,6 +160,8 @@ class Commands:
         if settings["on"] and not paid and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
+        if settings["on"] and message["login"].lower() not in BOTS and zombies_hear(self.store, message["name"], message["text"], time.time()):
+            self.stats.add("command", "Zombie-Wort")
         self.quiet.heard(message)
         if settings["on"] and settings["birthdays"]["on"]:
             self.celebrate(message["user"], message["login"], message["name"])

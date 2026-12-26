@@ -11,6 +11,7 @@ Because the way comes from here, a new idea with the camera needs no new program
 from __future__ import annotations
 
 import math
+import random
 import re
 import secrets
 from typing import Any, Callable
@@ -18,8 +19,9 @@ from typing import Any, Callable
 from .twitch_bot_giant import giant_busy, giant_start
 from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
+from . import twitch_bot_zombies as zombies
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0}   # seconds, as in chaos-scene.js
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH}   # seconds, as in chaos-scene.js
 CAMERA = ("theft", "pinball")   # these need the control program
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
@@ -33,7 +35,7 @@ FATES = [("konfetti", "Konfetti!", 3), ("feuerwerk", "Feuerwerk!", 3), ("huehner
          ("disco", "Disco!", 2), ("horror", "Oh nein. Horror.", 2), ("riss", "Der Bildschirm ist kaputt!", 2), ("schwindel", "Alles dreht sich!", 1),
          ("!nothing", "Es passiert … nichts.", 2), ("!crash", "Uups. Systemfehler.", 3), ("!end", "Weltuntergang!", 3),
          ("!giant", "Riesen-Marelle!", 3), ("!theft", "Hühner klauen Marelle!", 3), ("!pinball", "Marelle-Flipper!", 3), ("!clean", "Frühjahrsputz!", 3),
-         ("!popups", "Eine kurze Werbung!", 3)]
+         ("!popups", "Eine kurze Werbung!", 3), ("!zombies", "Zombie-Angriff!", 2)]
 
 
 def running(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
@@ -48,6 +50,22 @@ def new(kind: str, now: float, **more: Any) -> dict[str, Any]:
     return show
 
 
+def more(kind: str, chaos: dict[str, Any]) -> dict[str, Any]:
+    return {"game": zombies.begin(chaos.get("zombies", 0))} if kind == "zombies" else {}
+
+
+def zombies_hear(store: Store, name: str, text: str, now: float) -> str:
+    """Every message of the chat may be a shot. Returns "hit", "miss" or ""."""
+    show = running(store.get("chaos"), now)
+    if not show or show["kind"] != "zombies":
+        return ""
+
+    def shoot(chaos: dict[str, Any]) -> str:
+        show = running(chaos, now)
+        return zombies.shoot(show["game"], (name or "Jemand")[:25], text, now - show["at"]) if show and show["kind"] == "zombies" else ""
+    return store.edit("chaos", shoot)
+
+
 def chaos_start(store: Store, kind: str, now: float) -> bool:
     """False if something else is still running."""
     if kind in CAMERA and giant_busy(store, now):
@@ -56,7 +74,7 @@ def chaos_start(store: Store, kind: str, now: float) -> bool:
     def start(chaos: dict[str, Any]) -> bool:
         if running(chaos, now):
             return False
-        chaos.update(show=new(kind, now), problem="")
+        chaos.update(show=new(kind, now, **more(kind, chaos)), problem="")
         return True
     return store.edit("chaos", start)
 
@@ -87,13 +105,19 @@ def chaos_step(store: Store, now: float, fire: Callable[[str], None]) -> None:
         show = chaos.get("show") or {}
         if show.get("done"):
             return ""
-        if show.get("kind") == "button" and now >= show["until"]:
+        if show.get("kind") == "zombies":
+            game = show["game"]
+            zombies.step(game, now - show["at"], random.SystemRandom())
+            if game["over"] is not None:
+                show.update(done=True, until=show["at"] + game["over"] + zombies.END)
+                chaos["zombies"] = max(chaos.get("zombies", 0), zombies.kills(game))
+        elif show.get("kind") == "button" and now >= show["until"]:
             chaos["show"] = new("brave", now) if now < show["until"] + 5 else {**show, "done": True}
         elif show.get("kind") == "pressed" and now >= show["at"] + REVEAL:
             show["done"] = True
             what = show["what"]
             if what[1:] in LENGTH:
-                chaos["show"] = new(what[1:], now, fate=True)
+                chaos["show"] = new(what[1:], now, fate=True, **more(what[1:], chaos))
             return what
         elif show.get("kind") in CAMERA and not show["at"] and now >= show["asked"] + PATIENCE:
             show.update(done=True, until=0)
@@ -214,6 +238,8 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
     answer = {"id": show["id"], "kind": show["kind"], "age": round(now - show["at"], 3)}
     if show["kind"] == "pressed":
         answer.update(name=show["name"], text=show["text"])
+    if show["kind"] == "zombies":
+        answer.update(game=zombies.on_stream(show["game"], now - show["at"]))
     if show["kind"] in CAMERA:
         answer.update(home=show["home"], **moves(show))
     return answer
@@ -222,4 +248,4 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
 def chaos_state(store: Store, now: float) -> dict[str, Any]:
     chaos = store.get("chaos")
     show = running(chaos, now)
-    return {"now": show["kind"] if show else "", "problem": chaos.get("problem", ""), "best": chaos.get("best", 0)}
+    return {"now": show["kind"] if show else "", "problem": chaos.get("problem", ""), "best": chaos.get("best", 0), "zombies": chaos.get("zombies", 0)}

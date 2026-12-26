@@ -348,6 +348,7 @@ export function StreamControlOverlay() {
   useEffect(() => {
     let timer = 0, alive = true;
     const poll = async () => {
+      let pause = 1000;
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const abort = setTimeout(() => ctrl?.abort(), 4000);
       try {
@@ -364,6 +365,7 @@ export function StreamControlOverlay() {
             const { age, ...show } = data.chaos;
             if (chaosZero.current.id !== show.id) chaosZero.current = { id: show.id, zero: performance.now() - age * 1000 };
             next.chaos = show;
+            if (show.kind === "zombies") pause = 250;   // the chat shoots, that must not come late
           }
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
@@ -385,7 +387,7 @@ export function StreamControlOverlay() {
         }
       } catch { /* keep polling */ }
       clearTimeout(abort);
-      if (alive) timer = setTimeout(poll, 1000);
+      if (alive) timer = setTimeout(poll, pause);
     };
     poll();
     return () => { alive = false; clearTimeout(timer); };
@@ -454,7 +456,7 @@ export function StreamControlOverlay() {
     if (muted) return undefined;
     const load = () => { if (adOn.current === null) loadFilms(VIDEOS.map((v) => v.file)); };
     const first = setTimeout(load, 5000), again = setInterval(load, 120000);
-    const raid = setTimeout(() => fetch("/audio/stream/raid.mp3").catch(() => {}), 20000);   // so the raid music is there at once
+    const raid = setTimeout(() => ["raid", "zombies"].forEach((name) => fetch(`/audio/stream/${name}.mp3`).catch(() => {})), 20000);   // so the music of the big shows is there at once
     return () => { clearTimeout(first); clearInterval(again); clearTimeout(raid); stopLoading(); };
   }, [muted]);
 
