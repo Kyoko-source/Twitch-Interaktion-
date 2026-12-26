@@ -26,7 +26,7 @@ from .twitch_bot_extras import add_quote, clean_domain, clean_login, count, drop
 from .twitch_bot_ads import ad_now
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_next, cinema_on_stream, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
-from .twitch_bot_chaos import chaos_start, chaos_state
+from .twitch_bot_chaos import CAMERA, chaos_start, chaos_state
 from .twitch_bot_giant import giant_busy, giant_start
 from .twitch_bot_raid import raid_busy, raid_start
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
@@ -508,7 +508,7 @@ class Say(BaseModel):
 
 
 class Chaos(BaseModel):
-    what: Literal["theft", "crash", "button"]
+    what: Literal["theft", "crash", "button", "pinball", "clean"]
 
 
 class Reward(BaseModel):
@@ -911,8 +911,8 @@ def test_raid(session: str = Depends(token)) -> dict[str, Any]:
 def show_giant(session: str = Depends(token)) -> dict[str, Any]:
     """The facecam fills the picture and turns around twice."""
     nothing_in_front()
-    if chaos_state(store(), time.time())["now"] == "theft":
-        raise HTTPException(409, "Die Hühner haben Marelle gerade geklaut. Gleich geht es wieder.")
+    if chaos_state(store(), time.time())["now"] in CAMERA:
+        raise HTTPException(409, "Die Facecam ist gerade unterwegs. Gleich geht es wieder.")
     if not giant_start(store(), time.time()):
         raise HTTPException(409, "Marelle ist gerade schon riesig. Gleich geht es wieder.")
     return state(session)
@@ -920,7 +920,7 @@ def show_giant(session: str = Depends(token)) -> dict[str, Any]:
 
 @router.post("/chaos")
 def show_chaos(body: Chaos, session: str = Depends(token)) -> dict[str, Any]:
-    """Chickens steal the facecam, a fake crash, or the red button."""
+    """One of the shows of twitch_bot_chaos.py."""
     nothing_in_front()
     if not chaos_start(store(), body.what, time.time()):
         raise HTTPException(409, "Gerade ist schon Chaos. Gleich geht es wieder.")

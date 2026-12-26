@@ -70,8 +70,8 @@ test.describe("overlay", () => {
     const lit = () => show.evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 400) n += d[i] > 200; return n / (d.length / 400); });
     const way = Array.from({ length: 401 }, (_, i) => [0.88 - i * 0.001, 0.17 + i * 0.001, 0, 1]);
     await page.goto("/stream/control");
-    for (const [kind, age, least, most] of [["crash", 2, 0.99, 1], ["crash", 15.5, 0, 0.1], ["button", 2, 0.03, 0.5], ["pressed", 2, 0.03, 1], ["end", 8, 0.99, 1], ["theft", 5, 0.005, 0.2], ["brave", 0.5, 0.005, 0.2]]) {
-      fire.board({ chaos: { id: `${kind}${age}`, kind, age, name: "Mia<b>", text: "Konfetti!", home: [0.88, 0.17, 0.19, 0.23], rate: 20, way } });
+    for (const [kind, age, least, most] of [["crash", 2, 0.99, 1], ["crash", 15.5, 0, 0.1], ["button", 2, 0.03, 0.5], ["pressed", 2, 0.03, 1], ["end", 8, 0.99, 1], ["theft", 5, 0.005, 0.2], ["brave", 0.5, 0.005, 0.2], ["clean", 5, 0.05, 0.9], ["clean", 12, 0.05, 0.9], ["pinball", 6, 0.01, 0.4], ["pinball", 19, 0.2, 0.6]]) {
+      fire.board({ chaos: { id: `${kind}${age}`, kind, age, name: "Mia<b>", text: "Konfetti!", home: [0.88, 0.17, 0.19, 0.23], rate: 20, way, hits: [[3.5, 1, 100, 540, 372], [5.8, 0, 5000, 960, 348], [5.9, -1, 0, 700, 1000]], score: 5100, best: 4200 } });
       await expect(page.locator(`.scChaos[data-kind="${kind}"]`)).toHaveCount(1, { timeout: 3000 });
       await expect.poll(lit, { timeout: 3000 }).toBeGreaterThanOrEqual(least);
       expect(await lit()).toBeLessThanOrEqual(most);

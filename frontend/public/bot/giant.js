@@ -1,5 +1,5 @@
 "use strict";
-// Extras "Chaos" (twitch_bot_chaos.py): chickens steal the facecam, a fake crash, the red button.
+// Extras "Chaos" (twitch_bot_chaos.py): chickens steal the facecam, pinball, a fake crash, ...
 // Extras "Riesen-Marelle": the facecam fills the picture and turns around twice. The program on the streaming PC moves the
 // camera in Streamlabs (tools/bot-program/Giant.cs, server: twitch_bot_giant.py). Uses el, act, pick from bot.js and extras.js.
 const cam = { state: "", cams: [], chosen: "" };   // what the program says about Streamlabs on this PC
@@ -46,20 +46,22 @@ function camCards(version) {
   ];
 }
 
-EXTRAS.chaos = ["🌪️", "Chaos", "Hühner klauen Marelle, Fake-Absturz, Roter Knopf", () => (state.chaos.now ? "Läuft" : "Bereit")];
+EXTRAS.chaos = ["🌪️", "Chaos", "Flipper, Putzhuhn, Roter Knopf und mehr", () => (state.chaos.now ? "Läuft" : "Bereit")];
 
 // [what, emoji, name, message, description]; also on the Streamdeck
 const CHAOS = [
   ["button", "🔴", "Roter Knopf", "Der Knopf kommt. Bloß nicht drücken!", "Ein großer Knopf erscheint, auf dem NICHT DRÜCKEN steht. Wer zuerst !drücken schreibt, steht groß im Bild, und dann passiert etwas Zufälliges: von Konfetti bis Weltuntergang. Drückt eine Minute lang niemand, verschwindet er wieder."],
   ["crash", "💻", "Fake-Absturz", "Oh nein, Marelle.exe stürzt ab", "Ein blauer Bildschirm sagt: Marelle.exe funktioniert nicht mehr. Dann klopft es, und ein Huhn pickt sich von innen durch. Das dauert 15 Sekunden."],
+  ["pinball", "🎰", "Marelle-Flipper", "Marelle wird abgeschossen", "Die Facecam ist die Kugel. Sie knallt gegen Pilze aus Eiern und sammelt Punkte, unten schießen zwei Hühner sie wieder hoch. Am Ende steht der Highscore da. Das dauert 22 Sekunden."],
+  ["clean", "🧽", "Putzhuhn", "Das Putzhuhn kommt", "Ein Huhn putzt den Bildschirm von innen, haucht dagegen, malt ein Herz und rutscht quietschend ab. Das dauert 17 Sekunden."],
   ["theft", "🐔", "Hühner klauen Marelle", "Die Hühner schleichen sich an", "Vier Hühner tragen die Facecam quer über den Bildschirm, streiten sich und lassen sie fallen. Danach hängen sie Marelle wieder gerade hin. Das dauert 20 Sekunden."],
 ];
 
 SUBPAGES.chaos = () => [
   ...CHAOS.map(([what, emoji, name, done, text]) => el("div", { className: "card" }, el("div", { className: "row" }, el("h2", { className: "grow flat" }, `${emoji} ${name}`),
     el("button", { className: "btn main", id: `chaos-${what}`, disabled: Boolean(state.chaos.now), "aria-label": `${name} starten`, onclick: () => act("POST", "chaos", { what }, done) }, state.chaos.now === what ? "Läuft …" : "Los!")),
-    el("p", { className: "soft below" }, text))),
+    el("p", { className: "soft below" }, text, what === "pinball" && state.chaos.best > 0 && ` Highscore: ${state.chaos.best.toLocaleString("de-DE")} Punkte.`))),
   state.chaos.problem && el("div", { className: "card warn" }, state.chaos.problem),
-  el("p", { className: "soft" }, "Mit !stopp im Chat ist alles sofort vorbei. Für die geklaute Facecam muss auf dem Streaming-PC dieses Programm offen sein, der Rest geht auch ohne."),
+  el("p", { className: "soft" }, "Mit !stopp im Chat ist alles sofort vorbei. Für Flipper und geklaute Facecam muss auf dem Streaming-PC dieses Programm offen sein, der Rest geht auch ohne."),
   ...camCards(6),
 ].filter(Boolean);

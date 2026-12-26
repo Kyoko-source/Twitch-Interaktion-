@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from app import twitch_bot, twitch_bot_chaos as chaos
 from app.twitch_bot_giant import giant_busy
+from app.twitch_bot_pinball import BUMPERS, LENGTH, game
 from app.twitch_bot_show import overlay
 from app.twitch_bot_store import Store
 
@@ -49,8 +50,8 @@ class ChaosTests(unittest.TestCase):
 
     def test_every_fate_exists(self):
         for what, text, _ in chaos.FATES:
-            self.assertTrue(what in ("!nothing", "!crash", "!end", "!giant", "!theft") or what in twitch_bot.WORDS, what)
-        for what in ("!crash", "!end"):
+            self.assertTrue(what in ("!nothing", "!crash", "!end", "!giant", "!theft", "!pinball", "!clean") or what in twitch_bot.WORDS, what)
+        for what in ("!crash", "!end", "!clean"):
             self.start("button"); self.press(what); self.step(chaos.REVEAL)
             self.assertEqual(self.show()["kind"], what[1:]); self.now += 60
         self.assertEqual(self.fired, [])
@@ -97,6 +98,37 @@ class ChaosTests(unittest.TestCase):
         self.store.set("camera", {"seen": self.now})
         self.start("button"); self.press("!theft"); self.step(chaos.REVEAL); self.step(chaos.PATIENCE)
         self.assertEqual(self.fired, ["huehner"], "chickens were promised"); self.assertTrue(self.start("crash"))
+
+    def test_pinball_keeps_the_highscore(self):
+        best = 0
+        for _ in range(4):
+            self.assertTrue(self.start("pinball"))
+            asked = chaos.camera_now(self.store, self.now)
+            chaos.camera_report(self.store, f"{asked['id']},0.88,0.17,0.19,0.23", self.now)
+            go, show = chaos.camera_now(self.store, self.now), self.show()
+            self.assertEqual((set(go), show["age"], show["way"], show["rate"]), ({"id", "in", "rate", "way"}, -chaos.LEAD, go["way"], go["rate"]))
+            self.assertEqual(show["best"], best, "the record before this game")
+            best = max(best, show["score"])
+            self.assertEqual(chaos.chaos_state(self.store, self.now)["best"], best)
+            self.step(chaos.LEAD + chaos.LENGTH["pinball"] + 0.1); self.assertIsNone(self.show())
+        self.start("pinball"); self.step(chaos.PATIENCE + 0.5)
+        self.assertIn("Streaming-PC", chaos.chaos_state(self.store, self.now)["problem"])
+
+    def test_the_pinball_game(self):
+        for home in ((0.88, 0.17, 0.19, 0.23), (0.1, 0.85, 0.2, 0.2), (0.5, 0.5, 1, 1), (0.9, 0.5, 0.1, 0.6)):
+            for seed in range(12):
+                one = game(home, str(seed)); way = one["way"]
+                self.assertEqual(len(way), LENGTH * one["rate"] + 1)
+                self.assertEqual(way[0], [home[0], home[1], 0, 1]); self.assertEqual([*way[-1][:2], way[-1][2] % 360, way[-1][3]], [home[0], home[1], 0, 1])
+                for a, b in zip(way, way[1:]):
+                    self.assertLess(max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[3] - b[3])), 0.13, "no jumps")
+                    self.assertLess(abs(a[2] - b[2]), 40, "never turns the long way round")
+                self.assertTrue(all(0 < x < 1 and 0 < y < 1 for x, y, _, _ in way), "stays in the picture")
+                bumps = [hit for hit in one["hits"] if hit[1] >= 0]
+                self.assertGreaterEqual(len(bumps), 8); self.assertEqual(one["score"], sum(hit[2] for hit in bumps)); self.assertTrue(all(hit[2] > 0 for hit in bumps))
+                for at, i, _, x, y in bumps:
+                    self.assertTrue(3 <= at <= 16.1); self.assertLess(abs(((x - BUMPERS[i][0]) ** 2 + (y - BUMPERS[i][1]) ** 2) ** 0.5 - 78), 2)
+        game.cache_clear(); self.assertEqual(game(home, "11"), one, "the program and the overlay get the same game")
 
     def test_stop(self):
         self.start("button"); self.press("!crash"); chaos.chaos_stop(self.store)

@@ -8,7 +8,7 @@ export function ChaosShow({ show, zero, audio }) {
     const el = canvas.current, ctx = el.getContext("2d"), Scene = SCENES[show.kind];
     if (!Scene) return undefined;
     el.width = W; el.height = H;
-    const scene = new Scene(show), cues = [...(Scene.cues || [])];
+    const scene = new Scene(show), cues = [...(scene.cues || Scene.cues || [])];
     let frame = 0;
     audio.ensure();
     const play = (name) => { if (name === "glitch") { const stop = audio.start("glitch", 1); setTimeout(() => stop?.(), 550); } else audio.fx(name); };

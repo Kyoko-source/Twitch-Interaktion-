@@ -1,10 +1,11 @@
-"""Chaos on stream: chickens steal the facecam, a fake crash, and a red button that nobody may press (!drücken).
+"""Chaos on stream: chickens steal the facecam, pinball with it, a chicken cleans the screen, a fake crash, and a red button
+that nobody may press (!drücken).
 
 One show at a time, kept under "chaos" in the store. The pictures are frontend/src/stream/chaos-scene.js.
-The theft moves the real camera in Streamlabs, together with the control program (tools/bot-program/Giant.cs):
+The theft and the pinball move the real camera in Streamlabs, together with the control program (tools/bot-program/Giant.cs):
   1. "asked": the program reads here every second and reports where the camera is (?cam=)
-  2. the server works out the whole way of the camera from that (way()) and when it begins
-  3. the program moves the camera along it, the overlay draws the chickens around it
+  2. the server works out the whole way of the camera from that (moves()) and when it begins
+  3. the program moves the camera along it, the overlay draws the chickens or the table around it
 Because the way comes from here, a new idea with the camera needs no new program.
 """
 from __future__ import annotations
@@ -15,9 +16,11 @@ import secrets
 from typing import Any, Callable
 
 from .twitch_bot_giant import giant_busy, giant_start
+from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0}   # seconds, as in chaos-scene.js
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL}   # seconds, as in chaos-scene.js
+CAMERA = ("theft", "pinball")   # these need the control program
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
 REVEAL = 4.6        # seconds after the press until its consequence starts
@@ -29,7 +32,7 @@ W, H, FLOOR, HEN = 1920.0, 1080.0, 1066.0, 112.0   # as in chaos-scene.js; HEN: 
 FATES = [("konfetti", "Konfetti!", 3), ("feuerwerk", "Feuerwerk!", 3), ("huehner", "Hühner-Invasion!", 3), ("eier", "Eierregen!", 2), ("geldregen", "Alle werden reich!", 2),
          ("disco", "Disco!", 2), ("horror", "Oh nein. Horror.", 2), ("riss", "Der Bildschirm ist kaputt!", 2), ("schwindel", "Alles dreht sich!", 1),
          ("!nothing", "Es passiert … nichts.", 2), ("!crash", "Uups. Systemfehler.", 3), ("!end", "Weltuntergang!", 3),
-         ("!giant", "Riesen-Marelle!", 3), ("!theft", "Hühner klauen Marelle!", 3)]
+         ("!giant", "Riesen-Marelle!", 3), ("!theft", "Hühner klauen Marelle!", 3), ("!pinball", "Marelle-Flipper!", 3), ("!clean", "Frühjahrsputz!", 3)]
 
 
 def running(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
@@ -39,14 +42,14 @@ def running(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
 
 def new(kind: str, now: float, **more: Any) -> dict[str, Any]:
     show = {"id": secrets.token_hex(4), "kind": kind, "at": now, "until": now + LENGTH[kind], **more}
-    if kind == "theft":
+    if kind in CAMERA:
         show.update(asked=now, at=0, until=now + PATIENCE + 1)   # really starts with the report of the program
     return show
 
 
 def chaos_start(store: Store, kind: str, now: float) -> bool:
     """False if something else is still running."""
-    if kind == "theft" and giant_busy(store, now):
+    if kind in CAMERA and giant_busy(store, now):
         return False
 
     def start(chaos: dict[str, Any]) -> bool:
@@ -60,7 +63,7 @@ def chaos_start(store: Store, kind: str, now: float) -> bool:
 def chaos_press(store: Store, name: str, now: float) -> str | None:
     """!drücken: only the first one counts. Returns what will happen, None if there is no button."""
     off, seen = store.settings()["off"], store.get("camera").get("seen", 0)
-    able = [f for f in FATES if f[0] not in off and (f[0] not in ("!giant", "!theft") or now - seen < SEEN)]
+    able = [f for f in FATES if f[0] not in off and (f[0] not in ("!giant", "!theft", "!pinball") or now - seen < SEEN)]
 
     def press(chaos: dict[str, Any]) -> str | None:
         show = running(chaos, now)
@@ -88,10 +91,10 @@ def chaos_step(store: Store, now: float, fire: Callable[[str], None]) -> None:
         elif show.get("kind") == "pressed" and now >= show["at"] + REVEAL:
             show["done"] = True
             what = show["what"]
-            if what in ("!crash", "!end", "!theft"):
+            if what[1:] in LENGTH:
                 chaos["show"] = new(what[1:], now, fate=True)
             return what
-        elif show.get("kind") == "theft" and not show["at"] and now >= show["asked"] + PATIENCE:
+        elif show.get("kind") in CAMERA and not show["at"] and now >= show["asked"] + PATIENCE:
             show.update(done=True, until=0)
             chaos["problem"] = "Das Programm auf dem Streaming-PC hat keine Facecam gemeldet. Ist es offen, in Version 1.6, und ist die Kamera in der Szene zu sehen?"
             return "huehner" if show.get("fate") else ""   # the button promised something with chickens
@@ -121,9 +124,13 @@ def camera_report(store: Store, text: str, now: float) -> None:
 
     def start(chaos: dict[str, Any]) -> bool:
         now_on = running(chaos, now)
-        if not now_on or now_on["id"] != show or now_on["kind"] != "theft" or now_on["at"]:
+        if not now_on or now_on["id"] != show or now_on["kind"] not in CAMERA or now_on["at"]:
             return False
-        now_on.update(at=now + LEAD, until=now + LEAD + LENGTH["theft"], home=[x, y, w, h])
+        now_on.update(at=now + LEAD, until=now + LEAD + LENGTH[now_on["kind"]], home=[x, y, w, h])
+        if now_on["kind"] == "pinball":
+            best, score = chaos.get("best", 0), game((x, y, w, h), show)["score"]
+            now_on.update(best=best)   # the record until now; the new one is no secret for long
+            chaos["best"] = max(best, score)
         return True
     if store.edit("chaos", start):
         store.set("camera", {"seen": now})
@@ -132,11 +139,18 @@ def camera_report(store: Store, text: str, now: float) -> None:
 def camera_now(store: Store, now: float) -> dict[str, Any] | None:
     """For the program: where is the camera, or how it has to move; "in": seconds until the start."""
     show = running(store.get("chaos"), now)
-    if not show or show["kind"] != "theft":
+    if not show or show["kind"] not in CAMERA:
         return None
     if not show["at"]:
         return {"id": show["id"]}
-    return {"id": show["id"], "in": round(show["at"] - now, 3), "rate": RATE, "way": way(show["home"])}
+    return {"id": show["id"], "in": round(show["at"] - now, 3), **{k: v for k, v in moves(show).items() if k in ("rate", "way")}}
+
+
+def moves(show: dict[str, Any]) -> dict[str, Any]:
+    """The way of the camera, and what happens on it."""
+    if show["kind"] == "pinball":
+        return {**game(tuple(show["home"]), show["id"]), "best": show["best"]}
+    return {"rate": RATE, "way": way(show["home"])}
 
 
 def soft(x: float) -> float:
@@ -199,12 +213,12 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
     answer = {"id": show["id"], "kind": show["kind"], "age": round(now - show["at"], 3)}
     if show["kind"] == "pressed":
         answer.update(name=show["name"], text=show["text"])
-    if show["kind"] == "theft":
-        answer.update(home=show["home"], rate=RATE, way=way(show["home"]))
+    if show["kind"] in CAMERA:
+        answer.update(home=show["home"], **moves(show))
     return answer
 
 
 def chaos_state(store: Store, now: float) -> dict[str, Any]:
     chaos = store.get("chaos")
     show = running(chaos, now)
-    return {"now": show["kind"] if show else "", "problem": chaos.get("problem", "")}
+    return {"now": show["kind"] if show else "", "problem": chaos.get("problem", ""), "best": chaos.get("best", 0)}

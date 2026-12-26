@@ -36,7 +36,7 @@ async function server(page) {
     combo: { on: false, start: 5, best: { n: 23, name: "KEKW<b>" } },
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, zilla: true, zilla_minutes: 90, zilla_seconds: 9, zilla_music: 60, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
-    raid: { on: true, volume: 80, busy: false }, giant: { busy: false }, chaos: { now: "", problem: "" },
+    raid: { on: true, volume: 80, busy: false }, giant: { busy: false }, chaos: { now: "", problem: "", best: 12500 },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
@@ -1075,6 +1075,7 @@ test("bot program: huge facecam", async ({ page }) => {
   expect(calls).toEqual([["POST", "giant", null]]);
   await page.getByRole("button", { name: "← Alle Extras" }).click(); await page.locator("#extra-chaos").click();
   await expect(page.getByRole("status").filter({ hasText: "Bereit" })).toBeVisible();
+  await expect(page.locator(".card", { hasText: "Marelle-Flipper" })).toContainText("Highscore: 12.500 Punkte.");
   await page.locator("#chaos-button").click();
   await expect(page.locator("#chaos-button")).toHaveText("Läuft …"); await expect(page.locator("#chaos-theft")).toBeDisabled();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/chaos.png`, fullPage: true });
