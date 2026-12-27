@@ -31,6 +31,7 @@ from .twitch_bot_donations import DonationProblem, clean_token, donations_state,
 from .twitch_bot_escalation import escalate, escalation_reset, escalation_state, escalation_test
 from .twitch_bot_giant import giant_busy, giant_start
 from .twitch_bot_marelle import marelle_start
+from .twitch_bot_of import of_start
 from .twitch_bot_raid import raid_busy, raid_start
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
@@ -523,6 +524,12 @@ class MarelleRules(BaseModel):
     size: Literal[35, 50, 70]
 
 
+class OfRules(BaseModel):
+    on: bool
+    pause: Literal[60, 300, 900, 1800]
+    timeout: bool
+
+
 class EscalationRules(BaseModel):
     on: bool
     full: Literal[1000, 2500, 5000, 10000, 20000]
@@ -582,7 +589,7 @@ def state(session: str) -> dict[str, Any]:
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "hats": {**settings["hats"], **hats_overview(s)},
         "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
-        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "marelle": {**settings["marelle"], "busy": chaos_state(s, time.time())["now"] == "marelle"}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()),
+        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "marelle": {**settings["marelle"], "busy": chaos_state(s, time.time())["now"] == "marelle"}, "of": {**settings["of"], "busy": chaos_state(s, time.time())["now"] == "of"}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()),
         "escalation": {**settings["escalation"], **escalation_state(s, settings["escalation"], time.time()), "donations": donations_state(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
         "discord": {**settings["discord"], **discord_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
@@ -963,6 +970,19 @@ def save_marelle(body: MarelleRules, session: str = Depends(token)) -> dict[str,
 def test_marelle(session: str = Depends(token)) -> dict[str, Any]:
     nothing_in_front()
     if marelle_start(store(), store().settings()["channel"] or "Testhuhn", force=True):
+        raise HTTPException(409, "Gerade läuft schon etwas anderes im Stream. Gleich geht es wieder.")
+    return state(session)
+
+
+@router.put("/of")
+def save_of(body: OfRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["of"].update(body.model_dump()))
+
+
+@router.post("/of/test")
+def test_of(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    if of_start(store(), "Testhuhn", "", time.time(), force=True):
         raise HTTPException(409, "Gerade läuft schon etwas anderes im Stream. Gleich geht es wieder.")
     return state(session)
 

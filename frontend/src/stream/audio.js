@@ -155,6 +155,7 @@ export class StreamAudio extends DerbyAudio {
     if (!this.sfxOn || !this.ensure()) return;   // the first sound after loading the page has to start the audio itself
     switch (name) {
       case "cannon": this.play("kickback", { gain: 0.9, gap: 0 }); this.burst({ freq: 140, type: "lowpass", gain: 0.9, dur: 0.5 }); this.burst({ freq: 3000, type: "highpass", gain: 0.3, dur: 0.25 }); break;
+      case "key": this.burst({ freq: 2600 + Math.random() * 900, q: 1.5, gain: 0.5, dur: 0.025 }); this.sweep(260, 140, 0.03, { type: "triangle", gain: 0.12 }); break;   // of a keyboard
       case "firework": this.burst({ freq: 200, type: "lowpass", gain: 0.6, dur: 0.6 }); for (let i = 0; i < 8; i++) this.burst({ freq: 4000, type: "highpass", gain: 0.08, dur: 0.04, delay: 0.25 + i * rand(0.04, 0.09) }); break;
       case "coin": this.play(`coin-${1 + Math.floor(Math.random() * 5)}`, { gain: 0.3, rate: rand(0.9, 1.3), gap: 0.05 }); break;
       case "thunder": this.burst({ freq: 3000, type: "lowpass", gain: 0.5, dur: 0.15 }); this.burst({ freq: 110, type: "lowpass", gain: 1, dur: 3.2, rate: 0.5, delay: 0.05 }); break;

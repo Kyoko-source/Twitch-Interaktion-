@@ -16,6 +16,7 @@ function commandList() {
       ["!party", "Startet die Party. Auch mit Länge: !party 90 oder !party 2m", s.party.who],
       ["!drücken", "Drückt den roten Knopf, wenn er im Stream erscheint. Was dann passiert, weiß niemand.", "alle"],
       ["!marelle", "Rüdiger Rührei erklärt, wer Marelle ist, und fragt, was das soll.", "alle", !s.marelle.on && "!marelle ist aus"],
+      ["!of", `Lieber nicht. Das SEK kommt${s.of.timeout ? ", und danach gibt es 600 Sekunden Timeout" : ""}.`, "alle", !s.of.on && "!of ist aus"],
       ["!pegel", "Sagt, wie hoch die Eskalation steht und was bis zur nächsten Stufe fehlt.", "alle", !s.escalation.on && "Die Eskalation ist aus"]]],
     ["🎵 Musik und Vorlesen", [
       ["!song", "Sagt, welches Lied gerade läuft.", "alle", songs], ["!song TITEL", "Wünscht ein Lied.", s.songs.who, songs],

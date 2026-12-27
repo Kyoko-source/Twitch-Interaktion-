@@ -34,6 +34,7 @@ from .twitch_bot_chaos import chaos_press, chaos_step, zombies_hear
 from .twitch_bot_donations import watch_donations
 from .twitch_bot_escalation import escalate, escalation_step, escalation_text, said, sub_points
 from .twitch_bot_marelle import marelle_start
+from .twitch_bot_of import of_start, of_step
 from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
@@ -90,7 +91,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
-            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel", "marelle", "runter", "deckung", "huepfen", "hoch"}
+            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel", "marelle", "runter", "deckung", "huepfen", "hoch", "of"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -256,6 +257,8 @@ class Commands:
             self.info(word, level, lambda: [escalation_text(self.store, self.settings["escalation"])])
         elif word == "marelle" and self.settings["marelle"]["on"]:
             self.marelle(level, name)
+        elif word == "of" and self.settings["of"]["on"]:
+            self.of(user_id, level, name)
         elif word == "los":
             self.enter_raffle(user_id, level, name)
         elif word == "party":
@@ -421,6 +424,14 @@ class Commands:
             self.stats.add("command", "!marelle")
         elif problem != "busy":
             self.info("marelle", level, lambda: [f"@{name} Marelle wurde gerade erst erklärt. In {problem} Sekunden wieder."])
+
+    def of(self, user_id: str, level: int, name: str) -> None:
+        """!of: the SEK comes for whoever typed it."""
+        problem = of_start(self.store, name, "" if level >= 3 else user_id, time.time(), force=level >= 3)
+        if not problem:
+            self.stats.add("command", "!of")
+        elif problem != "busy":
+            self.info("of", level, lambda: [f"@{name} das SEK macht gerade Pause. In {problem} Sekunden kommt es auch zu dir. 🚔"])
 
     def read_aloud(self, who: str, text: str) -> None:
         speak(self.store, text, who)
@@ -1005,7 +1016,7 @@ def watch_extras(store: Store) -> None:
         problem = ""
         for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time()),
                      lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people)),
-                     lambda: chaos_step(store, time.time(), fire),
+                     lambda: chaos_step(store, time.time(), fire), lambda: of_step(store, time.time(), line.timeout),
                      lambda: escalation_step(store, store.settings()["escalation"], time.time(), line.say)):
             try:
                 step()

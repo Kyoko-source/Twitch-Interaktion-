@@ -67,6 +67,20 @@ SUBPAGES.marelle = () => {
   ].filter(Boolean);
 };
 
+EXTRAS.of = ["🚔", "!of", "Das SEK holt, wer das eintippt", () => (state.of.busy ? "Läuft" : state.of.on ? "An" : "Aus")];
+
+SUBPAGES.of = () => {
+  const o = state.of, save = (change) => submit("PUT", "of", { on: o.on, pause: o.pause, timeout: o.timeout, ...change });
+  return [
+    el("p", { className: "soft" }, "Schreibt jemand !of, läuft ein kleiner Film mit seinem Namen: Er sucht auf KyokoSearch etwas Peinliches, das Internet stürzt ab, das SEK sprengt die Tür und nimmt ihn fest. Das dauert 36 Sekunden."),
+    el("div", { className: "card row" }, toggle(o.on, "!of", () => save({ on: !o.on })), el("h2", { className: "grow flat" }, "!of"),
+      el("button", { className: "btn main", id: "of-go", disabled: o.busy, onclick: () => act("POST", "of/test", undefined, "Das SEK rückt aus") }, o.busy ? "Läuft …" : "🚔 Testen")),
+    pick("Was passiert am Ende?", o.timeout, [[true, "600 Sekunden Timeout"], [false, "Nur der Film"]], (timeout) => save({ timeout })),
+    pick("Wie oft geht der Befehl?", o.pause, [[60, "Jede Minute"], [300, "Alle 5 Minuten"], [900, "Alle 15 Minuten"], [1800, "Alle 30 Minuten"]], (pause) => save({ pause })),
+    el("p", { className: "soft" }, "Mods sehen nur den Film, Twitch erlaubt bei ihnen keinen Timeout. Mit !stopp ist der Film sofort vorbei, dann gibt es auch keinen Timeout. Beim Testen bekommt niemand einen."),
+  ];
+};
+
 EXTRAS.chaos = ["🌪️", "Chaos", "Zombies, Pop-ups, Flipper, Erdbeben und mehr", () => (state.chaos.now ? "Läuft" : "Bereit")];
 
 // [what, emoji, name, message, description]; also on the Streamdeck

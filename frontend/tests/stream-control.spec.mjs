@@ -115,6 +115,17 @@ test.describe("overlay", () => {
     expect(asked.some((u) => u.endsWith("/marelle-das.mp3"))).toBe(true); expect(asked.some((u) => u.includes("/tts/aaaa"))).toBe(true); expect(errors).toEqual([]);
   });
 
+  for (const [part, moments] of [[1, [1.2, 4.9, 8, 10.6]], [2, [13.4, 16.8, 19.5, 23.15]], [3, [24.1, 25.2, 26.8, 28.7]], [4, [29.3, 30.6, 33.2, 34.6]]]) test(`!of: the film with the SEK, part ${part}`, async ({ page }) => {
+    const errors = []; page.on("pageerror", (e) => errors.push(e.message)); const fire = feed(page), show = page.locator('.scChaos[data-kind="of"]'); await page.goto("/stream/control");
+    for (const [i, age] of moments.entries()) {
+      fire.board({ chaos: { id: `of${i}`, kind: "of", age, name: "Mia_<b>", out: true } }); await expect(show).toHaveCount(1, { timeout: 3000 }); await page.waitForTimeout(250);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/of-${part}${i}.png` });
+      expect(await show.evaluate((c) => c.getContext("2d").getImageData(960, 540, 1, 1).data[3])).toBe(255);   // it covers the stream
+      fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
+    }
+    expect(errors).toEqual([]);
+  });
+
   test("zombies: a shot arrives at once, then bites and the result", async ({ page }) => {
     const errors = [], waiting = [];
     page.on("pageerror", (e) => errors.push(e.message));

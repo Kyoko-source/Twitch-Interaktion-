@@ -39,7 +39,7 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             # grain for a message, for 100 bits and for a sub; minutes: how often a secret hat flies by (twitch_bot_hats.py)
                             "hats": {"on": False, "message": 5, "bits": 100, "sub": 250, "secret": True, "minutes": 90},
                             # cake on stream (twitch_bot_birthday.py), !verpasst (twitch_bot_recap.py), questions when the chat is quiet (twitch_bot_quiet.py)
-                            "birthdays": {"on": True}, "recap": {"on": True}, "marelle": {"on": True, "pause": 120, "x": 50, "y": 45, "size": 50}, "raid": {"on": True, "volume": 80},   # raid show (twitch_bot_raid.py)
+                            "birthdays": {"on": True}, "recap": {"on": True}, "marelle": {"on": True, "pause": 120, "x": 50, "y": 45, "size": 50}, "of": {"on": True, "pause": 300, "timeout": True}, "raid": {"on": True, "volume": 80},   # raid show (twitch_bot_raid.py)
                             # points until stage 10 and for a sub; cool: minutes without anything until it sinks by one, 0 is never (twitch_bot_escalation.py)
                             "escalation": {"on": False, "full": 2500, "sub": 250, "cool": 10, "side": "links", "always": True, "volume": 80},
                              "quiet": {"on": False, "minutes": 5, "polls": True, "builtin": True, "own": []},
@@ -48,7 +48,7 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "discord": {"announce": False, "report": True, "guild": "", "channel": "", "place": "", "ping": "",
                                         "trips": True, "cards": True, "friends": True, "roles": False, "paper": False, "crop": [0, 0, 18.3, 22.2],
                                         "game": "", "game_place": ""}, "people": []}   # people: former bot accounts, may still use the program
-GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord", "raid", "escalation", "marelle")   # fixed fields inside, so new ones get their default
+GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord", "raid", "escalation", "marelle", "of")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 

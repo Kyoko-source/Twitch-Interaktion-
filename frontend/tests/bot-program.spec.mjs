@@ -37,6 +37,7 @@ async function server(page) {
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, zilla: true, zilla_minutes: 90, zilla_seconds: 9, zilla_music: 60, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
     raid: { on: true, volume: 80, busy: false }, giant: { busy: false }, chaos: { now: "", problem: "", best: 12500, zombies: 31 },
+    of: { on: true, pause: 300, timeout: true, busy: false },
     marelle: { on: true, pause: 120, x: 50, y: 45, size: 50, busy: false },
     escalation: { on: false, full: 2500, sub: 250, cool: 10, side: "links", always: true, volume: 80, level: 3, part: 0.4, missing: 122, points: 510, top: [["Mia<b>", "500 Bits", 500]], rounds: 0, busy: false, donations: { saved: false, connected: false, problem: "" }, stages: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, name: `STUFE<b>${i}`, cost: (i + 1) * 100, seconds: 9 })) },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
@@ -98,6 +99,8 @@ async function server(page) {
     if (path === "quiet/ask") state.quiet.asking = true;
     if (path === "birthdays/test") state.birthdays.cake = true;
     if (path === "raid") Object.assign(state.raid, body);
+    if (path === "of") Object.assign(state.of, body);
+    if (path === "of/test") state.of.busy = true;
     if (path === "marelle") Object.assign(state.marelle, body);
     if (path === "marelle/test") state.marelle.busy = true;
     if (path === "escalation") Object.assign(state.escalation, body);
@@ -1096,6 +1099,16 @@ test("bot program: huge facecam", async ({ page }) => {
   await expect(page.locator("#giant-go")).toBeVisible();
   await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("bot program: !of, with and without the timeout", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  const { calls } = await server(page); await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html"); await page.locator("#nav-extras").click(); await expect(page.locator("#extra-of .status")).toHaveText("An"); await page.locator("#extra-of").click();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/of-seite.png`, fullPage: true });
+  await page.getByRole("button", { name: "Nur der Film", exact: true }).click(); await expect(page.getByRole("button", { name: "Nur der Film", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#of-go").click(); await expect(page.locator("#of-go")).toBeDisabled();
+  expect(calls).toEqual([["PUT", "of", { on: true, pause: 300, timeout: false }], ["POST", "of/test", expect.anything()]].map((c, i) => (i ? expect.arrayContaining(c.slice(0, 2)) : c))); expect(errors).toEqual([]);
 });
 
 test("bot program: !marelle, show where the face is", async ({ page }) => {

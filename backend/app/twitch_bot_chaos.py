@@ -21,7 +21,7 @@ from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
 from . import twitch_bot_zombies as zombies
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH, "quake": 7.0, "marelle": 13.0}   # seconds, as in chaos-scene.js
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH, "quake": 7.0, "marelle": 13.0, "of": 36.0}   # seconds, as in chaos-scene.js
 CAMERA = ("theft", "pinball", "quake", "marelle")   # these need the control program; an earthquake also goes without
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
@@ -269,6 +269,8 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
         answer.update(name=show["name"], text=show["text"])
     if show["kind"] == "marelle":
         answer.update({k: show.get(k) for k in ("name", "voice", "face")})
+    if show["kind"] == "of":
+        answer.update(name=show.get("name"), out=bool(show.get("user")))
     if show["kind"] == "zombies":
         answer.update(game=zombies.on_stream(show["game"], now - show["at"]))
     if show["kind"] in CAMERA and "home" in show:
