@@ -159,7 +159,7 @@ test("bot program: sign in, own commands, effects and settings", async ({ page, 
   context.on("page", (p) => p.close());   // a window in front would slow the program down
   await (await popup).close();
   await expect(page.getByRole("heading", { name: "Hallo einsmarello!" })).toBeVisible();
-  await expect(page.getByText("Mia<b>")).toBeVisible();
+  await expect(page.getByText("Mia<b>", { exact: true })).toBeVisible();
   await shot("2-start");
   await page.getByRole("switch", { name: "Bot an oder aus" }).click();
   await expect(page.getByText("Der Bot ist aus", { exact: true })).toBeVisible();
@@ -1112,6 +1112,55 @@ test("bot program: extras in groups, none missing, and the search", async ({ pag
   await page.locator("#extra-search").fill("timeout"); await page.locator("#extra-of").click(); await page.getByRole("button", { name: "← Alle Extras" }).click(); await expect(page.locator(".extra")).toHaveCount(ids.length);
   await page.setViewportSize({ width: 390, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); if (SHOTS) await page.screenshot({ path: `${SHOTS}/extras-klein.png` });
   expect(errors).toEqual([]);
+});
+
+const inside = async (page, setup) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message)); const all = await server(page); setup?.(all.state);
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim")); await page.setViewportSize({ width: 1888, height: 1043 }); await page.goto("/bot/index.html"); await expect(page.locator("#rudi")).toBeVisible();
+  return { ...all, errors, shot: async (name) => { if (SHOTS) { await page.waitForTimeout(200); await page.screenshot({ path: `${SHOTS}/look-${name}.png` }); } } };
+};
+
+test("bot program: start page shows what is on, and starts favourites", async ({ page }) => {
+  const { calls, state, errors, shot } = await inside(page, (s) => { s.flock.on = true; s.flock.birds = 7; s.escalation.on = true; s.goal.on = true; });
+  await expect(page.locator(".live", { hasText: "Eskalation" })).toContainText("Stufe 3 von 10"); await expect(page.locator(".live", { hasText: "Hühner" })).toContainText("7 im Stream"); await shot("start");
+  await page.locator('[id="fav-bot:party"]').click(); await expect(page.locator('[id="fav-bot:party"]')).toContainText("Läuft"); await expect(page.locator(".rudi.large")).toHaveClass(/dances/); await expect(page.locator(".live", { hasText: "Noch 60" })).toBeVisible(); await shot("start-party");
+  expect(calls.at(-1)).toEqual(["POST", "party", { on: true }]);
+  await page.locator("#fav-edit").click(); await page.getByRole("button", { name: "Party wegnehmen" }).click(); await expect(page.locator(".fav:not(.add)")).toHaveCount(7);
+  await page.locator("#fav-add").click(); await page.locator("#finder").fill("tuturu"); await page.keyboard.press("Enter"); await expect(page.locator('[id="fav-bot:fx:tuturu"]')).toBeVisible();
+  const before = calls.length; await page.locator("#fav-edit").click(); expect(calls.length).toBe(before);
+  await page.reload(); await page.locator('[id="fav-bot:fx:tuturu"]').click(); await expect.poll(() => calls.at(-1)).toEqual(["POST", "fire", { name: "tuturu" }]);
+  state.party.left = 0; state.escalation.level = 10; await page.reload(); await expect(page.locator(".rudi.large")).toHaveClass(/panics/); await shot("start-panik");
+  state.on = false; await page.reload(); await expect(page.locator(".rudi.large")).toHaveClass(/sleeps/); expect(errors).toEqual([]);
+});
+
+test("bot program: every switch in the list sends all its rules", async ({ page }) => {
+  const { calls, state, errors, shot } = await inside(page); await page.locator("#nav-extras").click();
+  const ids = await page.evaluate("Object.keys(SWITCHES).filter((id) => id !== 'songs')"), keep = JSON.parse(JSON.stringify(state)); await expect(page.locator(".line .switch")).toHaveCount(ids.length); await shot("extras");
+  for (const id of ids) {
+    const line = page.locator(".line", { has: page.locator(`#extra-${id}`) }), was = keep[id].on; await line.getByRole("switch").click(); await expect(line.getByRole("switch")).toHaveAttribute("aria-checked", String(!was));
+    const [method, path, body] = calls.at(-1); expect([method, path, body.on]).toEqual(["PUT", id, !was]);
+    for (const [key, v] of Object.entries(body)) if (key !== "on") expect(v, `${id}.${key}`).toEqual(keep[id][key]);
+  }
+  await expect(page.locator("h1")).toHaveText("Extras"); expect(errors).toEqual([]);
+});
+
+test("bot program: quick search opens, starts and explains", async ({ page }) => {
+  const { calls, errors, shot } = await inside(page), find = async (words) => { await page.keyboard.press("Control+k"); await page.locator("#finder").fill(words); };
+  await find("musik"); await shot("suche"); await page.keyboard.press("Escape"); await expect(page.locator(".finder")).toHaveCount(0);
+  await find("hut-laden"); await page.keyboard.press("Enter"); await expect(page.locator("h1")).toHaveText("🎩 Hut-Laden"); await shot("unterseite");
+  await find("zombie-angriff"); await page.keyboard.press("Enter"); await expect.poll(() => calls.at(-1)).toEqual(["POST", "chaos", { what: "zombies" }]);
+  await find("!duell"); await page.keyboard.press("Enter"); await expect(page.locator("h1")).toHaveText("Alle Befehle"); await expect(page.locator(".list li")).toHaveCount(1); await page.locator("#search").fill(""); await shot("befehle");
+  await find("a"); await page.keyboard.press("ArrowDown"); await expect(page.locator("#found-1")).toHaveAttribute("aria-selected", "true"); await page.locator(".finder").click({ position: { x: 5, y: 5 } }); await expect(page.locator(".finder")).toHaveCount(0);
+  await find("gibtesnicht"); await expect(page.getByText("Dazu gibt es nichts.")).toBeVisible(); await page.keyboard.press("Enter"); await page.keyboard.press("Escape"); expect(errors).toEqual([]);
+});
+
+test("bot program: themes stay", async ({ page }) => {
+  const { errors, shot } = await inside(page, (s) => { s.flock.on = true; });
+  for (const id of ["pink", "hof", "halloween"]) {
+    await page.locator("#nav-settings").click(); await page.locator(`#theme-${id}`).click(); await expect(page.locator(`#theme-${id}`)).toHaveAttribute("aria-pressed", "true"); if (id === "pink") await shot("einstellungen");
+    await page.locator("#nav-start").click(); await shot(`thema-${id}`);
+  }
+  await page.reload(); await expect(page.locator("html")).toHaveAttribute("data-theme", "halloween"); await page.setViewportSize({ width: 390, height: 800 }); await shot("klein"); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); expect(errors).toEqual([]);
 });
 
 test("bot program: !of, with and without the timeout", async ({ page }) => {

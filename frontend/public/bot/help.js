@@ -73,7 +73,7 @@ function pageHelp() {
   };
   const cards = [...commandList().map(([title, rows]) => {
     const found = rows.filter(([command, text, who]) => may(who) && `${command} ${text}`.toLowerCase().includes(query));
-    return found.length > 0 && el("div", { className: "card" }, el("h2", {}, title), el("ul", { className: "list" }, found.map(([command, text, who, problem]) =>
+    return found.length > 0 && el("div", { className: `card band tone${helpTone(title)}` }, el("h2", {}, title), el("ul", { className: "list" }, found.map(([command, text, who, problem]) =>
       el("li", { className: problem ? "idle" : "" }, el("div", { className: "grow" }, el("code", {}, command), el("div", { className: "soft" }, text), problem && el("div", { className: "why" }, `Geht gerade nicht: ${problem}`)), badge(who)))));
   }), names("Alle Effekte", state.effects), names("Alle Sounds", state.sounds)].filter(Boolean);
   return [

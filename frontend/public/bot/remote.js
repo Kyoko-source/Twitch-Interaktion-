@@ -9,7 +9,7 @@ const remoteBoard = () => ({
   active: deck.active, problem: deck.on ? deck.problem : "aus",
   note: remote.note.slice(0, 200), noted: remote.noted, faders: mixReady() ? faders() : [],
   buttons: [...(deck.buttons || []).map((b) => ({ id: b.id, name: b.name.slice(0, 200), kind: b.kind, color: deck.colors[b.id] || "", icon: b.icon?.length <= 12000 ? b.icon : "" })),
-    ...botButtons().map((b) => ({ ...b, kind: "bot", color: deck.colors[b.id] || "" }))],
+    ...botButtons().map((b) => ({ ...b, kind: "bot" }))],
 });
 
 const pressed = ({ kind, id, value }) => {

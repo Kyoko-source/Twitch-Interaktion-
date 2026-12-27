@@ -74,10 +74,11 @@ function pageExtras() {
   const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
   const found = GROUPS.map(([title, ids, more = ""], n) => {
     const fits = ids.filter((id) => { const text = [title, id, EXTRAS[id][1], EXTRAS[id][2], MORE[id] || ""].join(" ").toLowerCase(); return words.every((w) => text.includes(w)); });
-    return fits.length > 0 && el("section", { className: `card group tone${n + 1}` }, el("h2", {}, title), fits.map((id) => {
+    return fits.length > 0 && el("section", { className: `card group band tone${n + 1}` }, el("h2", {}, title), fits.map((id) => {
       const [icon, name, text, status] = EXTRAS[id], now = status();
-      return el("button", { className: `extra${/^(Aus|Nicht|Kanal fehlt|Hühner sind aus)/.test(now) ? " off" : ""}`, id: `extra-${id}`, title: text, onclick: () => openExtra(id) },
-        el("span", { className: "emoji", "aria-hidden": "true" }, icon), el("span", { className: "grow" }, el("b", {}, name), el("span", { className: "status" }, now)), el("span", { className: "soft", "aria-hidden": "true" }, "›"));
+      const quick = quickSwitch(id);
+      return el("div", { className: "line" }, el("button", { className: `extra${/^(Aus|Nicht|Kanal fehlt|Hühner sind aus)/.test(now) ? " off" : ""}`, id: `extra-${id}`, title: text, onclick: () => openExtra(id) },
+        el("span", { className: "emoji", "aria-hidden": "true" }, icon), el("span", { className: "grow" }, el("b", {}, name), el("span", { className: "status" }, now)), !quick && el("span", { className: "soft", "aria-hidden": "true" }, "›")), quick);
     }), more && !words.length && el("p", { className: "soft hint" }, more));
   }).filter(Boolean);
   return [

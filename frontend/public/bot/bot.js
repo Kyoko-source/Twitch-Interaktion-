@@ -61,7 +61,7 @@ let attempt = 0;
 function showLogin(message = "") {
   attempt += 1;
   app.replaceChildren(el("div", { className: "center" }, el("div", { className: "card" },
-    el("div", { className: "logo" }, "🤖"), el("h1", {}, "Fyokos Handlanger"),
+    rudi("awake large"), el("h1", {}, "Fyokos Handlanger"),
     el("p", { className: "soft" }, "Melde dich mit deinem Twitch-Konto an, um den Bot zu steuern."),
     el("p", { className: "error", role: "alert" }, message),
     el("p", {}, el("br")),
@@ -110,10 +110,12 @@ function render() {
   const active = document.activeElement, focus = active?.id, scroll = app.querySelector("main")?.scrollTop || 0;
   const caret = active?.selectionStart;
   const status = offline ? "Keine Verbindung" : state.connected ? (state.on ? "Bot läuft" : "Bot ist aus") : "Bot nicht verbunden";
-  const main = el("main", {}, (link ? pageConnect : { start: pageStart, stats: pageStats, help: pageHelp, commands: pageCommands, effects: pageEffects, ads: pageAds, deck: pageDeck, extras: pageExtras, settings: pageSettings }[page])());
+  const tone = page === "extras" && sub ? toneOf(sub) : 0;
+  const main = el("main", tone ? { className: `toned tone${tone}` } : {}, (link ? pageConnect : { start: pageStart, stats: pageStats, help: pageHelp, commands: pageCommands, effects: pageEffects, ads: pageAds, deck: pageDeck, extras: pageExtras, settings: pageSettings }[page])());
   app.replaceChildren(el("div", { className: "shell" },
     el("nav", { "aria-label": "Bereiche" },
-      el("div", { className: "brand" }, el("span", {}, "🤖"), "Fyokos Handlanger"),
+      brand(),
+      el("button", { id: "open-finder", className: "find", onclick: () => openFinder() }, el("span", { "aria-hidden": "true" }, "🔍"), "Schnellsuche", el("kbd", {}, "Strg K")),
       Object.entries(PAGES).map(([id, [icon, label]]) => el("button", { id: `nav-${id}`, ...(id === page && { "aria-current": "page" }), onclick: () => go(id) }, el("span", { "aria-hidden": "true" }, icon), label)),
       el("div", { className: "state" }, el("span", { className: `dot${!offline && state.connected && state.on ? " on" : ""}` }), status)),
     main));
@@ -140,24 +142,6 @@ function go(id) {
   if (id === "ads") lookAtMute();
   render();
   app.querySelector("main").scrollTop = 0;
-}
-
-function pageStart() {
-  const ok = state.connected && !offline;
-  return [
-    el("h1", {}, `Hallo ${state.me}!`),
-    el("p", { className: "soft" }, `Der Bot arbeitet im Chat von ${state.channel}.`),
-    el("div", { className: "card hero" },
-      toggle(state.on, "Bot an oder aus", () => act("PATCH", "settings", { on: !state.on }, state.on ? "Bot ist aus" : "Bot ist an")),
-      el("div", { className: "grow" },
-        el("div", { className: "big" }, !ok ? "Der Bot ist nicht verbunden" : state.on ? "Der Bot ist an" : "Der Bot ist aus"),
-        el("p", { className: "soft" }, !ok ? `${state.reason} Er versucht es von allein weiter.` : state.on ? "Zuschauer können Effekte und Sounds auslösen." : "Befehle von Zuschauern werden übergangen.")),
-      el("button", { className: "btn danger", onclick: () => act("POST", "fire", { name: "stopp" }, "Alles gestoppt") }, "⏹ Alles stoppen")),
-    el("div", { className: "card" }, el("h2", {}, "Zuletzt im Chat ausgelöst"),
-      state.recent.length
-        ? el("ul", { className: "list" }, state.recent.slice(0, 10).map((r) => el("li", {}, el("code", {}, r.text), el("span", { className: "grow" }, r.name), el("span", { className: "soft" }, ago(r.at)))))
-        : el("p", { className: "soft" }, "Noch nichts. Schreib zum Testen !konfetti in den Chat.")),
-  ];
 }
 
 /** "!konfetti !tuturu GG {name}" -> actions and text, the same way the bot reads it. */
@@ -280,6 +264,7 @@ function pageSettings() {
     el("div", { className: "card" }, el("h2", {}, "Wie lange muss jeder danach warten?"), el("div", { className: "choices" },
       times.map(([seconds, label, hint]) => choice(state.pause === seconds, label, hint, { pause: seconds }))),
     el("p", {}, el("br")), el("p", { className: "soft" }, "Zwischen zwei Effekten liegen immer mindestens 10 Sekunden. Für Mods gilt keine Wartezeit.")),
+    themeCard(),
     sizeCard(),
     el("div", { className: "card row" }, el("div", { className: "grow" }, el("h2", {}, "Bot-Konto"), el("p", { className: "soft" }, `${state.bot || "Noch keins"} schreibt im Chat. Der Name im Chat ist immer der Name dieses Twitch-Kontos.`)),
       el("button", { className: "btn", onclick: () => connect("bot") }, "Neu verbinden"),
@@ -300,7 +285,7 @@ async function refresh() {
   catch (error) {
     if (!session) { showLogin(error.message); return; }
     if (!state) {
-      app.replaceChildren(el("div", { className: "center" }, el("div", { className: "card" }, el("div", { className: "logo" }, "🔌"), el("h1", {}, "Keine Verbindung"), el("p", { className: "soft" }, `${error.message} Ich versuche es gleich nochmal.`))));
+      app.replaceChildren(el("div", { className: "center" }, el("div", { className: "card" }, rudi("sleeps large"), el("h1", {}, "Keine Verbindung"), el("p", { className: "soft" }, `${error.message} Ich versuche es gleich nochmal.`))));
       return;
     }
     offline = true;
@@ -315,7 +300,7 @@ setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 // The program may stay open for days: load a new version by itself, but never while someone is busy.
-const FILES = ["bot.js", "extras.js", "stats.js", "sizes.js", "deck.js", "deckbot.js", "deckmix.js", "remote.js", "ads.js", "breaks.js", "discord.js", "help.js", "bot.css"];
+const FILES = ["bot.js", "look.js", "hats.js", "together.js", "giant.js", "escalation.js", "extras.js", "stats.js", "sizes.js", "deck.js", "deckbot.js", "deckmix.js", "remote.js", "ads.js", "breaks.js", "discord.js", "help.js", "bot.css"];
 let loaded = "";
 async function checkVersion() {
   try {
@@ -325,7 +310,7 @@ async function checkVersion() {
       return response.text();
     }))).join();
     if (!loaded) loaded = now;
-    else if (now !== loaded && session && !draft && !link && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) location.reload();
+    else if (now !== loaded && session && !draft && !link && !finder.box && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) location.reload();
   } catch { /* server restarting */ }
 }
 checkVersion();

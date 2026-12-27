@@ -37,14 +37,14 @@ function botActions() {
   ];
 }
 
-const everyAction = () => botActions().flatMap(([, list]) => list);
+const everyAction = () => botActions().flatMap(([title, list]) => list.map((x) => ({ ...x, tone: DECK_TONES[x.id] || DECK_TONES[title] })));
 const botAction = (id) => everyAction().find((x) => x.id === id);
 
 /** What is on the deck; a sound that was deleted simply disappears. */
 function botButtons() {
   if (!state || !deck.bot.length) return [];
   const found = new Map(everyAction().map((x) => [x.id, x]));
-  return deck.bot.filter((b) => found.has(b.id)).map((b) => { const x = found.get(b.id); return { id: b.id, name: b.name || x.label, emoji: x.emoji, on: x.on }; });
+  return deck.bot.filter((b) => found.has(b.id)).map((b) => { const x = found.get(b.id); return { id: b.id, name: b.name || x.label, emoji: x.emoji, on: x.on, color: deck.colors[b.id] || DECK_COLORS[x.tone] }; });
 }
 
 /** Also for presses on the tablet, which then shows the message too. */
@@ -67,7 +67,7 @@ async function pressBot(id) {
 
 function botTiles() {
   const open = (id) => { deck.form = { bot: id, name: deck.bot.find((x) => x.id === id).name }; render(); };
-  return botButtons().map((b) => el("button", { id: `own-${b.id}`, className: `scene${tint(b.id)}${deck.edit ? " edit" : ""}`, ...(b.on !== undefined && { "aria-pressed": String(b.on) }), onclick: () => (deck.edit ? open(b.id) : pressBot(b.id)) },
+  return botButtons().map((b) => el("button", { id: `own-${b.id}`, className: `scene c-${b.color}${deck.edit ? " edit" : ""}`, ...(b.on !== undefined && { "aria-pressed": String(b.on) }), onclick: () => (deck.edit ? open(b.id) : pressBot(b.id)) },
     el("span", { className: "sign", "aria-hidden": "true" }, b.emoji), el("span", {}, b.name), deck.edit ? el("small", {}, "✏️ Ändern") : b.on && el("small", {}, "● Aktiv")));
 }
 
@@ -84,7 +84,7 @@ function botPicker() {
   const groups = botActions().map(([title, list]) => [title, list.filter((x) => `${x.label} ${title}`.toLowerCase().includes(word))]).filter(([, list]) => list.length);
   return el("div", { className: "card" }, el("h2", {}, "Was soll aufs Deck?"), el("p", { className: "soft" }, "Klick alles an, was du als Knopf haben willst. Nochmal klicken nimmt es wieder weg."),
     el("input", { id: "deck-search", type: "search", value: form.search, placeholder: "Suchen, z. B. Party", "aria-label": "Suchen", autocomplete: "off", oninput: (e) => { form.search = e.target.value; render(); } }),
-    groups.flatMap(([title, list]) => [el("h3", { className: "group" }, title),
+    groups.flatMap(([title, list]) => [el("h3", { className: `group tone${DECK_TONES[title]}` }, title),
       el("div", { className: "choices" }, list.map((x) => el("button", { className: "choice", "aria-pressed": String(has(x.id)), onclick: () => choose(x) }, `${has(x.id) ? "✓ " : ""}${x.emoji} ${x.label}`)))]),
     !groups.length && el("p", { className: "soft below" }, "Dazu finde ich nichts."),
     el("div", { className: "row stay" }, el("button", { className: "btn main", id: "deck-done", onclick: closeForm }, "Fertig")));
