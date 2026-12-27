@@ -98,8 +98,13 @@ input[type=number] { width: 130px; padding: 11px 14px; border: 1px solid var(--l
 .warn { border-color: #b98a2f; background: #3a2d14; }
 .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
 main > .groups { max-width: 1640px; }
-.groups > .group { margin: 0; padding: 14px 10px; }
-.group h2 { margin: 0 8px 8px; font-size: 17px; }
+.groups > .group { margin: 0; padding: 0 10px 12px; overflow: hidden; }
+.group h2 { margin: 0 -10px 10px; padding: 13px 18px; border-bottom: 2px solid; font-size: 18px; }
+.tone1 h2 { color: #ff9d7a; background: #ff7a4d2e; }
+.tone2 h2 { color: #ffd45e; background: #ffc4332b; }
+.tone3 h2 { color: #7cc0ff; background: #4da3ff2e; }
+.tone4 h2 { color: #ff94cf; background: #ff5fb32e; }
+.tone5 h2 { color: #6fe3b0; background: #35cf8c2b; }
 .group .hint { margin: 8px 8px 0; font-size: 14px; }
 .extra { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border: 0; border-radius: 12px; background: none; text-align: left; }
 .extra:hover { background: #ffffff10; }
