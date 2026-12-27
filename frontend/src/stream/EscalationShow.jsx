@@ -1,9 +1,11 @@
 // Escalation level on stream: the meter at the edge, and the show of a new stage (escalation-scene.js, backend/app/twitch_bot_escalation.py).
 import React, { useEffect, useRef } from "react";
 import { H, W } from "./chaos-base.js";
-import { COLORS, EscalationScene, HELLO } from "./escalation-scene.js";
+import { COLORS, EscalationScene } from "./escalation-scene.js";
 
-export function EscalationMeter({ meter, size }) {
+const ICONS = { bits: "💎", sub: "⭐", gift: "🎁", euro: "💶" };
+
+export function EscalationMeter({ meter, gift, size }) {
   const { level, part, missing, side } = meter;
   return (
     <div className={`scMeter at-${side === "rechts" ? "rechts" : "links"}${level >= 7 ? " hot" : ""}`} style={{ zoom: size }}>
@@ -14,28 +16,26 @@ export function EscalationMeter({ meter, size }) {
         ))}
       </div>
       <span>{level < 10 ? <>noch <em key={missing}>{missing}</em></> : "🔥🔥🔥"}</span>
+      {gift && <p key={gift.id}><strong>{gift.name}</strong> +{gift.what} {ICONS[gift.kind]}</p>}
     </div>
   );
 }
 
-/** zero and cardZero: when the show and its last card began, on the clock of performance.now(). monster: Huhnzilla during stage 10, a ref. */
-export function EscalationShow({ show, zero, cardZero, monster, audio }) {
-  const canvas = useRef(null), card = useRef(null);
-  card.current = cardZero;
+/** zero: when the show began, on the clock of performance.now(). */
+export function EscalationShow({ show, zero, audio, muted }) {
+  const canvas = useRef(null);
   useEffect(() => {
-    const el = canvas.current, ctx = el.getContext("2d"), scene = new EscalationScene(show), cues = scene.cues();
+    const el = canvas.current, ctx = el.getContext("2d"), scene = new EscalationScene(show), now = () => (performance.now() - zero) / 1000;
     el.width = W; el.height = H;
-    let frame = 0, ended = false;
-    audio.ensure(); audio.fx("zilla-ready");
+    const stop = muted ? () => {} : audio.showMusic(`escalation-${scene.level}`, { at: Math.max(0, now()), volume: show.volume ?? 80 });
+    let frame = 0, count = 0, since = performance.now();
     const draw = () => {
-      const now = performance.now(), t = (now - zero) / 1000;
-      while (cues.length && cues[0][0] <= t) { const [at, name, options] = cues.shift(); if (t - at < 0.6 && card.current === null) audio.fx(name, options); }
-      if (card.current !== null && !ended) { ended = true; if (now - card.current < 1500) audio.fx("winmusic"); }
-      scene.draw(ctx, t, card.current === null ? null : (now - card.current) / 1000, monster.current);
-      if (show.level >= 10 || t < HELLO + 0.2) frame = requestAnimationFrame(draw);
+      const t = now(), passed = performance.now() - since; scene.draw(ctx, t); count += 1;
+      if (passed > 1500) { if (count / passed * 1000 < 27) scene.few = Math.max(0.35, scene.few * 0.7); count = 0; since = performance.now(); }
+      if (t < scene.length) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); stop(); };
   }, [show.id]);   // eslint-disable-line react-hooks/exhaustive-deps -- one run per show
   return <canvas ref={canvas} className="scRaid scEscalation" data-level={show.level} aria-hidden="true" />;
 }

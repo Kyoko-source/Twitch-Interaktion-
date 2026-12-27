@@ -86,6 +86,26 @@ def folder(store: Store) -> Path:
     return store.folder / "tts"
 
 
+def record(store: Store, text: str, voice: str, timeout: float = 15) -> tuple[str, float]:
+    """Has the text spoken: the name of the file (/api/stream-control/tts/...) and its seconds."""
+    try:
+        r = requests.post(URL, json={"text": text, "voice": voice}, timeout=timeout)
+        r.raise_for_status()
+        with wave.open(io.BytesIO(r.content)) as wav:
+            seconds = wav.getnframes() / wav.getframerate()
+    except (requests.RequestException, wave.Error, EOFError):
+        raise TtsProblem("Die Stimme antwortet gerade nicht.")
+    if seconds > MAX_SECONDS:
+        raise TtsProblem("Das ist zu lang zum Vorlesen.")
+    place, name = folder(store), secrets.token_hex(16)
+    place.mkdir(exist_ok=True)
+    for old in place.glob("*.wav"):
+        if old.stat().st_mtime < time.time() - KEEP:
+            old.unlink(missing_ok=True)
+    (place / f"{name}.wav").write_bytes(r.content)
+    return name, seconds
+
+
 def speak(store: Store, text: str, who: str = "") -> None:
     """Puts the text on stream or raises TtsProblem. who: whose chicken moves its beak to it."""
     rules = store.settings()["tts"]
@@ -101,20 +121,6 @@ def speak(store: Store, text: str, who: str = "") -> None:
     now = time.time()
     if store.get("tts").get("until", 0) - now > MAX_QUEUE:
         raise TtsProblem("Es warten schon viele Texte, bitte gleich nochmal.")
-    try:
-        r = requests.post(URL, json={"text": text, "voice": rules["voice"]}, timeout=15)
-        r.raise_for_status()
-        with wave.open(io.BytesIO(r.content)) as wav:
-            seconds = wav.getnframes() / wav.getframerate()
-    except (requests.RequestException, wave.Error, EOFError):
-        raise TtsProblem("Die Stimme antwortet gerade nicht.")
-    if seconds > MAX_SECONDS:
-        raise TtsProblem("Das ist zu lang zum Vorlesen.")
-    place, name = folder(store), secrets.token_hex(16)
-    place.mkdir(exist_ok=True)
-    for old in place.glob("*.wav"):
-        if old.stat().st_mtime < now - KEEP:
-            old.unlink(missing_ok=True)
-    (place / f"{name}.wav").write_bytes(r.content)
+    name, seconds = record(store, text, rules["voice"])
     store.set("tts", {"until": max(now, store.get("tts").get("until", 0)) + seconds + 1})
     stream_control.add_event("tts", int(seconds) + 1, video=who[:30] or None, sound=name)   # "video" is free for texts

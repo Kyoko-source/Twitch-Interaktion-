@@ -319,6 +319,9 @@ html.streamOverlay body::before, html.streamOverlay body::after { display: none 
 .scMeter u { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.8s ease-out; }
 .scMeter span { font-size: 0.95vw; line-height: 1.2; white-space: nowrap; }
 .scMeter em { display: inline-block; font-style: normal; color: #ffd84a; animation: scPop 0.4s ease-out both; }
+.scMeter p { position: absolute; top: 0.6vw; left: calc(100% + 0.7vw); margin: 0; padding: 0.5vw 0.9vw; border-radius: 0.8vw; background: rgba(20, 17, 31, 0.9); color: #ffe27a; font-size: 1.25vw; white-space: nowrap; animation: scPop 0.4s ease-out both; }
+.scMeter.at-rechts p { left: auto; right: calc(100% + 0.7vw); }
+.scMeter p strong { color: #fff; }
 .scMeter.hot { border-color: #ff4331; animation: scMeterHot 0.5s ease-in-out infinite alternate; }
 @keyframes scMeterHot { from { transform: translateY(-50%) rotate(-1.2deg); } to { transform: translateY(-50%) rotate(1.2deg); } }
 .scRoot.quake { animation: scQuake 0.33s linear 0.8s 16; }

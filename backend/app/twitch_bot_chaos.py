@@ -21,8 +21,8 @@ from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
 from . import twitch_bot_zombies as zombies
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH, "quake": 7.0}   # seconds, as in chaos-scene.js
-CAMERA = ("theft", "pinball", "quake")   # these need the control program; an earthquake also goes without
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH, "quake": 7.0, "marelle": 13.0}   # seconds, as in chaos-scene.js
+CAMERA = ("theft", "pinball", "quake", "marelle")   # these need the control program; an earthquake also goes without
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
 QUICK = 4.0         # the same for an earthquake
@@ -72,15 +72,15 @@ def zombies_now(store: Store, now: float) -> dict[str, Any] | None:
     return {"id": show["id"], "game": zombies.on_stream(show["game"], now - show["at"])} if show and show["kind"] == "zombies" else None
 
 
-def chaos_start(store: Store, kind: str, now: float, promised: bool = False) -> bool:
-    """False if something else is still running. promised: if no camera answers, there have to be chickens instead."""
+def chaos_start(store: Store, kind: str, now: float, **extra: Any) -> bool:
+    """False if something else is still running. extra: what this show has to know."""
     if kind in CAMERA and giant_busy(store, now):
         return False
 
     def start(chaos: dict[str, Any]) -> bool:
         if running(chaos, now):
             return False
-        chaos.update(show=new(kind, now, **({"fate": True} if promised else {}), **more(kind, chaos)), problem="")
+        chaos.update(show=new(kind, now, **more(kind, chaos), **extra), problem="")
         return True
     return store.edit("chaos", start)
 
@@ -185,7 +185,7 @@ def moves(show: dict[str, Any]) -> dict[str, Any]:
     """The way of the camera, and what happens on it."""
     if show["kind"] == "pinball":
         return {**game(tuple(show["home"]), show["id"]), "best": show["best"]}
-    return {"rate": RATE, "way": (quake if show["kind"] == "quake" else way)(show["home"])}
+    return {"rate": RATE, "way": {"quake": quake, "marelle": whole}.get(show["kind"], way)(show["home"])}
 
 
 def soft(x: float) -> float:
@@ -200,6 +200,16 @@ def quake(home: list[float]) -> list[list[float]]:
         return [round(home[0] + (math.sin(t * 23) + math.sin(t * 37 + 1)) * 13 * k / W, 5), round(home[1] + (math.sin(t * 29 + 2) + math.sin(t * 41)) * 11 * k / H, 5),
                 round((math.sin(t * 17) * 5 + math.sin(t * 31) * 2.5) * k, 2), round(1 + 0.05 * k * math.sin(t * 9), 4)]
     return [at(n / RATE) for n in range(int(LENGTH["quake"] * RATE) + 1)]
+
+
+def whole(home: list[float]) -> list[list[float]]:
+    """!marelle: the camera grows until it fills the picture, stays there, and goes home at the end."""
+    big = max(1 / home[2], 1 / home[3])
+
+    def at(t: float) -> list[float]:
+        k = soft(t / 0.9) * (1 - soft((t - 12.1) / 0.8))
+        return [round(home[0] + (0.5 - home[0]) * k, 5), round(home[1] + (0.5 - home[1]) * k, 5), 0, round(1 + (big - 1) * k, 4)]
+    return [at(n / RATE) for n in range(int(LENGTH["marelle"] * RATE) + 1)]
 
 
 def way(home: list[float]) -> list[list[float]]:
@@ -257,6 +267,8 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
     answer = {"id": show["id"], "kind": show["kind"], "age": round(now - show["at"], 3)}
     if show["kind"] == "pressed":
         answer.update(name=show["name"], text=show["text"])
+    if show["kind"] == "marelle":
+        answer.update({k: show.get(k) for k in ("name", "voice", "face")})
     if show["kind"] == "zombies":
         answer.update(game=zombies.on_stream(show["game"], now - show["at"]))
     if show["kind"] in CAMERA and "home" in show:

@@ -1,11 +1,12 @@
-"""Escalation level: only bits, subs and donations count, every stage has its show, stage 10 has all of them."""
+"""Escalation level: only bits, subs and donations count, every stage is a show with the names and what they gave."""
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app import twitch_bot, twitch_bot_chaos as chaos, twitch_bot_donations as donations, twitch_bot_escalation as esc
+from app import twitch_bot, twitch_bot_chaos as chaos, twitch_bot_donations as donations, twitch_bot_escalation as esc, twitch_bot_zilla
 from app.twitch_bot_show import overlay
 from app.twitch_bot_store import Store
 
@@ -32,7 +33,7 @@ class EscalationTests(unittest.TestCase):
         for _ in range(int(seconds)):
             self.now += 1
             chaos.chaos_step(self.store, self.now, self.fired.append)
-            esc.escalation_step(self.store, self.store.settings()["escalation"], self.now, lambda what: twitch_bot.escalation_act(self.store, what, self.fired.append), self.said.append)
+            esc.escalation_step(self.store, self.store.settings()["escalation"], self.now, self.said.append)
 
     def points(self):
         return self.store.get("escalation").get("points", 0)
@@ -50,8 +51,8 @@ class EscalationTests(unittest.TestCase):
         self.notice("community_sub_gift", sub_tier="1000", total=2); self.assertEqual(self.points(), 1350)
         self.notice("sub_gift", sub_tier="1000", community_gift_id="x"); self.assertEqual(self.points(), 1350, "part of the bundle")
         self.notice("raid", user_name="X", viewer_count=5); self.assertEqual(self.points(), 1350)
-        twitch_bot.donated(self.store, {"id": "1", "name": "Lisa", "points": 500, "what": "5,00 € gespendet"}); self.assertEqual(self.points(), 1850)
-        self.assertEqual(self.store.get("escalation")["from"], {"Mia": 100, "Ben": 1250, "Lisa": 500})
+        twitch_bot.donated(self.store, {"id": "1", "name": "Lisa", "points": 500}); self.assertEqual(self.points(), 1850)
+        self.assertEqual(esc.everybody(self.store.get("escalation")["givers"]), [["Ben", "2 Subs + 2 Subs verschenkt", 1250], ["Lisa", "5 €", 500], ["Mia", "100 Bits", 100]])
 
     def test_off_means_off(self):
         self.store.change(lambda s: s["escalation"].update(on=False))
@@ -59,30 +60,46 @@ class EscalationTests(unittest.TestCase):
         self.assertEqual((self.points(), self.seen(), self.said), (0, None, []))
 
     def test_names_of_donations_are_checked(self):
-        twitch_bot.donated(self.store, {"id": "1", "name": "H1tler", "points": 100, "what": "x"})
-        self.assertEqual(self.store.get("escalation")["from"], {"Jemand": 100})
+        twitch_bot.donated(self.store, {"id": "1", "name": "H1tler", "points": 100})
+        self.assertEqual(list(self.store.get("escalation")["givers"]), ["Jemand"])
 
-    def test_a_stage_and_what_comes_with_it(self):
-        self.write(bits=250); self.step(1)   # stage 2
+    def test_a_stage_shows_who_gave_what(self):
+        self.notice("sub", name="Ben", sub_tier="1000"); self.write(bits=250); self.step(1)   # stage 3
         show = self.seen()["show"]
-        self.assertEqual((show["level"], show["was"], show["name"], show["what"], show["title"]), (2, 0, "Mia", "250 Bits", "HÜHNER-INVASION"))
-        self.assertIn("ESKALATIONSSTUFE 2", self.said[-1])
-        self.assertEqual(self.fired, [])
-        self.step(8); self.assertEqual(self.fired, ["huehner", "federn"]); self.assertIsNone(self.seen()["show"])
-        self.write(bits=10); self.step(3); self.assertIsNone(self.seen()["show"], "no new stage, no show")
+        self.assertEqual((show["level"], show["was"], show["name"], show["what"], show["kind"], show["volume"]), (3, 0, "Mia", "250 Bits", "bits", 80))
+        self.assertEqual(show["givers"], [["Ben", "1 Sub", 250], ["Mia", "250 Bits", 250]])
+        self.assertIn("ESKALATIONSSTUFE 3", self.said[-1]); self.assertIn("250 Bits", self.said[-1])
+        self.step(12); self.assertIsNone(self.seen()["show"]); self.assertEqual((self.fired, self.store.get("chaos")), ([], {}), "nothing of the chaos any more")
+        self.write(bits=10); self.step(2); self.assertIsNone(self.seen()["show"], "no new stage, no show"); self.assertEqual((self.seen()["gift"]["name"], self.seen()["gift"]["what"]), ("Mia", "10 Bits"))
+        self.step(esc.GIFT); self.assertIsNone(self.seen()["gift"])
 
-    def test_every_stage_does_something(self):
-        for level, (_, acts) in esc.STAGES.items():
-            for _, what in acts:
-                self.assertTrue(what == "!zilla" or what[1:] in chaos.LENGTH or what in twitch_bot.WORDS, what)
-        for level, kind in ((1, "quake"), (4, "clean"), (5, "popups"), (6, "theft"), (7, "crash"), (9, "zombies")):
-            self.assertTrue(esc.escalation_test(self.store, level, "Mia", self.now))
-            self.step(8); self.assertEqual(self.store.get("chaos")["show"]["kind"], kind)
-            self.store.set("chaos", {}); self.step(20)
-        self.assertEqual(self.points(), 0, "tests do not move the meter")
+    def test_the_big_party(self):
+        self.write(bits=300); self.write(bits=2400, name="Ben")
+        self.assertEqual(self.points(), 200, "the rest counts for the next round")
+        self.step(2); show = self.seen()["show"]
+        self.assertEqual((show["level"], self.seen()["meter"]["level"], [g[0] for g in show["givers"]]), (10, 10, ["Ben", "Mia"]))
+        self.step(70); self.assertIsNotNone(self.seen()["show"])
+        self.step(5); self.assertIsNone(self.seen()["show"]); self.assertEqual(self.seen()["meter"]["level"], 1)
+
+    def test_stop_and_waiting_for_huhnzilla(self):
+        self.write(bits=2500); self.step(5); esc.escalation_stop(self.store); self.step(3); self.assertIsNone(self.seen()["show"])
+        self.store.edit("flock", lambda f: f.update(zilla=twitch_bot_zilla.new("", "Testhuhn", self.now)))
+        esc.escalation_test(self.store, 4, "Mia", self.now); self.step(5); self.assertIsNone(self.seen()["show"], "nobody could see what to write")
+        self.store.edit("flock", lambda f: f.update(zilla={})); self.step(2); self.assertEqual(self.seen()["show"]["level"], 4)
+
+    def test_a_new_stage_needs_no_rain_of_grain(self):
+        self.write(bits=100); self.assertFalse(self.store.get("flock").get("shows"))
+        self.write(bits=1); self.assertTrue(self.store.get("flock").get("shows"))
+
+    def test_picture_music_and_server_have_the_same_length(self):
+        root = Path(__file__).resolve().parents[2]
+        for file in ("tools/stream-sounds/escalation.py", "frontend/src/stream/escalation-scene.js"):
+            text = (root / file).read_text("utf-8")
+            bars = dict(re.findall(r"(\d+): (\d+)", re.search(r"BARS = \{(.*?)\}", text)[1]))
+            self.assertEqual({int(k): int(v) for k, v in bars.items()}, {n: bars for n, (_, bars) in esc.STAGES.items()}, file)
 
     def test_the_earthquake_with_and_without_the_program(self):
-        esc.escalation_test(self.store, 1, "Mia", self.now); self.step(6)
+        chaos.chaos_start(self.store, "quake", self.now); self.step(5)
         self.assertEqual(overlay(self.store)["chaos"]["kind"], "quake"); self.assertNotIn("way", overlay(self.store)["chaos"]); self.assertIsNone(chaos.camera_now(self.store, self.now))
         self.step(9); self.assertIsNone(overlay(self.store)["chaos"])
         chaos.chaos_start(self.store, "quake", self.now)
@@ -90,46 +107,12 @@ class EscalationTests(unittest.TestCase):
         way = chaos.camera_now(self.store, self.now)["way"]
         self.assertEqual((way[0], way[-1]), ([0.88, 0.17, 0, 1], [0.88, 0.17, 0, 1])); self.assertGreater(max(abs(p[2]) for p in way), 4)
 
-    def test_no_camera_means_chickens(self):
-        esc.escalation_test(self.store, 6, "Mia", self.now); self.step(14)
-        self.assertEqual(self.fired, ["huehner"])
-
     def test_stages_wait_for_each_other_and_the_highest_wins(self):
         chaos.chaos_start(self.store, "crash", self.now)
         self.write(bits=100); self.write(bits=300, name="Ben"); self.step(3)
         self.assertIsNone(self.seen()["show"])
         self.step(15); show = self.seen()["show"]
         self.assertEqual((show["level"], show["was"], show["name"]), (2, 0, "Ben"))
-
-    def test_the_big_one(self):
-        self.write(bits=300); self.write(bits=2400, name="Ben")
-        self.assertEqual(self.points(), 200, "the rest counts for the next round")
-        self.step(2); self.assertEqual((self.seen()["show"]["level"], self.seen()["meter"]["level"]), (10, 10))
-        together, kinds = False, []
-        for _ in range(130):
-            self.step()
-            seen = overlay(self.store); kind = (seen["chaos"] or {}).get("kind")
-            if kind and kind not in kinds:
-                kinds.append(kind)
-            together |= bool(kind == "zombies" and seen["flock"] and seen["flock"]["zilla"])
-            if (seen["escalation"]["show"] or {}).get("card") is not None:
-                break
-        self.assertEqual(kinds, ["crash", "zombies"]); self.assertTrue(together, "zombies and Huhnzilla at once")
-        self.assertEqual(self.seen()["show"]["top"], [["Ben", 2400], ["Mia", 300]])
-        self.step(esc.CARD + 1); self.assertIsNone(self.seen()["show"]); self.assertEqual(self.seen()["meter"]["level"], 1)
-
-    def test_stop_ends_all_of_it(self):
-        self.write(bits=2500); self.step(25); self.assertTrue(self.store.get("flock")["zilla"])
-        with patch("app.stream_control.Store", lambda: self.store), patch("app.stream_control.economy", side_effect=RuntimeError):
-            with self.assertRaises(RuntimeError):
-                twitch_bot.stream_control.add_event("stop", 3)
-        self.step(30); seen = overlay(self.store)
-        self.assertEqual((seen["chaos"], seen["escalation"]["show"], self.store.get("flock")["zilla"], self.fired), (None, None, {}, []))
-
-    def test_without_chickens_the_world_ends(self):
-        self.store.change(lambda s: s["flock"].update(on=False))
-        esc.escalation_test(self.store, 8, "Mia", self.now); self.step(8)
-        self.assertEqual(self.store.get("chaos")["show"]["kind"], "end")
 
     def test_it_cools_down_stage_by_stage_and_starts_anew_with_every_stream(self):
         self.write(bits=500); self.step(12); self.assertEqual(self.seen()["meter"]["level"], 3)
@@ -145,7 +128,7 @@ class EscalationTests(unittest.TestCase):
     def test_what_streamlabs_says(self):
         def line(**one):
             return "42" + json.dumps(["event", {"type": "donation", "message": [{"_id": "a", "name": "Lisa", "amount": "13.37", "currency": "EUR", **one}], "event_id": "e"}])
-        self.assertEqual(donations.donations_in(line()), [{"id": "a", "name": "Lisa", "points": 1337, "what": "13,37 € gespendet"}])
+        self.assertEqual(donations.donations_in(line()), [{"id": "a", "name": "Lisa", "points": 1337}])
         self.assertEqual(donations.donations_in(line(amount=10, currency="USD"))[0]["points"], 900)
         for bad in (line(amount="nan"), line(amount="x"), line(currency="XYZ"), line(repeat=True), "42[]", "2", "42{", '42["event",{"type":"bits","message":[{"amount":"100"}]}]'):
             self.assertEqual(donations.donations_in(bad), [], bad)

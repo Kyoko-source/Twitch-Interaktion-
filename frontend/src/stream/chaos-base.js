@@ -32,7 +32,7 @@ export function bubble(c, words, x, y, k = 1, below = false) {
 }
 
 /** The chicken of flock.js (drawBird), here on its own; its feet stand at (x, y). */
-export function hen(c, x, y, { size = 1.5, dir = 1, color = "#fff6e5", step = null, flap = 0, tilt = 0, open = 0, look = 0, mask = false, helmet = false, sweat = 0 } = {}) {
+export function hen(c, x, y, { size = 1.5, dir = 1, color = "#fff6e5", step = null, flap = 0, tilt = 0, open = 0, look = 0, mask = false, helmet = false, sweat = 0, shades = false } = {}) {
   c.save(); c.translate(x, y); c.scale(size * dir, size); c.rotate(tilt);
   c.lineCap = c.lineJoin = "round"; c.lineWidth = 3.5; c.strokeStyle = "#e08a1e";
   const swing = step === null ? 0 : Math.sin(step);
@@ -50,6 +50,7 @@ export function hen(c, x, y, { size = 1.5, dir = 1, color = "#fff6e5", step = nu
   if (mask) { c.fillStyle = "#17171c"; c.beginPath(); c.ellipse(21, -62, 11, 5.5, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(11, -63); c.lineTo(-2, -70); c.lineTo(0, -60); c.closePath(); c.fill(); }
   c.fillStyle = "#fff"; c.beginPath(); c.arc(23, -62, 4.2, 0, 7); c.fill();
   c.fillStyle = "#1c1410"; c.beginPath(); c.arc(24 + look, -62, 2.4, 0, 7); c.fill();
+  if (shades) { c.fillStyle = "#101018"; c.fillRect(6, -66, 26, 3); c.beginPath(); c.ellipse(25, -61.5, 8, 5.5, 0, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,255,0.7)"; c.fillRect(21, -64.5, 4, 2); }
   if (helmet) { c.fillStyle = "#ffc62e"; c.strokeStyle = "#8a5a00"; c.lineWidth = 2; c.beginPath(); c.arc(19, -69, 12, Math.PI, 0); c.lineTo(37, -69); c.lineTo(37, -66); c.lineTo(7, -66); c.closePath(); c.fill(); c.stroke(); }
   if (sweat) { c.fillStyle = "#7cc8ff"; for (let i = 0; i < 3; i += 1) { const k = (sweat + i / 3) % 1; c.globalAlpha = 1 - k; c.beginPath(); c.arc(8 - k * 22, -72 - i * 5 - k * 8, 3, 0, 7); c.fill(); } }
   c.restore();

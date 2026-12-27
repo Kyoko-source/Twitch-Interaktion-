@@ -41,7 +41,7 @@ def cents(amount: Any, currency: str) -> int:
 
 
 def donations_in(text: str) -> list[dict[str, Any]]:
-    """The donations of one message of the line: id, name, points, what for. Bits and subs are left out, they come from Twitch."""
+    """The donations of one message of the line: id, name, points. Bits and subs are left out, they come from Twitch."""
     if not text.startswith("42"):
         return []
     try:
@@ -59,7 +59,7 @@ def donations_in(text: str) -> list[dict[str, Any]]:
             log("Spende ohne lesbaren Betrag oder in unbekannter Währung, zählt nicht für die Eskalation.")
             continue
         found.append({"id": str(one.get("_id") or one.get("id") or data.get("event_id") or ""), "name": str(one.get("name") or one.get("from") or "Jemand"),
-                      "points": points, "what": f"{points / 100:.2f} € gespendet".replace(".", ",")})
+                      "points": points})
     return found
 
 

@@ -30,6 +30,7 @@ from .twitch_bot_chaos import CAMERA, chaos_start, chaos_state
 from .twitch_bot_donations import DonationProblem, clean_token, donations_state, try_token
 from .twitch_bot_escalation import escalate, escalation_reset, escalation_state, escalation_test
 from .twitch_bot_giant import giant_busy, giant_start
+from .twitch_bot_marelle import marelle_start
 from .twitch_bot_raid import raid_busy, raid_start
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
 from .twitch_bot_credits import credits_prepare
@@ -514,6 +515,14 @@ class Chaos(BaseModel):
     what: Literal["theft", "crash", "button", "pinball", "clean", "popups", "zombies", "quake"]
 
 
+class MarelleRules(BaseModel):
+    on: bool
+    pause: Literal[30, 120, 300, 900]
+    x: int = Field(ge=5, le=95)
+    y: int = Field(ge=5, le=95)
+    size: Literal[35, 50, 70]
+
+
 class EscalationRules(BaseModel):
     on: bool
     full: Literal[1000, 2500, 5000, 10000, 20000]
@@ -521,6 +530,7 @@ class EscalationRules(BaseModel):
     cool: Literal[0, 5, 10, 20]
     side: Literal["links", "rechts"]
     always: bool
+    volume: int = Field(default=80, ge=0, le=100)
 
 
 class EscalationTest(BaseModel):
@@ -572,7 +582,7 @@ def state(session: str) -> dict[str, Any]:
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "hats": {**settings["hats"], **hats_overview(s)},
         "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
-        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()),
+        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "marelle": {**settings["marelle"], "busy": chaos_state(s, time.time())["now"] == "marelle"}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()),
         "escalation": {**settings["escalation"], **escalation_state(s, settings["escalation"], time.time()), "donations": donations_state(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
         "discord": {**settings["discord"], **discord_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
@@ -944,6 +954,19 @@ def show_giant(session: str = Depends(token)) -> dict[str, Any]:
     return state(session)
 
 
+@router.put("/marelle")
+def save_marelle(body: MarelleRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["marelle"].update(body.model_dump()))
+
+
+@router.post("/marelle/test")
+def test_marelle(session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    if marelle_start(store(), store().settings()["channel"] or "Testhuhn", force=True):
+        raise HTTPException(409, "Gerade läuft schon etwas anderes im Stream. Gleich geht es wieder.")
+    return state(session)
+
+
 @router.post("/chaos")
 def show_chaos(body: Chaos, session: str = Depends(token)) -> dict[str, Any]:
     """One of the shows of twitch_bot_chaos.py."""
@@ -979,7 +1002,7 @@ def give_escalation(body: Donation, session: str = Depends(token)) -> dict[str, 
     if not rules["on"]:
         raise HTTPException(409, "Die Eskalation ist aus.")
     points = round(body.euros * 100)
-    escalate(store(), rules, body.name, points, f"{body.euros:.2f} € gespendet".replace(".", ","), time.time())
+    escalate(store(), rules, body.name, points, "euro", points, time.time())
     return state(session)
 
 

@@ -30,9 +30,10 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
-from .twitch_bot_chaos import LENGTH as SCENES, chaos_press, chaos_start, chaos_step, zombies_hear
+from .twitch_bot_chaos import chaos_press, chaos_step, zombies_hear
 from .twitch_bot_donations import watch_donations
-from .twitch_bot_escalation import MONSTER, escalate, escalation_step, escalation_text, sub_points
+from .twitch_bot_escalation import escalate, escalation_step, escalation_text, said, sub_points
+from .twitch_bot_marelle import marelle_start
 from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
@@ -89,7 +90,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
-            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel"}
+            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel", "marelle"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -161,7 +162,7 @@ class Commands:
         self.stats.add("bits", n=message.get("bits", 0))
         stage = 0
         if settings["on"] and message.get("bits"):
-            stage = escalate(self.store, settings["escalation"], message["name"], message["bits"], f"{message['bits']} Bits", time.time())
+            stage = escalate(self.store, settings["escalation"], message["name"], message["bits"], "bits", message["bits"], time.time())
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
         message["combo"] = settings["combo"]["on"]
         if settings["on"] and not paid and self.extras.protect(settings, message):
@@ -174,7 +175,7 @@ class Commands:
             self.flock.seen(settings["flock"], message)
             if self.flock.zilla(message["user"], message["text"]):
                 return
-            if message.get("bits") and settings["flock"]["bits"] and stage not in MONSTER:
+            if message.get("bits") and settings["flock"]["bits"] and not stage:   # the show of a new stage celebrates it already
                 self.flock.feed(message["name"], message["bits"])
             if self.flock.answer(settings["flock"], message["user"], message["text"]):
                 return
@@ -252,6 +253,8 @@ class Commands:
                 self.say(f"🔴 @{name} hat gedrückt! Ich hab doch gesagt: NICHT DRÜCKEN! 😱")
         elif word == "pegel" and self.settings["escalation"]["on"]:
             self.info(word, level, lambda: [escalation_text(self.store, self.settings["escalation"])])
+        elif word == "marelle" and self.settings["marelle"]["on"]:
+            self.marelle(level, name)
         elif word == "los":
             self.enter_raffle(user_id, level, name)
         elif word == "party":
@@ -409,6 +412,14 @@ class Commands:
             self.info("unknown", level, lambda: ["Den Sound kenne ich nicht. Alle Sounds: !sounds"])
         elif self.allowed(user_id, level):
             self.fire("sound", 10, label=plain(hits[0]["label"]), sound=hits[0]["id"])
+
+    def marelle(self, level: int, name: str) -> None:
+        """!marelle: Rüdiger explains who that is."""
+        problem = marelle_start(self.store, name, force=level >= 3)
+        if not problem:
+            self.stats.add("command", "!marelle")
+        elif problem != "busy":
+            self.info("marelle", level, lambda: [f"@{name} Marelle wurde gerade erst erklärt. In {problem} Sekunden wieder."])
 
     def read_aloud(self, who: str, text: str) -> None:
         speak(self.store, text, who)
@@ -878,8 +889,8 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             recap_add(commands.store, star_text(star[0], star[1]))
         stage = 0
         if settings["on"]:
-            who, points, what = sub_points(event, settings["escalation"]["sub"])
-            stage = escalate(commands.store, settings["escalation"], who, points, what, time.time())
+            who, points, kind_of, n = sub_points(event, settings["escalation"]["sub"])
+            stage = escalate(commands.store, settings["escalation"], who, points, kind_of, n, time.time())
         flock_on = settings["on"] and settings["flock"]["on"]
         if event.get("notice_type") == "raid" and settings["on"] and settings["raid"]["on"]:   # the raid show; the bus comes after it
             r = event["raid"]
@@ -888,7 +899,7 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             thank(commands.store, settings["hats"], event)
             if event.get("notice_type") == "raid" and not settings["raid"]["on"]:
                 commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
-            elif settings["flock"]["star"] and stage not in MONSTER and (star := new_star(event)):
+            elif settings["flock"]["star"] and not stage and (star := new_star(event)):
                 commands.flock.star(*star)
     elif kind == "channel.moderate":
         on_moderation(event, commands.stats, twitch.user_id)
@@ -994,7 +1005,7 @@ def watch_extras(store: Store) -> None:
         for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time()),
                      lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people)),
                      lambda: chaos_step(store, time.time(), fire),
-                     lambda: escalation_step(store, store.settings()["escalation"], time.time(), lambda what: escalation_act(store, what, fire), line.say)):
+                     lambda: escalation_step(store, store.settings()["escalation"], time.time(), line.say)):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot
@@ -1005,29 +1016,13 @@ def watch_extras(store: Store) -> None:
         time.sleep(1)
 
 
-def escalation_act(store: Store, what: str, fire: Callable[[str], None]) -> bool:
-    """One act of a stage (twitch_bot_escalation.py). False if something is in its way."""
-    settings, now = store.settings(), time.time()
-    if what == "!zilla":
-        if settings["flock"]["on"]:
-            return bool(zilla_start(store, settings["flock"], now, force=True))
-        what = "!end"   # without chickens the world ends instead
-        if store.get("chaos").get("show", {}).get("until", 0) > now:
-            return False
-    if what[1:] in SCENES:
-        return chaos_start(store, what[1:], now, promised=True)
-    if what not in settings["off"]:
-        fire(what)
-    return True
-
-
 def donated(store: Store, one: dict[str, Any]) -> None:
     settings = store.settings()
     if forbidden(one["name"], settings["tts"]["blocked"]):   # anybody may choose any name there
         one = {**one, "name": "Jemand"}
-    store.add_log(one["name"], f"💶 {one['what']}")
+    store.add_log(one["name"], f"💶 {said('euro', one['points'])}")
     if settings["on"]:
-        escalate(store, settings["escalation"], one["name"], one["points"], one["what"], time.time())
+        escalate(store, settings["escalation"], one["name"], one["points"], "euro", one["points"], time.time())
 
 
 def raid_bus(store: Store, name: str, people: int) -> None:

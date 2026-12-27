@@ -204,7 +204,7 @@ export function StreamControlOverlay() {
   const [beam, setBeam] = useState(null);
   const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train", "swat" or "zilla"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
-  const chaosZero = useRef({ id: "", zero: 0 }), stageZero = useRef({ id: "", zero: 0, card: null }), monster = useRef(null);
+  const chaosZero = useRef({ id: "", zero: 0 }), stageZero = useRef({ id: "", zero: 0 });
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
   const lastId = useRef(null);
@@ -367,21 +367,18 @@ export function StreamControlOverlay() {
             if (chaosZero.current.id !== show.id) chaosZero.current = { id: show.id, zero: performance.now() - age * 1000 };
             next.chaos = show;
           }
-          const zilla = data.flock?.zilla;
-          monster.current = zilla && !zilla.end ? { hp: zilla.hp, what: zilla.call?.what, until: performance.now() + (zilla.call?.left || 0) * 1000, long: zilla.call?.long } : null;
           if (data.escalation) {
-            next.meter = data.escalation.meter;
+            next.meter = data.escalation.meter; next.gift = data.escalation.gift;
             if (data.escalation.show) {
-              const { age, card, ...show } = data.escalation.show, z = stageZero.current;
-              if (z.id !== show.id) stageZero.current = { id: show.id, zero: performance.now() - age * 1000, card: null };
-              if (card !== null && stageZero.current.card === null) stageZero.current.card = performance.now() - card * 1000;
-              next.stage = { ...show, over: card !== null };
+              const { age, ...show } = data.escalation.show;
+              if (stageZero.current.id !== show.id) stageZero.current = { id: show.id, zero: performance.now() - age * 1000 };
+              next.stage = show;
             }
           }
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
-          if (flock.current) flock.current.party = Boolean(next.party?.parts.includes("chickens") || next.cake) && !sample;
+          if (flock.current) flock.current.party = Boolean(next.party?.parts.includes("chickens") || next.cake || next.stage) && !sample;
           if (next.party) Object.assign(partyLook.current, next.party);   // changes show at once, even in the middle of a party
           flock.current?.update(sample ? SAMPLE_FLOCK : data.flock, flockSize.current);
           if (typeof data.voice === "number") voice.current.volume = Math.min(1, Math.max(0, data.voice));
@@ -462,6 +459,13 @@ export function StreamControlOverlay() {
     return () => clearInterval(timer);
   }, []);
 
+  const escalates = Boolean(board.meter) && !muted;
+  useEffect(() => {   // the music of the stages as well, but only if the escalation is switched on
+    if (!escalates) return undefined;
+    const timer = setTimeout(() => { for (let n = 1; n <= 10; n += 1) fetch(`/audio/stream/escalation-${n}.mp3`).catch(() => {}); }, 3000);
+    return () => clearTimeout(timer);
+  }, [escalates]);
+
   // The adverts are fetched in advance, and again only if one was replaced.
   useEffect(() => {
     if (muted) return undefined;
@@ -499,8 +503,8 @@ export function StreamControlOverlay() {
       {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
       {board.raid && !sample && !cinema && !ad && <RaidShow key={board.raid.id} raid={board.raid} serverNow={serverNow} audio={audio} muted={muted} />}
       {board.chaos && !board.raid && !sample && !cinema && !ad && <ChaosShow key={board.chaos.id} show={board.chaos} zero={chaosZero.current.zero} audio={audio} />}
-      {board.stage && !board.raid && !sample && !cinema && !ad && <EscalationShow key={board.stage.id} show={board.stage} zero={stageZero.current.zero} cardZero={stageZero.current.card} monster={monster} audio={audio} />}
-      {meter && !cinema && !ad && !board.raid && <EscalationMeter meter={meter} size={size("escalation")} />}
+      {board.stage && !board.raid && !sample && !cinema && !ad && <EscalationShow key={board.stage.id} show={board.stage} zero={stageZero.current.zero} audio={audio} muted={muted} />}
+      {meter && !cinema && !ad && !board.raid && <EscalationMeter meter={meter} gift={board.gift} size={size("escalation")} />}
       {board.cake && !sample && !cinema && !ad && <Cake key={board.cake.id} name={board.cake.name} onStart={() => { audio.ensure(); audio.fx("birthday"); play({ id: `cake-${board.cake.id}`, effect: "confetti-cannon" }); }} />}
       {board.trip && !sample && !cinema && !ad && <Trip key={board.trip.id} trip={board.trip} onStart={() => { audio.ensure(); audio.fx("cluck"); }} onFind={() => audio.fx("pop")} />}
       {board.vote && !sample && !cinema && !ad && <GameVote key={board.vote.id} vote={board.vote} onStart={() => { audio.ensure(); play({ id: `vote-${board.vote.id}`, effect: "confetti-cannon" }); }} />}
