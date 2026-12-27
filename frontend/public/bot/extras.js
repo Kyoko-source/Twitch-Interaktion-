@@ -249,7 +249,7 @@ const SUBPAGES = {
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.karaoke, "Karaoke", () => save({ karaoke: !f.karaoke })), el("h2", { className: "flat" }, "🎤 Karaoke")),
         el("p", { className: "soft below" }, "Läuft ein gewünschtes Lied, singt das Huhn von der Person auf einer kleinen Bühne mit.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.bits, "Bits-Regen", () => save({ bits: !f.bits })), el("h2", { className: "flat" }, "💎 Bits-Regen")),
-        el("p", { className: "soft below" }, "Schickt jemand Bits, regnet es Futter, und alle Hühner stürzen sich drauf. Je mehr Bits, desto mehr Futter. Danach platzen sie und schweben am Fallschirm wieder herunter.")),
+        el("p", { className: "soft below" }, "Schickt jemand Bits, regnet es Futter, und alle Hühner stürzen sich drauf. Je mehr Bits, desto mehr Futter. Bis 100 Bits werden sie nur satt. Bei mehr als 100 Bits platzen sie danach und schweben am Fallschirm wieder herunter.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.funeral, "Beerdigung", () => save({ funeral: !f.funeral })), el("h2", { className: "flat" }, "⚰️ Beerdigung")),
         el("p", { className: "soft below" }, "Nach !snipe und !rache kommen Sargträger und tanzen mit dem Sarg durchs Bild. Am Ende klettert das Huhn wieder heraus.")),
       el("div", { className: "card" }, el("div", { className: "row" }, toggle(f.ufo, "Das UFO kommt", () => save({ ufo: !f.ufo })), el("h2", { className: "flat" }, "🛸 Das UFO kommt von allein")),

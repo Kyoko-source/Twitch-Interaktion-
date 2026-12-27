@@ -688,6 +688,9 @@ class FlockTests(unittest.TestCase):
         self.write("mia", "cheer50", bits=50)
         self.assertEqual(self.shows(), [])
 
+    def test_only_more_than_100_bits_end_with_a_bang(self):
+        self.assertEqual([flock.lasts({"what": "bits", "bits": n}) for n in (1, 100, 101, 5000)], [19, 19, 29, 29])
+
     def test_ufo(self):
         self.write("mia")
         rules = self.store.settings()["flock"]

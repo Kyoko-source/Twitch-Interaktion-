@@ -87,6 +87,8 @@ export class Funeral extends Show {
   }
 }
 
+const SMALL_MEAL = 100;   // bits: up to here everybody survives the meal, as in twitch_bot_flock.py
+
 export class Feast extends Show {
   constructor(flock, { name, bits }) {
     super(flock, []);
@@ -140,7 +142,10 @@ export class Feast extends Show {
         row.forEach((b, i) => { b.seat = clamp(b.x, edge, W - 110 - (n - 1 - i) * room); edge = b.seat + room; });
       }
       for (const b of this.crowd) stepTo(b, b.seat, Math.max(330, Math.abs(b.seat - b.x) * 2) * dt);
-      if (t > 1.5) {
+      if (this.bits <= SMALL_MEAL) {   // happy, and slim again
+        for (const b of this.crowd) { b.size = Math.max(b.guest ? 0.9 : 1, b.size - dt * 0.45); if (t > 0.6) b.hop = Math.abs(Math.sin((t - 0.6) * 7 + b.step)) * 16; }
+        if (t > 2.8) this.end();
+      } else if (t > 1.5) {
         this.next("swell"); f.sound("swell");
         const all = [...this.crowd].sort(() => Math.random() - 0.5), pause = Math.min(0.16, 1.6 / Math.max(1, all.length));
         all.forEach((b, i) => { b.bursts = 1.7 + i * pause; b.comes = i * pause * 1.5; });

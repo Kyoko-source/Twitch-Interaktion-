@@ -309,6 +309,19 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  for (const bits of [100, 101]) test(`chickens: ${bits} bits ${bits > 100 ? "make them burst" : "only fill them up"}`, async ({ page }) => {
+    test.setTimeout(60000);
+    const errors = []; page.on("pageerror", (e) => errors.push(e.message)); const fire = feed(page);
+    const flock = { duel: null, fox: null, bus: null, police: [], snipe: null, birds: ["Mia", "Ben", "Tom", "Lea", "Max", "Ida"].map((name) => ({ name, hats: [], cup: false, sleeps: false, act: "", acted: 0 })) };
+    const blood = () => page.locator("canvas.scFlock").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) n += d[i + 3] > 200 && d[i] > 90 && d[i] < 200 && d[i + 1] < 25 && d[i + 2] < 25; return n; });
+    fire.board({ flock: { ...flock, shows: [] } }); await page.goto("/stream/control"); await page.waitForTimeout(1500);
+    if (SHOTS) await page.addStyleTag({ content: "html.streamOverlay body { background: #4b6b52 !important; }" });
+    fire.board({ flock: { ...flock, shows: [{ id: "x", age: 0, what: "bits", name: "Fan", bits }] } });
+    let most = 0; for (let i = 0; i < 48; i++) { await page.waitForTimeout(400); most = Math.max(most, await blood()); if (SHOTS && i % 4 === 3) await page.screenshot({ path: `${SHOTS}/bits${bits}-${String(i).padStart(2, "0")}.png`, clip: { x: 0, y: 540, width: 1920, height: 540 } }); }
+    console.log(bits, "Bits, Blut:", most); if (bits > 100) expect(most).toBeGreaterThan(300); else expect(most).toBeLessThan(40);
+    expect(errors).toEqual([]);
+  });
+
   test("chickens: a grill, sausages, a fire and the firefighter", async ({ page }) => {
     test.setTimeout(120000);
     const errors = [];

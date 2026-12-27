@@ -42,6 +42,7 @@ SNIPE = 14          # seconds the hunter takes for one chicken
 SHOT = 30           # seconds until the chicken is back
 BANG = 7            # seconds until he has aimed and shot; then comes the timeout
 BEAM = 14           # the same if a mod was the target: shield, phone call, and the ion beam hits whoever sent him
+SMALL_MEAL, MEAL = 100, 19   # up to so many bits the chickens only eat, for so many seconds; above that they burst (flock-events.js)
 BEAM_ALL = 24       # seconds this longer story takes
 DEAD = 10           # seconds of real timeout for being shot
 SHIELD_FAILS = 0.1  # how often the shield of a mod or the streamer does not hold, and the hunter hits after all
@@ -823,7 +824,9 @@ def grilling(grill: dict[str, Any], now: float) -> bool:
 
 
 def lasts(show: dict[str, Any]) -> float:
-    """Only a fight is over earlier than planned."""
+    """A fight may be over earlier than planned, and a small meal ends without a bang."""
+    if show["what"] == "bits" and show.get("bits", 0) <= SMALL_MEAL:
+        return MEAL
     return show.get("long", SHOW[show["what"]])
 
 
