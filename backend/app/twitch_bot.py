@@ -90,7 +90,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
-            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel", "marelle"}
+            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel", "marelle", "runter", "deckung", "huepfen", "hoch"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -165,7 +165,8 @@ class Commands:
             stage = escalate(self.store, settings["escalation"], message["name"], message["bits"], "bits", message["bits"], time.time())
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
         message["combo"] = settings["combo"]["on"]
-        if settings["on"] and not paid and self.extras.protect(settings, message):
+        dodges = settings["on"] and settings["flock"]["on"] and self.flock.zilla(message["user"], message["text"])   # also before the spam filter, which does not like capitals and repetitions
+        if settings["on"] and not paid and not dodges and self.extras.protect(settings, message):
             return
         self.extras.arrive(settings, message)
         self.quiet.heard(message)
@@ -173,7 +174,7 @@ class Commands:
             self.celebrate(message["user"], message["login"], message["name"])
         if settings["on"] and settings["flock"]["on"]:
             self.flock.seen(settings["flock"], message)
-            if self.flock.zilla(message["user"], message["text"]):
+            if dodges:
                 return
             if message.get("bits") and settings["flock"]["bits"] and not stage:   # the show of a new stage celebrates it already
                 self.flock.feed(message["name"], message["bits"])

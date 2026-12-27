@@ -7,7 +7,7 @@ from unittest.mock import patch
 from app import twitch_bot, twitch_bot_chaos as chaos, twitch_bot_escalation as esc, twitch_bot_marelle as marelle
 from app.twitch_bot_show import overlay
 from app.twitch_bot_store import Store
-from app.twitch_bot_tts import TtsProblem
+from app.twitch_bot_tts import TtsProblem, clean
 
 
 class MarelleTests(unittest.TestCase):
@@ -47,6 +47,9 @@ class MarelleTests(unittest.TestCase):
         self.write(); self.camera(); self.now += 30; self.write("Ben"); self.assertEqual(len(self.spoken), 1); self.assertIn("In 90 Sekunden", self.said[-1])
         self.write("Mod", level=3); self.assertEqual(len(self.spoken), 2)
         self.now += 200; self.write("Ben"); self.assertEqual(len(self.spoken), 3)
+
+    def test_the_last_e_is_silent(self):
+        self.assertEqual([clean(t) for t in ("Marelle ist da", "marelles Huhn", "einsmarello")], ["Marell ist da", "marells Huhn", "einsmarello"])
 
     def test_names_nobody_says(self):
         self.write("Hurensohn"); self.assertEqual(self.spoken, []); self.assertEqual(self.store.get("chaos")["show"]["name"], "")

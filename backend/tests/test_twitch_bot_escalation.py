@@ -79,7 +79,13 @@ class EscalationTests(unittest.TestCase):
         self.step(2); show = self.seen()["show"]
         self.assertEqual((show["level"], self.seen()["meter"]["level"], [g[0] for g in show["givers"]]), (10, 10, ["Ben", "Mia"]))
         self.step(70); self.assertIsNotNone(self.seen()["show"])
-        self.step(5); self.assertIsNone(self.seen()["show"]); self.assertEqual(self.seen()["meter"]["level"], 1)
+        self.step(5); self.assertIsNone(self.seen()["show"]); self.assertIsNone(self.seen()["meter"], "gone after stage 10")
+        self.step(300); self.assertIsNone(self.seen()["meter"])
+        self.write(bits=10); self.assertEqual(self.seen()["meter"]["level"], 1); self.assertIsNotNone(self.seen()["gift"])
+
+    def test_after_a_test_the_meter_comes_back(self):
+        esc.escalation_test(self.store, 10, "Mia", self.now); self.assertEqual(self.seen()["meter"]["level"], 10); self.step(77); self.assertIsNone(self.seen()["meter"])
+        self.step(esc.TEST_HIDDEN); self.assertIsNotNone(self.seen()["meter"])
 
     def test_stop_and_waiting_for_huhnzilla(self):
         self.write(bits=2500); self.step(5); esc.escalation_stop(self.store); self.step(3); self.assertIsNone(self.seen()["show"])

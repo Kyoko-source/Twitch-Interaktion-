@@ -3,7 +3,7 @@
 import { FLOOR, H, W, clamp, mix, part, text } from "./chaos-base.js";
 
 const LENGTH = 13, CIRCLE = 1.2, WALK = 2.0, HERE = 3.3, POINT = 3.7;   // seconds; LENGTH as in twitch_bot_chaos.py
-const FIRST = 4.0, TURN = 6.6, SECOND = 6.9, NAME = 9.05, OFF = 12.0;   // his sentences: marelle-1.mp3 (2.2 s), marelle-2.mp3 (2.1 s), then the name
+const FIRST = 4.0, TURN = 6.6, SECOND = 6.9, NAME = 9.05, OFF = 12.0;   // his sentences: marelle-das.mp3 (2.2 s), marelle-2.mp3 (2.1 s), then the name
 const CELL = [520, 640], PITCH = 0.94, INK = "#24140c", IMPACT = 'Impact, "Arial Black", "Segoe UI Black", sans-serif';   // PITCH: his voice in the series
 const slam = (k) => mix(2.6, 1, clamp(k) ** 0.6);
 
@@ -31,7 +31,7 @@ export class Marelle {
       src.buffer = buffer; src.playbackRate.value = rate; g.gain.value = Math.min(4, 0.3 / usual); src.connect(g).connect(audio.fightBus());
       src.start(c.currentTime + Math.max(0, -late), Math.max(0, late * rate)); src.onended = () => { src.disconnect(); g.disconnect(); }; playing.push(src);
     };
-    say(FIRST, () => audio.loadLoud("marelle-1"), 1); say(SECOND, () => audio.loadLoud("marelle-2"), 1);
+    say(FIRST, () => audio.loadLoud("marelle-das"), 1); say(SECOND, () => audio.loadLoud("marelle-2"), 1);
     if (this.voice) say(NAME, () => fetch(`/api/stream-control/tts/${this.voice}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => c.decodeAudioData(b)), PITCH);
     return () => { over = true; for (const src of playing) { try { src.stop(); } catch { /* over already */ } } };
   }

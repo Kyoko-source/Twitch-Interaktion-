@@ -212,7 +212,7 @@ def look_at_zilla(store: Store, rules: dict[str, Any], hats: dict[str, Any], now
         zilla = flock["zilla"]
         if not zilla["told"]:
             zilla["told"] = True
-            return (f"🦖 ALARM! {'@' if zilla['user'] else ''}{zilla['name']} hat ein verstrahltes Korn gefressen und wird zu HUHNZILLA! Passt auf: Gleich müsst ihr blitzschnell !ducken oder !springen schreiben."
+            return (f"🦖 ALARM! {'@' if zilla['user'] else ''}{zilla['name']} hat ein verstrahltes Korn gefressen und wird zu HUHNZILLA! Passt auf: Gleich müsst ihr blitzschnell schreiben, was im Bild steht, zum Beispiel !ducken oder !springen."
                     + (f" @{zilla['name']} du bestimmst den nächsten Angriff mit !laser oder !stampfen." if zilla["user"] else "")), {}
         people = {u: b["name"] for u, b in visible(flock, rules, now).items() if u != zilla["user"] and not b.get("lurk")}
         text = zilla_fight.step(zilla, people, rules["zilla_seconds"], now)

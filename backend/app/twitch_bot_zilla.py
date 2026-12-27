@@ -8,6 +8,7 @@ picture is made in frontend/src/stream/flock-zilla.js. Nobody gets a timeout, th
 """
 from __future__ import annotations
 
+import difflib
 import random
 import secrets
 from typing import Any
@@ -22,11 +23,15 @@ FASTEST = 5         # … but never less than this (the stream reaches the viewe
 REST = 5            # seconds from one attack to the next announcement
 HURT = (13, 7)      # life it loses per round: always, and what is added if everybody who was standing still is
 BOOST = 8           # life that bits or a sub cost it
+GRACE = 4           # so long a word still counts after the time in the picture is over: the viewers see everything a few seconds later
+LAST = 9            # with less life than this left it falls over at once, instead of standing there for another round
 DRAIN = 4           # life per second, so that the bar sinks slowly
 LIVES = 100
-DODGE = {"ducken": "laser", "duck": "laser", "ducke": "laser", "springen": "stampf", "spring": "stampf", "springe": "stampf", "jump": "stampf"}
+# What has to be written, in turn: Twitch throws away the same message within 30 seconds, so the next laser needs another word. All of them always count.
+WORDS = {"laser": ("ducken", "runter", "deckung"), "stampf": ("springen", "hüpfen", "hoch")}
+STEMS = {"laser": ("duck", "runter", "deckung"), "stampf": ("spring", "jump", "huepf", "hoch", "hops")}   # also "!duck", "ducken!!" and "ducken 2"
 MOVES = {"laser": "laser", "stampfen": "stampf", "stampf": "stampf"}
-CALLS = {"laser": ("🔥 LASER!", "!ducken"), "stampf": ("🦶 STAMPFER!", "!springen")}
+CALLS = {"laser": "🔥 LASER!", "stampf": "🦶 STAMPFER!"}
 
 
 def new(user: str, name: str, at: float) -> dict[str, Any]:
@@ -43,18 +48,29 @@ def fighting(zilla: dict[str, Any] | None, now: float) -> bool:
     return running(zilla, now) and not zilla["end"] and now >= zilla["at"]
 
 
+def dodged(text: str) -> str:
+    """"!ducken", "DUCK DICH", "ducken 2", "!dukcen" -> "laser". Both at once or neither: ""."""
+    words = [w for w in map(plain, text.split()) if w]
+    if text.strip().startswith("!"):
+        words = words[:1]   # "!tts duck dich" is something else
+    ways = {way for word in words for way, stems in STEMS.items() if word.startswith(stems)}
+    if not ways and len(words) == 1 and len(words[0]) > 4 and not words[0].startswith("drueck"):   # in a hurry
+        ways = {way for way, all_of_them in WORDS.items() if difflib.get_close_matches(words[0], map(plain, all_of_them), 1, 0.8)}
+    return ways.pop() if len(ways) == 1 else ""
+
+
 def answer(zilla: dict[str, Any], user: str, text: str, now: float) -> bool:
     """Whether this message belonged to the fight: somebody dodges, or the monster chooses its next attack."""
-    word = plain(text.strip().lstrip("!").rstrip("!. "))
+    word, way = plain(text), dodged(text)
     if user == zilla["user"]:
         if word in MOVES:
             zilla["wish"] = MOVES[word]
-        return word in MOVES or word in DODGE
-    if word not in DODGE:
+        return word in MOVES or bool(way)
+    if not way:
         return False
     call = zilla["call"]
-    if call and now < call["until"] and user not in zilla["down"]:
-        if DODGE[word] == call["what"]:
+    if call and now < call["until"] + GRACE and user not in zilla["down"]:
+        if way == call["what"]:
             zilla["ok"].setdefault(user, now - call["at"])
         else:
             zilla["ok"].pop(user, None)   # the wrong way
@@ -71,10 +87,12 @@ def step(zilla: dict[str, Any], people: dict[str, str], seconds: int, now: float
     """One look at the clock. people: the chickens that fight, Twitch number -> name. Returns what the chat has to be told."""
     if not fighting(zilla, now) or now < zilla["at"] + INTRO:
         return ""
+    if 0 < zilla["hp"] - zilla["debt"] < LAST and zilla["debt"]:
+        zilla["debt"] = zilla["hp"]
     drop = min(zilla["debt"], DRAIN * max(0, min(3, now - zilla["looked"])))
     zilla.update(hp=max(0, round(zilla["hp"] - drop, 2)), debt=zilla["debt"] - drop, looked=now)
     call = zilla["call"]
-    if call and now >= call["until"]:
+    if call and now >= call["until"] + GRACE:
         standing = {u: n for u, n in people.items() if u not in zilla["down"]}
         hit = {u: n for u, n in standing.items() if u not in zilla["ok"]}
         for user in standing.keys() - hit.keys():
@@ -92,11 +110,13 @@ def step(zilla: dict[str, Any], people: dict[str, str], seconds: int, now: float
     if zilla["hp"] <= 0 or now > zilla["at"] + LONGEST:
         zilla.update(end="chat", ended=now, call={})
         return ""
-    if not call and now >= zilla["next"]:
+    if not call and now >= zilla["next"] and zilla["debt"] < zilla["hp"]:
         what = zilla["wish"] or random.choice(("laser", "stampf"))
+        turn = zilla.setdefault("turns", {}).get(what, 0)
+        word, zilla["turns"][what] = WORDS[what][turn % len(WORDS[what])], turn + 1
         left = max(FASTEST, seconds - zilla["round"] * QUICKER)
-        zilla.update(call={"id": secrets.token_hex(4), "what": what, "at": now, "until": now + left, "long": left}, round=zilla["round"] + 1, wish="", ok={})
-        return f"{CALLS[what][0]} Schnell, schreibt {CALLS[what][1]}"
+        zilla.update(call={"id": secrets.token_hex(4), "what": what, "word": word, "at": now, "until": now + left, "long": left}, round=zilla["round"] + 1, wish="", ok={})
+        return f"{CALLS[what]} Schnell, schreibt !{word}"
     return ""
 
 
@@ -111,6 +131,6 @@ def on_stream(zilla: dict[str, Any] | None, names: dict[str, str], music: int, n
         return None
     call, last = zilla["call"], zilla["last"]
     return {"id": zilla["id"], "age": now - zilla["at"], "name": zilla["name"], "hp": zilla["hp"], "end": zilla["end"], "best": names.get(best(zilla), "") if zilla["end"] == "chat" else "",
-            "call": {"id": call["id"], "what": call["what"], "left": max(0, call["until"] - now), "long": call["long"]} if call else None,
+            "call": {"id": call["id"], "what": call["what"], "word": call.get("word") or WORDS[call["what"]][0], "left": max(0, call["until"] - now), "long": call["long"]} if call else None,
             "last": {"id": last["id"], "what": last["what"], "hit": last["hit"]} if last else None,
             "ready": [names[u] for u in zilla["ok"] if u in names], "down": list(zilla["down"].values()), "boosts": zilla["boosts"], "music": music}

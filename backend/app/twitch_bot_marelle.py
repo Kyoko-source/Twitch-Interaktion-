@@ -2,7 +2,7 @@
 stick: "Das ... Das ist Marelle. Was tippst du so dumme Befehle in den Chat, NAME!" Picture: frontend/src/stream/chaos-marelle.js.
 
 It is one of the shows of twitch_bot_chaos.py, because the control program moves the camera. His sentence is a finished recording
-(marelle-1.mp3, marelle-2.mp3), only the name is spoken here.
+(marelle-das.mp3, marelle-2.mp3), only the name is spoken here.
 """
 from __future__ import annotations
 

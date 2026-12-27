@@ -112,7 +112,7 @@ test.describe("overlay", () => {
       if (n === "1") expect(await red(0, 0, 1920, 1080)).toBe(0); if (["2", "3", "4"].includes(n)) expect(await red(600, 150, 720, 700)).toBeGreaterThan(20000); if (n === "4") expect(await red(200, 900, 1000, 150)).toBeGreaterThan(5000);
       fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
     }
-    expect(asked.some((u) => u.endsWith("/marelle-1.mp3"))).toBe(true); expect(asked.some((u) => u.includes("/tts/aaaa"))).toBe(true); expect(errors).toEqual([]);
+    expect(asked.some((u) => u.endsWith("/marelle-das.mp3"))).toBe(true); expect(asked.some((u) => u.includes("/tts/aaaa"))).toBe(true); expect(errors).toEqual([]);
   });
 
   test("zombies: a shot arrives at once, then bites and the result", async ({ page }) => {

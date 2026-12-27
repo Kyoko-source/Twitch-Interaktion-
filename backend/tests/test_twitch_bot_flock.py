@@ -376,6 +376,8 @@ class FlockTests(unittest.TestCase):
     def attack(self, what, *dodge):
         with patch.object(zilla.random, "choice", lambda both: what):
             while not (self.picture()["zilla"] or {}).get("call"):
+                if (self.picture()["zilla"] or {"end": "?"})["end"]:
+                    return   # it has fallen before the next attack
                 self.look(1)
         for name, text in dodge:
             self.write(name, text, wait=0.5)
@@ -415,6 +417,42 @@ class FlockTests(unittest.TestCase):
         self.look(14)
         self.assertEqual((self.picture()["zilla"], self.shows()), (None, []))
         self.write("tom", "!snipe ben"); self.assertIsNotNone(self.picture()["snipe"], "back to normal")
+
+    def test_huhnzilla_understands_people_in_a_hurry(self):
+        for text in ("!ducken", "DUCKEN!!", "duck dich", "!ducken 2", "ducken \U000e0000", "!duken", "!runter", "Deckung!!!"):
+            self.assertEqual(zilla.dodged(text), "laser", text)
+        for text in ("!springen", "Spring!", "jump", "!hüpfen", "hoch", "!sprignen", "springeeen 😂"):
+            self.assertEqual(zilla.dodged(text), "stampf", text)
+        for text in ("ducken springen", "!drücken", "!tts duck dich", "was muss ich tun", "", "😂"):
+            self.assertEqual(zilla.dodged(text), "", text)
+
+    def test_huhnzilla_waits_for_those_who_see_it_later(self):
+        self.zilla("ben", "tom")
+        with patch.object(zilla.random, "choice", lambda both: "laser"):
+            while not self.picture()["zilla"]["call"]:
+                self.look(1)
+        until = self.store.get("flock")["zilla"]["call"]["until"]
+        self.now = until + zilla.GRACE - 1; self.look(0); self.write("ben", "!ducken", wait=0.5); self.assertEqual(self.picture()["zilla"]["call"]["left"], 0)
+        self.look(1); self.assertEqual(sorted(self.picture()["zilla"]["down"]), ["Mod", "Tom"])
+
+    def test_huhnzilla_never_wants_the_same_word_soon(self):
+        z, now, words = zilla.new("x", "X", 0), 0.0, []
+        with patch.object(zilla.random, "choice", lambda both: "laser"):
+            while not z["end"]:
+                now += 1
+                zilla.step(z, {"a": "A", "b": "B", "c": "C"}, 9, now)
+                if z["call"] and (not words or words[-1][0] != z["call"]["id"]):
+                    words.append((z["call"]["id"], z["call"]["word"], now)); zilla.answer(z, "a", z["call"]["word"], now)
+        self.assertEqual(z["end"], "chat"); self.assertGreater(len(words), 4)
+        for i, (_, word, at) in enumerate(words):
+            self.assertFalse([w for w in words[:i] if w[1] == word and at - w[2] < 30], words)
+
+    def test_huhnzilla_falls_without_standing_there_with_nothing_left(self):
+        for debt, hp in ((13, 20), (19.3, 22.8), (8, 9)):
+            z, now = {**zilla.new("x", "X", 0), "hp": hp, "debt": debt, "next": 100, "looked": 100}, 100
+            while not z["end"]:
+                now += 1; zilla.step(z, {"a": "A"}, 9, now); self.assertFalse(z["call"])
+            self.assertLess(now, 108)
 
     def test_huhnzilla_wins_if_everybody_is_down(self):
         self.zilla("ben", "tom"); self.write("schlaf", "!lurk")

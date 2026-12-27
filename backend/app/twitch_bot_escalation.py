@@ -23,6 +23,7 @@ TOP = 10
 BAR = 1.6            # seconds of one bar of the music
 LATE = 300           # a show that could not begin for so long (advert, cinema) is left out
 GIFT = 8             # seconds a gift is shown at the meter
+HIDDEN, TEST_HIDDEN = 12 * 3600, 60   # after stage 10 the meter is gone until somebody gives again; after a test it comes back
 MOST = 40            # names a show gets
 # stage -> name on stream, bars of music as in escalation.py and escalation-scene.js
 STAGES = {1: ("ES GEHT LOS", 5), 2: ("WARM-UP", 6), 3: ("ES KRIBBELT", 7), 4: ("AB AUF DIE TANZFLÄCHE", 9), 5: ("BASS AN", 10), 6: ("VOLL AUFGEDREHT", 12),
@@ -84,7 +85,7 @@ def escalate(store: Store, rules: dict[str, Any], name: str, points: int, kind: 
         givers = e.setdefault("givers", {})
         mine = givers.setdefault(name, {"points": 0})
         mine.update({"points": mine["points"] + points, kind: mine.get(kind, 0) + n})
-        e.update(last=now, gift={"id": secrets.token_hex(4), "name": name, "what": said(kind, n), "kind": kind, "at": now})
+        e.update(last=now, hide=0, gift={"id": secrets.token_hex(4), "name": name, "what": said(kind, n), "kind": kind, "at": now})
         level, all_of_them = level_of(total, full), everybody(givers)
         if level == TOP:
             e.update(points=(total - full) % full, rounds=e.get("rounds", 0) + 1, givers={})
@@ -122,6 +123,8 @@ def escalation_step(store: Store, rules: dict[str, Any], now: float, say: Callab
 
     def begin(x: dict[str, Any]) -> dict[str, Any]:
         want = x["want"]
+        if want["level"] == TOP:
+            x["hide"] = now + STAGES[TOP][1] * BAR + (TEST_HIDDEN if want.get("test") else HIDDEN)
         x.update(want=None, show={"id": secrets.token_hex(4), "at": now, "until": now + STAGES[want["level"]][1] * BAR, **{k: want[k] for k in ("level", "was", "name", "what", "kind", "givers")}})
         return x["show"]
     show = store.edit("escalation", begin)
@@ -140,7 +143,7 @@ def escalation_stop(store: Store) -> None:
 
 
 def escalation_reset(store: Store) -> None:
-    store.edit("escalation", lambda e: e.update(points=0, want=None, givers={}))
+    store.edit("escalation", lambda e: e.update(points=0, want=None, givers={}, hide=0))
 
 
 TEST = [["Testhuhn", "500 Bits", 500], ["Rüdiger", "2 Subs verschenkt", 500], ["Frau Stempel", "5 €", 500], ["Kevin", "100 Bits + 1 Sub", 350], ["Gackerine", "1 Sub", 250], ["Eierkopf", "50 Bits", 50]]
@@ -152,7 +155,7 @@ def escalation_test(store: Store, level: int, name: str, now: float) -> bool:
         if playing(e, now) or e.get("want"):
             return False
         kind, n = (("bits", 500), ("gift", 5), ("euro", 1000))[level % 3]
-        e["want"] = {"level": level, "was": level - 1, "name": name[:25], "what": said(kind, n), "kind": kind, "givers": [[name[:25], said(kind, n), 1250], *TEST], "at": now}
+        e["want"] = {"level": level, "was": level - 1, "name": name[:25], "what": said(kind, n), "kind": kind, "givers": [[name[:25], said(kind, n), 1250], *TEST], "at": now, "test": True}
         return True
     return store.edit("escalation", ask)
 
@@ -182,10 +185,12 @@ def escalation_text(store: Store, rules: dict[str, Any]) -> str:
 
 
 def escalation_on_stream(e: dict[str, Any], rules: dict[str, Any], now: float) -> dict[str, Any] | None:
-    show = playing(e, now)
+    show, want = playing(e, now), e.get("want")
     if not rules["on"] and not show:
         return None
-    answer: dict[str, Any] = {"meter": {**now_at(e, rules), "side": rules["side"]} if rules["on"] and (rules["always"] or e.get("points") or show) else None, "gift": None, "show": None}
+    answer: dict[str, Any] = {"meter": {**now_at(e, rules), "side": rules["side"]} if rules["on"] and (rules["always"] or e.get("points") or show) and (show or want or now >= e.get("hide", 0)) else None, "gift": None, "show": None}
+    if answer["meter"] and want:
+        answer["meter"]["level"] = max(answer["meter"]["level"], want["level"])   # its show comes in a moment
     gift = e.get("gift")
     if answer["meter"] and gift and now - gift["at"] < GIFT:
         answer["gift"] = {k: gift[k] for k in ("id", "name", "what", "kind")}

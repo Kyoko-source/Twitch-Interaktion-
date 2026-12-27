@@ -14,7 +14,7 @@ const WAVE = 1500;        // the stomp runs along the ground, pixels per second
 const MUSIC = 3;          // seconds after the beginning; its first bang is when the monster stands there (GROWN)
 const PUMP = 0.75;        // two beats of the music: the ground joins in
 const ease = (k) => k * k * (3 - 2 * k);
-const WORDS = { laser: ["DUCKEN!", "!ducken", "#ff4b3e"], stampf: ["SPRINGEN!", "!springen", "#2fb4ff"] };
+const COLORS = { laser: "#ff4b3e", stampf: "#2fb4ff" };
 
 export class Zilla extends Show {
   constructor(flock, prey, { age }) {
@@ -367,9 +367,9 @@ export class Zilla extends Show {
   }
 
   drawCall(ctx, call, y) {
-    const [big, write, color] = WORDS[call.what], left = this.timeLeft(call), pop = 1 + Math.sin(this.flock.t * 8) * 0.035, x = W / 2 - this.side * 200;
-    ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop); this.text(ctx, big, 0, 0, 160, color); ctx.restore();
-    this.text(ctx, `Schreib ${write}`, x, y + 122, 62, "#ffe25f");
+    const word = String(call.word || (call.what === "laser" ? "ducken" : "springen")), color = COLORS[call.what], left = this.timeLeft(call), pop = 1 + Math.sin(this.flock.t * 8) * 0.035, x = W / 2 - this.side * 200;
+    ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop); this.text(ctx, `${word.toUpperCase()}!`, 0, 0, 160, color); ctx.restore();
+    this.text(ctx, left > 0 ? `Schreib !${word}` : "Letzte Chance …", x, y + 122, 62, "#ffe25f");
     ctx.fillStyle = "#14060a"; ctx.fillRect(x - 368, y + 172, 736, 34); ctx.fillStyle = left < 0.35 ? "#ff4b3e" : "#fff"; ctx.fillRect(x - 360, y + 180, 720 * left, 18);
   }
 

@@ -32,7 +32,7 @@ SUBPAGES.escalation = () => {
     pick("Wann sinkt der Pegel um eine Stufe?", e.cool, [[5, "5 Minuten nichts"], [10, "10 Minuten nichts"], [20, "20 Minuten nichts"], [0, "Nie"]], (cool) => save({ cool })),
     pick("Wie laut ist die Musik?", e.volume, [[40, "Leise"], [80, "Normal"], [100, "Laut"]], (volume) => save({ volume })),
     pick("Wo im Stream?", e.side, [["links", "Links"], ["rechts", "Rechts"]], (side) => save({ side })),
-    pick("Wann ist der Pegel zu sehen?", e.always, [[true, "Immer"], [false, "Erst wenn jemand etwas gibt"]], (always) => save({ always })),
+    pick("Wann ist der Pegel zu sehen? Nach Stufe 10 verschwindet er, bis wieder jemand etwas gibt.", e.always, [[true, "Immer"], [false, "Erst wenn jemand etwas gibt"]], (always) => save({ always })),
     el("div", { className: "card" }, el("h2", {}, "Die 10 Stufen"), el("p", { className: "soft" }, "Zum Ausprobieren drücken. Das läuft wirklich im Stream, der Pegel bleibt aber stehen."),
       el("ul", { className: "list" }, e.stages.map((s) => el("li", {}, el("span", { className: "emoji", "aria-hidden": "true" }, STAGE[s.n][0]),
         el("div", { className: "grow" }, el("b", {}, `${s.n}. ${s.name}`), el("div", { className: "soft" }, `${STAGE[s.n][1]} Ab ${points(s.cost)} Punkten, ${s.seconds} Sekunden.`)),

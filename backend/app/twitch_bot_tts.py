@@ -75,7 +75,7 @@ def name_emoji(text: str) -> str:
 
 def clean(text: str) -> str:
     """Only what can be spoken: emoji by name, no control characters, no endless repetitions."""
-    text = name_emoji(text[:MAX_CHARS])
+    text = re.sub(r"\b(Marell)e(s?)\b", r"\1\2", name_emoji(text[:MAX_CHARS]), flags=re.I)   # the last e is silent
     text = "".join(c if unicodedata.category(c)[0] in "LNP" or c in "+€$%=" else " " for c in text)
     text = re.sub(r"(.)\1{3,}", r"\1\1\1", re.sub(r"\d{7,}", lambda m: " ".join(m[0][:20]), text))
     text = re.sub(r"\s*,(\s*,)+", ",", " ".join(text.split()))
