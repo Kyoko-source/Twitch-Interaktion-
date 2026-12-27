@@ -626,7 +626,7 @@ test("all commands and who may use them", async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/help.png` });
   // Nothing that the bot understands may be missing.
   const words = readFileSync(new URL("../../backend/app/twitch_bot.py", import.meta.url), "utf8").match(/RESERVED = \{([\s\S]*?)\}/)[1].match(/[a-z]+/g);
-  const shown = new Set((await page.locator(".list code").allTextContents()).map((t) => t.slice(1).split(" ")[0].replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")));
+  const shown = new Set([...await page.locator(".list code").allTextContents(), ...(await page.locator(".list").allTextContents()).join(" ").match(/![a-zäöü]+/g)].map((t) => t.slice(1).split(" ")[0].replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")));
   expect(words.filter((w) => w !== "stop" && !shown.has(w))).toEqual([]);
   await page.locator("#see-alle").click();
   await expect(row("!discord")).toBeVisible();
@@ -1098,6 +1098,19 @@ test("bot program: huge facecam", async ({ page }) => {
   await page.locator("#nav-extras").click(); await page.locator("#extra-giant").click();
   await expect(page.locator("#giant-go")).toBeVisible();
   await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("bot program: extras in groups, none missing, and the search", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message)); await server(page); await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.setViewportSize({ width: 1888, height: 1043 }); await page.goto("/bot/index.html"); await page.locator("#nav-extras").click();
+  const [ids, listed] = await page.evaluate("[Object.keys(EXTRAS), GROUPS.flatMap((g) => g[1])]"); expect([...listed].sort()).toEqual([...ids].sort()); await expect(page.locator(".extra")).toHaveCount(ids.length);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/extras-gross.png` });
+  expect(await page.evaluate(() => { const m = document.querySelector("main"); return m.scrollHeight - m.clientHeight; })).toBeLessThanOrEqual(0);   // all of it at a glance
+  await page.locator("#extra-search").pressSequentially("musik sp"); await expect(page.locator("#extra-search")).toBeFocused(); await expect(page.locator(".extra")).toHaveCount(1); await expect(page.locator("#extra-songs")).toBeVisible();
+  await page.locator("#extra-search").fill("xyz"); await expect(page.getByText("Dazu gibt es nichts.")).toBeVisible();
+  await page.locator("#extra-search").fill("timeout"); await page.locator("#extra-of").click(); await page.getByRole("button", { name: "← Alle Extras" }).click(); await expect(page.locator(".extra")).toHaveCount(ids.length);
+  await page.setViewportSize({ width: 390, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); if (SHOTS) await page.screenshot({ path: `${SHOTS}/extras-klein.png` });
   expect(errors).toEqual([]);
 });
 

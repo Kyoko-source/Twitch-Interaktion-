@@ -96,12 +96,17 @@ input[type=number] { width: 130px; padding: 11px 14px; border: 1px solid var(--l
 .copy { padding: 11px 14px; border-radius: 12px; background: #0f0c18; overflow-wrap: anywhere; user-select: all; }
 .number { min-width: 44px; text-align: center; font-size: 22px; }
 .warn { border-color: #b98a2f; background: #3a2d14; }
-.features { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.feature { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); text-align: left; }
-.feature:hover { border-color: var(--main); }
-.feature .emoji { font-size: 32px; line-height: 1.2; }
-.feature b { font-size: 18px; }
-.feature .status { margin-top: auto; padding-top: 10px; color: #d9c2ff; font-weight: 600; overflow-wrap: anywhere; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+main > .groups { max-width: 1640px; }
+.groups > .group { margin: 0; padding: 14px 10px; }
+.group h2 { margin: 0 8px 8px; font-size: 17px; }
+.group .hint { margin: 8px 8px 0; font-size: 14px; }
+.extra { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.extra:hover { background: #ffffff10; }
+.extra .grow { min-width: 0; }
+.extra b, .extra .status { display: block; line-height: 1.3; }
+.extra .status { overflow: hidden; color: #d9c2ff; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.extra.off .status { color: var(--soft); }
 @media (max-width: 720px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   nav { flex-direction: row; flex-wrap: wrap; padding: 10px; border: 0; }

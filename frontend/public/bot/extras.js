@@ -1,5 +1,5 @@
 "use strict";
-// The "Extras" area of the bot program: one tile per feature, each with its own page.
+// The "Extras" area of the bot program: the features in groups, each with its own page.
 // Uses el, act, draft, state, render ... from bot.js.
 let sub = "", link = null;
 
@@ -28,7 +28,7 @@ Object.assign(EXTRAS, {
   credits: ["🎞️", "Abspann", "Alle Namen vom Stream, wie im Kino", () => "!abspann"],
 });
 
-const openExtra = (id) => { if (!leave()) return; sub = id; render(); app.querySelector("main").scrollTop = 0; };
+const openExtra = (id) => { if (!leave()) return; sub = id; if (id) wanted = ""; render(); app.querySelector("main").scrollTop = 0; };
 const NEEDS_TEXT = { tts: { emoji: "🗣️", label: "Text vorlesen" }, video: { emoji: "🎬", label: "YouTube-Video zeigen" } };
 const actionOf = (name) => all().find((x) => x.name === name) || NEEDS_TEXT[name] || { emoji: "❔", label: name };
 
@@ -57,14 +57,34 @@ const edit = (what, values) => el("button", { className: "btn small", "aria-labe
 const saveRow = (label, onclick) => el("div", { className: "row below" }, el("button", { className: "btn main", onclick }, label), draft && el("button", { className: "btn", onclick: () => { draft = null; render(); } }, "Abbrechen"));
 const rights = (text) => state.needsRights && el("div", { className: "card warn row" }, el("div", { className: "grow" }, text), el("button", { className: "btn main", onclick: () => connect("bot") }, "Bot neu verbinden"));
 
+// Where each one is found; a test checks that none is missing. MORE: other words somebody might search for.
+const GROUPS = [
+  ["🎬 Shows", ["escalation", "chaos", "raid", "party", "giant", "marelle", "of"]],
+  ["🐔 Hühner und Mitmachen", ["flock", "hats", "combo", "goal", "raffle", "birthdays"]],
+  ["💬 Chat und Discord", ["welcome", "timers", "quiet", "recap", "quotes", "guard", "discord"], "Empfehlen: Mods schreiben !so NAME, dann stellt der Bot diesen Kanal vor."],
+  ["🎁 Wünsche der Zuschauer", ["songs", "tts", "video", "points"]],
+  ["⏱️ Pause und Anzeigen", ["clock", "cinema", "credits", "counters"]],
+];
+const MORE = { escalation: "spenden donation streamlabs", chaos: "crash knopf fahndung", raid: "musik", party: "tanzen", giant: "kamera", marelle: "facecam kamera gesicht", of: "timeout polizei film", flock: "huhnzilla fuchs sek hochzeit timeout", hats: "körner shop punkte",
+  raffle: "gewinnspiel", birthdays: "torte", welcome: "hallo auftritt", timers: "nachricht werbung", quiet: "frage", recap: "verpasst zusammenfassung", guard: "links spam timeout", songs: "musik spotify", tts: "stimme", video: "youtube", points: "belohnung", clock: "countdown uhr", cinema: "pause", counters: "tode" };
+let wanted = "";
+
 function pageExtras() {
   if (sub) return [el("button", { className: "btn small back", onclick: () => openExtra("") }, "← Alle Extras"), el("h1", {}, `${EXTRAS[sub][0]} ${EXTRAS[sub][1]}`), ...SUBPAGES[sub]()];
+  const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = GROUPS.map(([title, ids, more = ""]) => {
+    const fits = ids.filter((id) => { const text = [title, id, EXTRAS[id][1], EXTRAS[id][2], MORE[id] || ""].join(" ").toLowerCase(); return words.every((w) => text.includes(w)); });
+    return fits.length > 0 && el("section", { className: "card group" }, el("h2", {}, title), fits.map((id) => {
+      const [icon, name, text, status] = EXTRAS[id], now = status();
+      return el("button", { className: `extra${/^(Aus|Nicht|Kanal fehlt|Hühner sind aus)/.test(now) ? " off" : ""}`, id: `extra-${id}`, title: text, onclick: () => openExtra(id) },
+        el("span", { className: "emoji", "aria-hidden": "true" }, icon), el("span", { className: "grow" }, el("b", {}, name), el("span", { className: "status" }, now)), el("span", { className: "soft", "aria-hidden": "true" }, "›"));
+    }), more && !words.length && el("p", { className: "soft hint" }, more));
+  }).filter(Boolean);
   return [
-    el("h1", {}, "Extras"), el("p", { className: "soft" }, "Klick an, was du einrichten möchtest."),
+    el("h1", {}, "Extras"),
     rights("Für alle Funktionen braucht der Bot einmal neue Rechte."),
-    el("div", { className: "features" }, Object.entries(EXTRAS).map(([id, [icon, title, text, status]]) => el("button", { className: "feature", id: `extra-${id}`, onclick: () => openExtra(id) },
-      el("span", { className: "emoji", "aria-hidden": "true" }, icon), el("b", {}, title), el("span", { className: "soft" }, text), el("span", { className: "status" }, status())))),
-    el("div", { className: "card" }, el("h2", {}, "📣 Shoutout"), el("p", {}, "Mods schreiben ", el("code", {}, "!so NAME"), " in den Chat. Der Bot empfiehlt dann diesen Kanal.")),
+    el("input", { id: "extra-search", type: "search", className: "gap", autocomplete: "off", placeholder: "Suchen, z. B. Musik oder Timeout", "aria-label": "Extras durchsuchen", value: wanted, oninput: (e) => { wanted = e.target.value; render(); } }),
+    found.length ? el("div", { className: "groups" }, found) : el("p", { className: "soft" }, "Dazu gibt es nichts. Probier ein anderes Wort."),
   ];
 }
 
