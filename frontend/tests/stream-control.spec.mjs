@@ -101,6 +101,20 @@ test.describe("overlay", () => {
     expect(errors).toEqual([]);
   });
 
+  test("!marelle: circle, Rüdiger with his stick, and the name", async ({ page }) => {
+    const errors = [], asked = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("request", (r) => asked.push(r.url()));
+    const fire = feed(page), show = page.locator('.scChaos[data-kind="marelle"]'), red = (x, y, w, h) => show.evaluate((c, [x, y, w, h]) => { const d = c.getContext("2d").getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] > 220 && d[i + 1] < 80 && d[i + 3] > 200; return n; }, [x, y, w, h]);
+    await page.route("**/api/stream-control/tts/*", (route) => route.fulfill({ status: 404 })); await page.goto("/stream/control");
+    if (SHOTS) await page.addStyleTag({ content: "body{background:linear-gradient(#51657a,#2b3642)!important}" });
+    for (const [n, age, face] of [["1", -1, [50, 45, 50]], ["2", 2.6, [50, 45, 50]], ["3", 5.4, [50, 45, 50]], ["4", 9.7, [50, 45, 50]], ["5", 5.4, [70, 50, 35]], ["6", 12.2, [50, 45, 50]]]) {
+      fire.board({ chaos: { id: n, kind: "marelle", age, name: "Mia_<b>", voice: "a".repeat(32), face } }); await expect(show).toHaveCount(1, { timeout: 3000 }); await page.waitForTimeout(500);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/marelle-${n}.png` });
+      if (n === "1") expect(await red(0, 0, 1920, 1080)).toBe(0); if (["2", "3", "4"].includes(n)) expect(await red(600, 150, 720, 700)).toBeGreaterThan(20000); if (n === "4") expect(await red(200, 900, 1000, 150)).toBeGreaterThan(5000);
+      fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
+    }
+    expect(asked.some((u) => u.endsWith("/marelle-1.mp3"))).toBe(true); expect(asked.some((u) => u.includes("/tts/aaaa"))).toBe(true); expect(errors).toEqual([]);
+  });
+
   test("zombies: a shot arrives at once, then bites and the result", async ({ page }) => {
     const errors = [], waiting = [];
     page.on("pageerror", (e) => errors.push(e.message));

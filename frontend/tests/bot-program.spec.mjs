@@ -37,6 +37,7 @@ async function server(page) {
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, zilla: true, zilla_minutes: 90, zilla_seconds: 9, zilla_music: 60, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
     raid: { on: true, volume: 80, busy: false }, giant: { busy: false }, chaos: { now: "", problem: "", best: 12500, zombies: 31 },
+    marelle: { on: true, pause: 120, x: 50, y: 45, size: 50, busy: false },
     escalation: { on: false, full: 2500, sub: 250, cool: 10, side: "links", always: true, volume: 80, level: 3, part: 0.4, missing: 122, points: 510, top: [["Mia<b>", "500 Bits", 500]], rounds: 0, busy: false, donations: { saved: false, connected: false, problem: "" }, stages: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, name: `STUFE<b>${i}`, cost: (i + 1) * 100, seconds: 9 })) },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
@@ -97,6 +98,8 @@ async function server(page) {
     if (path === "quiet/ask") state.quiet.asking = true;
     if (path === "birthdays/test") state.birthdays.cake = true;
     if (path === "raid") Object.assign(state.raid, body);
+    if (path === "marelle") Object.assign(state.marelle, body);
+    if (path === "marelle/test") state.marelle.busy = true;
     if (path === "escalation") Object.assign(state.escalation, body);
     if (path === "escalation/test") state.escalation.busy = true;
     if (path === "escalation/donations" && request.method() === "PUT") {
@@ -1093,6 +1096,17 @@ test("bot program: huge facecam", async ({ page }) => {
   await expect(page.locator("#giant-go")).toBeVisible();
   await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("bot program: !marelle, show where the face is", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  const { calls } = await server(page); await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html"); await page.locator("#nav-extras").click(); await expect(page.locator("#extra-marelle .status")).toHaveText("An"); await page.locator("#extra-marelle").click();
+  const box = await page.locator("#face").boundingBox(); expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6); await expect(page.locator("#face i")).toHaveAttribute("style", /left: (29|30|31)%; top: (59|60|61)%/);
+  await page.getByRole("button", { name: "Klein", exact: true }).click(); if (SHOTS) await page.screenshot({ path: `${SHOTS}/marelle-seite.png`, fullPage: true });
+  await page.locator("#marelle-go").click(); await expect(page.locator("#marelle-go")).toBeDisabled();
+  expect(calls.at(-2)[2].size).toBe(35); expect(calls.at(-1).slice(0, 2)).toEqual(["POST", "marelle/test"]); expect(errors).toEqual([]);
 });
 
 test("bot program: escalation, donations from Streamlabs and by hand, and a test", async ({ page }) => {

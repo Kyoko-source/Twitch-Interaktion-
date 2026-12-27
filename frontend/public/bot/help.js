@@ -15,6 +15,7 @@ function commandList() {
       ["!sound NAME", "Spielt einen Sound. Der Anfang vom Namen reicht.", effects],
       ["!party", "Startet die Party. Auch mit Länge: !party 90 oder !party 2m", s.party.who],
       ["!drücken", "Drückt den roten Knopf, wenn er im Stream erscheint. Was dann passiert, weiß niemand.", "alle"],
+      ["!marelle", "Rüdiger Rührei erklärt, wer Marelle ist, und fragt, was das soll.", "alle", !s.marelle.on && "!marelle ist aus"],
       ["!pegel", "Sagt, wie hoch die Eskalation steht und was bis zur nächsten Stufe fehlt.", "alle", !s.escalation.on && "Die Eskalation ist aus"]]],
     ["🎵 Musik und Vorlesen", [
       ["!song", "Sagt, welches Lied gerade läuft.", "alle", songs], ["!song TITEL", "Wünscht ein Lied.", s.songs.who, songs],

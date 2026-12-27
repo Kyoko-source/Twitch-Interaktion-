@@ -12,7 +12,7 @@ function hearCam(data) {
   if (before !== JSON.stringify(cam) && camPage() && state) render();
 }
 
-const camPage = () => page === "extras" && (sub === "giant" || sub === "chaos");
+const camPage = () => page === "extras" && (sub === "giant" || sub === "chaos" || sub === "marelle");
 setInterval(() => { if (camPage() && !document.hidden && session) askCam(); }, 3000);
 
 EXTRAS.giant = ["🌀", "Riesen-Marelle", "Die Facecam wird riesig und dreht sich zweimal", () => (state.giant.busy ? "Läuft" : "Bereit")];
@@ -45,6 +45,27 @@ function camCards(version) {
     cam.cams.length > 1 && pick("Welche Kamera?", cam.chosen, [["", "Automatisch"], ...cam.cams.map((c) => [c.id, c.name])], (choose) => askCam({ choose })),
   ];
 }
+
+EXTRAS.marelle = ["🔴", "!marelle", "Rüdiger Rührei erklärt, wer Marelle ist", () => (state.marelle.busy ? "Läuft" : state.marelle.on ? "An" : "Aus")];
+
+SUBPAGES.marelle = () => {
+  const m = state.marelle, save = (change) => submit("PUT", "marelle", { on: m.on, pause: m.pause, x: m.x, y: m.y, size: m.size, ...change });
+  const face = el("div", { id: "face", role: "img", "aria-label": "Das Bild deiner Facecam. Klick dahin, wo Marelles Gesicht ist.", onclick: (e) => {
+    const box = face.getBoundingClientRect(), at = (n) => Math.round(Math.max(5, Math.min(95, n * 100))); save({ x: at((e.clientX - box.left) / box.width), y: at((e.clientY - box.top) / box.height) });
+  } }, el("i", {}));
+  const circle = face.firstChild; Object.assign(circle.style, { left: `${m.x}%`, top: `${m.y}%`, height: `${m.size}%` });
+  return [
+    el("p", { className: "soft" }, "Schreibt jemand !marelle, füllt die Facecam das ganze Bild, und ein roter Kreis erscheint um Marelles Gesicht. Dann kommt Rüdiger Rührei, zeigt mit dem Zeigestock darauf und fragt, wer da so dumme Befehle tippt. Mit Namen. Das dauert 13 Sekunden."),
+    el("div", { className: "card row" }, toggle(m.on, "!marelle", () => save({ on: !m.on })), el("h2", { className: "grow flat" }, "!marelle"),
+      el("button", { className: "btn main", id: "marelle-go", disabled: m.busy, onclick: () => act("POST", "marelle/test", undefined, "Rüdiger ist unterwegs") }, m.busy ? "Läuft …" : "🔴 Testen")),
+    el("div", { className: "card" }, el("h2", {}, "Wo ist Marelles Gesicht?"), el("p", { className: "soft" }, "Das ist die Facecam, wenn sie das ganze Bild füllt. Klick dahin, wo das Gesicht ist."), face),
+    pick("Wie groß ist der Kreis?", m.size, [[35, "Klein"], [50, "Normal"], [70, "Groß"]], (size) => save({ size })),
+    pick("Wie oft geht der Befehl?", m.pause, [[30, "Alle 30 Sekunden"], [120, "Alle 2 Minuten"], [300, "Alle 5 Minuten"], [900, "Alle 15 Minuten"]], (pause) => save({ pause })),
+    el("p", { className: "soft" }, "Mods können ihn jederzeit benutzen. Während Raid-Show, Eskalation, Werbung und Clip-Kino passiert nichts. Mit !stopp ist es sofort vorbei."),
+    state.chaos.problem && el("div", { className: "card warn" }, state.chaos.problem),
+    ...camCards(6),
+  ].filter(Boolean);
+};
 
 EXTRAS.chaos = ["🌪️", "Chaos", "Zombies, Pop-ups, Flipper, Erdbeben und mehr", () => (state.chaos.now ? "Läuft" : "Bereit")];
 

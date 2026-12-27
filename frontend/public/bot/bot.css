@@ -225,3 +225,5 @@ a.btn { display: inline-block; text-decoration: none; }
 .cardGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .cardShot { display: grid; gap: 6px; }
 .cardShot img, .cardTest img { max-width: 100%; height: auto; border-radius: 10px; }
+#face { position: relative; aspect-ratio: 16 / 9; max-width: 480px; margin-top: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.06); cursor: crosshair; }
+#face i { position: absolute; aspect-ratio: 1; border: 5px solid #ff1a1a; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }

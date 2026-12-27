@@ -13,7 +13,7 @@ export function ChaosShow({ show, zero, audio }) {
     let frame = 0;
     audio.ensure();
     running.current = scene;
-    const stop = scene.begin?.(audio, Math.max(0, (performance.now() - zero) / 1000), show.id);   // its own music and its own line to the server
+    const stop = scene.begin?.(audio, Math.max(0, (performance.now() - zero) / 1000), show.id, zero);   // its own music and its own line to the server
     const play = (name) => { if (name === "glitch") { const stop = audio.start("glitch", 1); setTimeout(() => stop?.(), 550); } else audio.fx(name); };
     const draw = () => {
       const t = (performance.now() - zero) / 1000;

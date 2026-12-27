@@ -28,6 +28,7 @@ function botActions() {
       ...s.counters.map((c) => ({ id: `bot:count:${c.name}`, emoji: c.emoji, label: `${c.label} +1`, run: ["PATCH", `counters/${c.name}`, { add: 1 }, `${c.label}: +1`] }))]],
     ["Hühner", SCENES.map(([what, emoji, label, done]) => ({ id: `bot:flock:${what}`, emoji, label, run: ["POST", "flock/test", { what }, done] }))],
     ["Chaos", [{ id: "bot:giant", emoji: "🌀", label: "Riesen-Marelle", run: ["POST", "giant", undefined, "Gleich wird Marelle riesig"] },
+      { id: "bot:marelle", emoji: "🔴", label: "Das ist Marelle", run: ["POST", "marelle/test", undefined, "Rüdiger ist unterwegs"] },
       ...CHAOS.map(([what, emoji, label, done]) => ({ id: `bot:chaos:${what}`, emoji, label, run: ["POST", "chaos", { what }, done] }))]],
     ["Werbung", s.ads.map((ad) => flip(`ad:${ad.id}`, "📺", ad.label, s.ad?.label === ad.label, "ad", [{ video: ad.id }, `${ad.label} startet im Stream`], [{ video: "" }, "Werbung beendet"]))],
     ["Effekte", s.effects.map(plays)],

@@ -6,6 +6,7 @@ It is one of the shows of twitch_bot_chaos.py, because the control program moves
 """
 from __future__ import annotations
 
+import math
 import time
 
 from .twitch_bot_chaos import chaos_start
@@ -24,7 +25,7 @@ def marelle_start(store: Store, name: str, force: bool = False) -> str:
         return "busy"
     wait = store.get("marelle").get("at", 0) + rules["pause"] - now
     if wait > 0 and not force:
-        return str(int(wait) + 1)
+        return str(math.ceil(wait))
     name, voice = " ".join((name or "").split())[:25], ""
     if forbidden(name, settings["tts"]["blocked"]):
         name = ""

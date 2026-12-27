@@ -2,6 +2,7 @@
 // the red button that nobody may press, and the end of the world. Every scene only depends on t, the seconds since it began.
 import { FLOOR, H, TAU, W, bubble, clamp, dice, hen, mix, part, soft, text } from "./chaos-base.js";
 import { Clean } from "./chaos-clean.js";
+import { Marelle } from "./chaos-marelle.js";
 import { Pinball } from "./chaos-pinball.js";
 import { Popups } from "./chaos-popups.js";
 import { Quake } from "./chaos-quake.js";
@@ -270,4 +271,4 @@ export class End {
 }
 End.prototype.length = 13;
 
-export const SCENES = { quake: Quake, pinball: Pinball, clean: Clean, popups: Popups, zombies: Zombies, theft: Theft, crash: Crash, button: Button, brave: Brave, pressed: Pressed, end: End };
+export const SCENES = { marelle: Marelle, quake: Quake, pinball: Pinball, clean: Clean, popups: Popups, zombies: Zombies, theft: Theft, crash: Crash, button: Button, brave: Brave, pressed: Pressed, end: End };
