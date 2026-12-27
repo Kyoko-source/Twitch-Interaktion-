@@ -70,13 +70,31 @@ test.describe("overlay", () => {
     const lit = () => show.evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 400) n += d[i] > 200; return n / (d.length / 400); });
     const way = Array.from({ length: 401 }, (_, i) => [0.88 - i * 0.001, 0.17 + i * 0.001, 0, 1]);
     await page.goto("/stream/control");
-    for (const [kind, age, least, most] of [["crash", 2, 0.99, 1], ["crash", 15.5, 0, 0.1], ["button", 2, 0.03, 0.5], ["pressed", 2, 0.03, 1], ["end", 8, 0.99, 1], ["theft", 5, 0.005, 0.2], ["brave", 0.5, 0.005, 0.2], ["popups", 1.5, 0.05, 0.6], ["popups", 11, 0.6, 1], ["popups", 19, 0.02, 0.2], ["clean", 5, 0.05, 0.9], ["clean", 12, 0.05, 0.9], ["pinball", 6, 0.01, 0.4], ["pinball", 19, 0.2, 0.6]]) {
+    for (const [kind, age, least, most] of [["crash", 2, 0.99, 1], ["crash", 15.5, 0, 0.1], ["button", 2, 0.03, 0.5], ["pressed", 2, 0.03, 1], ["end", 8, 0.99, 1], ["quake", 3.5, 0.005, 0.3], ["theft", 5, 0.005, 0.2], ["brave", 0.5, 0.005, 0.2], ["popups", 1.5, 0.05, 0.6], ["popups", 11, 0.6, 1], ["popups", 19, 0.02, 0.2], ["clean", 5, 0.05, 0.9], ["clean", 12, 0.05, 0.9], ["pinball", 6, 0.01, 0.4], ["pinball", 19, 0.2, 0.6]]) {
       fire.board({ chaos: { id: `${kind}${age}`, kind, age, name: "Mia<b>", text: "Konfetti!", home: [0.88, 0.17, 0.19, 0.23], rate: 20, way, hits: [[3.5, 1, 100, 540, 372], [5.8, 0, 5000, 960, 348], [5.9, -1, 0, 700, 1000]], score: 5100, best: 4200 } });
       await expect(page.locator(`.scChaos[data-kind="${kind}"]`)).toHaveCount(1, { timeout: 3000 });
       await expect.poll(lit, { timeout: 3000 }).toBeGreaterThanOrEqual(least);
       expect(await lit()).toBeLessThanOrEqual(most);
       fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
     }
+    expect(errors).toEqual([]);
+  });
+
+  test("escalation: the meter, a new stage, and the names after stage 10", async ({ page }) => {
+    const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+    const fire = feed(page), show = page.locator(".scEscalation"), meter = (level, missing) => ({ level, part: 0.6, missing, side: "links" });
+    const lit = (x, y, w, h) => show.evaluate((c, [x, y, w, h]) => { const d = c.getContext("2d").getImageData(x, y, w, h).data; let n = 0; for (let i = 3; i < d.length; i += 40) n += d[i] > 150; return n / (d.length / 40); }, [x, y, w, h]);
+    const stage = (id, level, age, card = null, was = level - 1) => fire.board({ escalation: { meter: meter(level, 122), show: { id, level, was, name: "Mia<b>", what: "500 Bits", title: "HUHNZILLA ERWACHT", age, card, top: card === null ? [] : [["Mia<b>", 2400], ["Ben", 300], ["EinSehrLangerNameHierDrin", 20]] } } });
+    fire.board({ escalation: { meter: meter(3, 122), show: null } }); await page.goto("/stream/control");
+    await expect(page.locator(".scMeter")).toContainText("noch 122"); await expect(page.locator(".scMeter > b")).toHaveText("3"); await expect(show).toHaveCount(0);
+    for (const [name, level, age, card, was] of [["ansage", 8, 0.6, null, 4], ["knall", 8, 2.6, null, 4], ["zehn", 10, 2.7, null, 9], ["fenster", 10, 30, null, 9], ["namen", 10, 95, 3, 9]]) {
+      stage(name, level, age, card, was); await expect(show).toHaveCount(1, { timeout: 3000 }); await page.waitForTimeout(700);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/eskalation-${name}.png` });
+      if (name === "fenster") { expect(await lit(500, 200, 900, 600)).toBe(0); await expect.poll(() => lit(0, 200, 240, 500)).toBeGreaterThan(0.2); } else expect(await lit(300, 100, 1300, 700)).toBeGreaterThan(0.5);
+      fire.board({}); await expect(show).toHaveCount(0, { timeout: 3000 });
+    }
+    fire.board({ chaos: { id: "q", kind: "quake", age: 2.6 } }); await expect(page.locator(".scRoot.quake")).toHaveCount(1); await page.waitForTimeout(500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/erdbeben.png` });
     expect(errors).toEqual([]);
   });
 

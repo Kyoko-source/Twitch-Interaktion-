@@ -22,7 +22,7 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "party": {"who": "mods", "seconds": 60, "volume": 80, "filter": "mittel",
                                       "parts": ["ball", "beams", "sparkles", "word", "chickens", "music"], "palette": "bunt", "tempo": "normal"},
                             # percent of the normal size on stream
-                            "sizes": {"counters": 100, "song": 100, "goal": 100, "raffle": 100, "draw": 100, "video": 100, "words": 100, "effects": 100, "combo": 100, "flock": 100, "clock": 100},
+                            "sizes": {"counters": 100, "song": 100, "goal": 100, "raffle": 100, "draw": 100, "video": 100, "words": 100, "effects": 100, "combo": 100, "flock": 100, "clock": 100, "escalation": 100},
                             "combo": {"on": False, "start": 5},   # start: messages until it appears
                             # sleep, fox_minutes and ufo_minutes in minutes (twitch_bot_flock.py)
                             "flock": {"on": False, "max": 20, "sleep": 5, "fox": True, "fox_minutes": 20, "timeout": True, "police": True, "snipe_pause": 60, "nuke": True, "nuke_pause": 10, "drink": True, "drink_pause": 5, "drink_fast": 30, "train_pause": 10, "grill": True, "grill_pause": 10, "grill_fire": 5, "friends": True,
@@ -40,13 +40,15 @@ DEFAULTS: dict[str, Any] = {"channel": "", "on": True, "who": "alle", "pause": 6
                             "hats": {"on": False, "message": 5, "bits": 100, "sub": 250, "secret": True, "minutes": 90},
                             # cake on stream (twitch_bot_birthday.py), !verpasst (twitch_bot_recap.py), questions when the chat is quiet (twitch_bot_quiet.py)
                             "birthdays": {"on": True}, "recap": {"on": True}, "raid": {"on": True, "volume": 80},   # raid show (twitch_bot_raid.py)
+                            # points until stage 10 and for a sub; cool: minutes without anything until it sinks by one, 0 is never (twitch_bot_escalation.py)
+                            "escalation": {"on": False, "full": 2500, "sub": 250, "cool": 10, "side": "links", "always": True},
                              "quiet": {"on": False, "minutes": 5, "polls": True, "builtin": True, "own": []},
                             # place: name of the server and channel; ping: "", "here", "everyone" or the number of a role (twitch_bot_discord.py);
                             # trips, cards, roles, paper: twitch_bot_trips.py, _cards.py, _roles.py, _paper.py; game: the channel of the card game (twitch_bot_game.py), "" = everywhere
                             "discord": {"announce": False, "report": True, "guild": "", "channel": "", "place": "", "ping": "",
                                         "trips": True, "cards": True, "friends": True, "roles": False, "paper": False, "crop": [0, 0, 18.3, 22.2],
                                         "game": "", "game_place": ""}, "people": []}   # people: former bot accounts, may still use the program
-GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord", "raid")   # fixed fields inside, so new ones get their default
+GROUPS = ("cinema", "clock", "credits", "combo", "flock", "party", "sizes", "songs", "goal", "raffle", "tts", "video", "fx", "stats", "hats", "birthdays", "recap", "quiet", "discord", "raid", "escalation")   # fixed fields inside, so new ones get their default
 MAX_COMMANDS = 50
 SESSION_DAYS = 180
 

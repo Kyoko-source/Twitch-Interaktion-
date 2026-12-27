@@ -4,6 +4,7 @@ import { FLOOR, H, TAU, W, bubble, clamp, dice, hen, mix, part, soft, text } fro
 import { Clean } from "./chaos-clean.js";
 import { Pinball } from "./chaos-pinball.js";
 import { Popups } from "./chaos-popups.js";
+import { Quake } from "./chaos-quake.js";
 import { Zombies } from "./chaos-zombies.js";
 
 export { H, W };
@@ -269,4 +270,4 @@ export class End {
 }
 End.prototype.length = 13;
 
-export const SCENES = { pinball: Pinball, clean: Clean, popups: Popups, zombies: Zombies, theft: Theft, crash: Crash, button: Button, brave: Brave, pressed: Pressed, end: End };
+export const SCENES = { quake: Quake, pinball: Pinball, clean: Clean, popups: Popups, zombies: Zombies, theft: Theft, crash: Crash, button: Button, brave: Brave, pressed: Pressed, end: End };

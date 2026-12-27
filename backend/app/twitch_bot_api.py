@@ -27,6 +27,8 @@ from .twitch_bot_ads import ad_now
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, cinema_hide, cinema_next, cinema_on_stream, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_overview, cake_on_stream, cake_test
 from .twitch_bot_chaos import CAMERA, chaos_start, chaos_state
+from .twitch_bot_donations import DonationProblem, clean_token, donations_state, try_token
+from .twitch_bot_escalation import escalate, escalation_reset, escalation_state, escalation_test
 from .twitch_bot_giant import giant_busy, giant_start
 from .twitch_bot_raid import raid_busy, raid_start
 from .twitch_bot_clock import LONGEST as CLOCK_LONGEST, clock_add, clock_on_stream, clock_pause, clock_start, clock_stop
@@ -302,6 +304,7 @@ class Sizes(BaseModel):
     combo: int = Field(default=100, ge=50, le=150)
     flock: int = Field(default=100, ge=50, le=200)
     clock: int = Field(default=100, ge=50, le=250)
+    escalation: int = Field(default=100, ge=50, le=160)
 
 
 class ComboRules(BaseModel):
@@ -508,7 +511,29 @@ class Say(BaseModel):
 
 
 class Chaos(BaseModel):
-    what: Literal["theft", "crash", "button", "pinball", "clean", "popups", "zombies"]
+    what: Literal["theft", "crash", "button", "pinball", "clean", "popups", "zombies", "quake"]
+
+
+class EscalationRules(BaseModel):
+    on: bool
+    full: Literal[1000, 2500, 5000, 10000, 20000]
+    sub: int = Field(ge=0, le=5000)
+    cool: Literal[0, 5, 10, 20]
+    side: Literal["links", "rechts"]
+    always: bool
+
+
+class EscalationTest(BaseModel):
+    level: int = Field(ge=1, le=10)
+
+
+class Donation(BaseModel):
+    name: str = Field(min_length=1, max_length=25)
+    euros: float = Field(gt=0, le=10_000, allow_inf_nan=False)
+
+
+class DonationToken(BaseModel):
+    token: str = Field(max_length=2500)
 
 
 class Reward(BaseModel):
@@ -547,7 +572,8 @@ def state(session: str) -> dict[str, Any]:
                   "canTimeout": TIMEOUT in status.get("scopes", []), "problem": s.get("flock_problem").get("text", "")},
         "hats": {**settings["hats"], **hats_overview(s)},
         "birthdays": {**settings["birthdays"], **birthday_overview(s, time.time()), "cake": bool(s.get("cake").get("queue") or cake_on_stream(s.get("cake"), time.time()))},
-        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()), "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
+        "recap": {**settings["recap"], **recap_overview(s)}, "raid": {**settings["raid"], "busy": raid_busy(s, time.time())}, "giant": {"busy": giant_busy(s, time.time())}, "chaos": chaos_state(s, time.time()),
+        "escalation": {**settings["escalation"], **escalation_state(s, settings["escalation"], time.time()), "donations": donations_state(s)}, "quiet": {**settings["quiet"], "asking": talk_open(s.get("talk"), time.time())},
         "discord": {**settings["discord"], **discord_overview(s)},
         "party": {**settings["party"], "left": max(0, round(party_left(s))), "problem": s.get("party").get("problem", "")},
         "goal": {**settings["goal"], "n": s.get("goal").get("n", 0)},
@@ -924,6 +950,56 @@ def show_chaos(body: Chaos, session: str = Depends(token)) -> dict[str, Any]:
     nothing_in_front()
     if not chaos_start(store(), body.what, time.time()):
         raise HTTPException(409, "Gerade ist schon Chaos. Gleich geht es wieder.")
+    return state(session)
+
+
+@router.put("/escalation")
+def save_escalation(body: EscalationRules, session: str = Depends(token)) -> dict[str, Any]:
+    return edit(session, lambda s: s["escalation"].update(body.model_dump()))
+
+
+@router.post("/escalation/test")
+def test_escalation(body: EscalationTest, session: str = Depends(token)) -> dict[str, Any]:
+    nothing_in_front()
+    if chaos_state(store(), time.time())["now"] or not escalation_test(store(), body.level, store().settings()["channel"] or "Testhuhn", time.time()):
+        raise HTTPException(409, "Gerade läuft schon etwas. Gleich geht es wieder.")
+    return state(session)
+
+
+@router.post("/escalation/reset")
+def reset_escalation(session: str = Depends(token)) -> dict[str, Any]:
+    escalation_reset(store())
+    return state(session)
+
+
+@router.post("/escalation/give")
+def give_escalation(body: Donation, session: str = Depends(token)) -> dict[str, Any]:
+    """A donation that did not come over Streamlabs, entered by hand."""
+    rules = store().settings()["escalation"]
+    if not rules["on"]:
+        raise HTTPException(409, "Die Eskalation ist aus.")
+    points = round(body.euros * 100)
+    escalate(store(), rules, body.name, points, f"{body.euros:.2f} € gespendet".replace(".", ","), time.time())
+    return state(session)
+
+
+@router.put("/escalation/donations")
+def connect_donations(body: DonationToken, session: str = Depends(token)) -> dict[str, Any]:
+    """The Socket API Token of Streamlabs; it is never sent back."""
+    try:
+        clean = clean_token(body.token)
+        try_token(clean)
+    except DonationProblem as problem:
+        raise HTTPException(400, str(problem)) from problem
+    store().set("donations", {"token": clean})
+    store().set("donations_line", {})
+    return state(session)
+
+
+@router.delete("/escalation/donations")
+def disconnect_donations(session: str = Depends(token)) -> dict[str, Any]:
+    store().set("donations", {})
+    store().set("donations_line", {})
     return state(session)
 
 

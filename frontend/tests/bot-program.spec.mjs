@@ -37,6 +37,7 @@ async function server(page) {
     flock: { on: false, max: 20, sleep: 5, fox: true, fox_minutes: 20, timeout: true, police: true, snipe_pause: 60, nuke: true, nuke_pause: 10, drink: true, drink_pause: 5, drink_fast: 30, train_pause: 10, grill: true, grill_pause: 10, grill_fire: 5, friends: true, night: false, star: true, funeral: true, bits: true, karaoke: true, ufo: true, ufo_minutes: 30, zilla: true, zilla_minutes: 90, zilla_seconds: 9, zilla_music: 60, shield: true, birds: 0, canTimeout: false, problem: "" },
     hats: { on: false, message: 5, bits: 100, sub: 250, secret: true, minutes: 90, people: 3, bought: 2, panel: false, flying: false },
     raid: { on: true, volume: 80, busy: false }, giant: { busy: false }, chaos: { now: "", problem: "", best: 12500, zombies: 31 },
+    escalation: { on: false, full: 2500, sub: 250, cool: 10, side: "links", always: true, level: 3, part: 0.4, missing: 122, points: 510, top: [["Mia<b>", 500]], rounds: 0, busy: false, donations: { saved: false, connected: false, problem: "" }, stages: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, name: `STUFE<b>${i}`, cost: (i + 1) * 100 })) },
     birthdays: { on: true, people: 2, next: [{ name: "Mia<b>", day: "17. Dezember", today: true }, { name: "Ben", day: "14. März", today: false }], cake: false },
     recap: { on: true, live: true, items: [{ id: "n", at: 900, text: "Der <i>Keller</i> ist offen", note: true }, { id: "r", at: 800, text: "🚌 Raid von Kollegin mit 12 Leuten", note: false }] },
     quiet: { on: false, minutes: 5, polls: true, builtin: true, own: [], asking: false },
@@ -96,6 +97,12 @@ async function server(page) {
     if (path === "quiet/ask") state.quiet.asking = true;
     if (path === "birthdays/test") state.birthdays.cake = true;
     if (path === "raid") Object.assign(state.raid, body);
+    if (path === "escalation") Object.assign(state.escalation, body);
+    if (path === "escalation/test") state.escalation.busy = true;
+    if (path === "escalation/donations" && request.method() === "PUT") {
+      if (body.token === "falsch") return route.fulfill({ status: 400, json: { detail: "Das ist kein Socket API Token." } });
+      state.escalation.donations = { saved: true, connected: true, problem: "" };
+    }
     if (path === "giant") state.giant.busy = true;
     if (path === "chaos") state.chaos.now = body.what;
     if (path === "raid/test") state.raid.busy = true;
@@ -1085,6 +1092,24 @@ test("bot program: huge facecam", async ({ page }) => {
   await page.locator("#nav-extras").click(); await page.locator("#extra-giant").click();
   await expect(page.locator("#giant-go")).toBeVisible();
   await expect(page.getByRole("link", { name: "Neues Programm herunterladen" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("bot program: escalation, donations from Streamlabs and by hand, and a test", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => d.accept());
+  const { calls } = await server(page), button = (name) => page.getByRole("button", { name, exact: true });
+  await page.addInitScript(() => localStorage.setItem("bot.session", "geheim"));
+  await page.goto("/bot/index.html"); await page.locator("#nav-extras").click();
+  await expect(page.locator("#extra-escalation .status")).toHaveText("Aus"); await page.locator("#extra-escalation").click();
+  await page.getByRole("switch", { name: "Eskalation" }).click();
+  await expect(page.getByText("Stufe 3 von 10")).toBeVisible(); await expect(page.getByText("Am meisten: Mia<b> (500)")).toBeVisible();
+  await button("50 €").click(); await expect(button("50 €")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#sltoken").fill("falsch"); await button("Verbinden").click(); await expect(page.locator("#toast")).toHaveText("Das ist kein Socket API Token."); await expect(page.locator("#sltoken")).toHaveValue("falsch");
+  await page.locator("#sltoken").fill("richtig"); await button("Verbinden").click(); await expect(page.getByText("Streamlabs ist verbunden").first()).toBeVisible(); await expect(page.locator("#sltoken")).toHaveCount(0);
+  await page.locator("#giver").fill("Lisa"); await page.locator("#euros").fill("5,50"); await button("Eintragen").click();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/eskalation.png`, fullPage: true });
+  await page.locator("#stage-10").click(); await expect(page.locator("#stage-1")).toBeDisabled();
+  expect(calls.slice(-2)).toEqual([["POST", "escalation/give", { name: "Lisa", euros: 5.5 }], ["POST", "escalation/test", { level: 10 }]]);
   expect(errors).toEqual([]);
 });
 

@@ -9,6 +9,7 @@ import { StreamFx, setEffectSize } from "./engine.js";
 import { YouTubeClip, parseClip } from "./YouTubeClip.jsx";
 import { Combo, Goal, PartyLight, RaffleCall, RaffleDraw, Song, useDrawing } from "./BotBoards.jsx";
 import { ChaosShow } from "./ChaosShow.jsx";
+import { EscalationMeter, EscalationShow } from "./EscalationShow.jsx";
 import { Cinema, Clock, Credits } from "./Breaks.jsx";
 import { filmHere, loadFilms, stopLoading } from "./films.js";
 import { Flock } from "./flock.js";
@@ -33,6 +34,7 @@ const SAMPLE = {
 const SAMPLE_CLOCK = { id: "a", mode: "down", label: "Pause", place: "oben-rechts", zero: null, value: 300 };
 const SAMPLE_FLOCK = { birds: [["Mia", ["brille"]], ["Ben", ["schal"]], ["Kyoko", ["krone"]], ["Lena", [], true], ["Tom", [], false, true]]
   .map(([name, hats, sleeps = false, cup = false]) => ({ name, hats, sleeps, cup, act: "", acted: 0 })) };
+const SAMPLE_METER = { level: 4, part: 0.6, missing: 120, side: "links" };
 const SAMPLE_COMBO = { id: "a", n: 25, emote: { id: "", name: "😂" }, record: false, over: false };
 const SAMPLE_DRAW = { prize: "Steam-Key", winner: "Mia", names: ["Mia", "Ben", "Kyoko", "Lena", "Tom"] };
 
@@ -202,7 +204,7 @@ export function StreamControlOverlay() {
   const [beam, setBeam] = useState(null);
   const [big, setBig] = useState(null);   // a chicken scene that fills the whole picture: "nuke", "night", "train", "swat" or "zilla"
   const offset = useRef(0);   // how much this computer's clock is ahead of the server, in seconds
-  const chaosZero = useRef({ id: "", zero: 0 });
+  const chaosZero = useRef({ id: "", zero: 0 }), stageZero = useRef({ id: "", zero: 0, card: null }), monster = useRef(null);
   const serverNow = useCallback(() => Date.now() / 1000 - offset.current, []);
   const cinemaOn = useRef("");   // id of the clip cinema on stream
   const lastId = useRef(null);
@@ -365,6 +367,17 @@ export function StreamControlOverlay() {
             if (chaosZero.current.id !== show.id) chaosZero.current = { id: show.id, zero: performance.now() - age * 1000 };
             next.chaos = show;
           }
+          const zilla = data.flock?.zilla;
+          monster.current = zilla && !zilla.end ? { hp: zilla.hp, what: zilla.call?.what, until: performance.now() + (zilla.call?.left || 0) * 1000, long: zilla.call?.long } : null;
+          if (data.escalation) {
+            next.meter = data.escalation.meter;
+            if (data.escalation.show) {
+              const { age, card, ...show } = data.escalation.show, z = stageZero.current;
+              if (z.id !== show.id) stageZero.current = { id: show.id, zero: performance.now() - age * 1000, card: null };
+              if (card !== null && stageZero.current.card === null) stageZero.current.card = performance.now() - card * 1000;
+              next.stage = { ...show, over: card !== null };
+            }
+          }
           const ahead = Date.now() / 1000 - data.server_time;
           if (Math.abs(ahead - offset.current) > 0.7) offset.current = ahead;
           cinemaOn.current = data.cinema?.id || "";
@@ -434,7 +447,7 @@ export function StreamControlOverlay() {
     setLayers([]);
     play({ id: `sample-${moved.n}`, effect, duration: 5 });
   }, [moved.n]);   // eslint-disable-line react-hooks/exhaustive-deps -- only when a slider starts or stops
-  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema) || Boolean(board.raid) || Boolean(board.chaos);
+  busy.current = layers.length > 0 || Boolean(ad) || clips.length > 0 || Boolean(drawing) || Boolean(party) || Boolean(credits) || Boolean(board.cinema) || Boolean(board.raid) || Boolean(board.chaos) || Boolean(board.stage);
   useEffect(() => {
     const bundle = (html) => html.match(/assets\/index-[\w-]+\.js/)?.[0];
     const mine = bundle(document.documentElement.outerHTML);
@@ -466,8 +479,9 @@ export function StreamControlOverlay() {
   const talk = !sample && board.talk;
   const clock = board.clock || (sample && SAMPLE_CLOCK), clockAt = clock && clock.place;
   const songAt = song && song.corner, counterAt = counters.length > 0 && (board.corner || "oben-links"), place = goal?.place || "oben";
+  const meter = board.meter || (sample && SAMPLE_METER);
   return (
-    <div className="scRoot">
+    <div className={`scRoot${board.chaos?.kind === "quake" && !cinema && !ad ? " quake" : ""}`}>
       {bounty && !cinema && !ad && <Bounty key={bounty.key} by={bounty.by} name={bounty.name} shield={bounty.shield} broken={bounty.broken} />}
       {news && !cinema && !ad && <News {...news} key={news.key} />}
       {beam && !cinema && !ad && <Beam {...beam} />}
@@ -485,6 +499,8 @@ export function StreamControlOverlay() {
       {board.hunt && !sample && !cinema && !ad && <HatHunt key={board.hunt.id} hunt={board.hunt} sound={(name) => audio.fx(name)} />}
       {board.raid && !sample && !cinema && !ad && <RaidShow key={board.raid.id} raid={board.raid} serverNow={serverNow} audio={audio} muted={muted} />}
       {board.chaos && !board.raid && !sample && !cinema && !ad && <ChaosShow key={board.chaos.id} show={board.chaos} zero={chaosZero.current.zero} audio={audio} />}
+      {board.stage && !board.raid && !sample && !cinema && !ad && <EscalationShow key={board.stage.id} show={board.stage} zero={stageZero.current.zero} cardZero={stageZero.current.card} monster={monster} audio={audio} />}
+      {meter && !cinema && !ad && !board.raid && <EscalationMeter meter={meter} size={size("escalation")} />}
       {board.cake && !sample && !cinema && !ad && <Cake key={board.cake.id} name={board.cake.name} onStart={() => { audio.ensure(); audio.fx("birthday"); play({ id: `cake-${board.cake.id}`, effect: "confetti-cannon" }); }} />}
       {board.trip && !sample && !cinema && !ad && <Trip key={board.trip.id} trip={board.trip} onStart={() => { audio.ensure(); audio.fx("cluck"); }} onFind={() => audio.fx("pop")} />}
       {board.vote && !sample && !cinema && !ad && <GameVote key={board.vote.id} vote={board.vote} onStart={() => { audio.ensure(); play({ id: `vote-${board.vote.id}`, effect: "confetti-cannon" }); }} />}

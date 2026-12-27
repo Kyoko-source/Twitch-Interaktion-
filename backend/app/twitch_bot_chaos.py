@@ -21,10 +21,11 @@ from .twitch_bot_pinball import LENGTH as PINBALL, game
 from .twitch_bot_store import Store
 from . import twitch_bot_zombies as zombies
 
-LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH}   # seconds, as in chaos-scene.js
-CAMERA = ("theft", "pinball")   # these need the control program
+LENGTH = {"crash": 16.0, "button": 60.0, "pressed": 6.0, "end": 13.0, "theft": 20.0, "brave": 4.0, "clean": 17.0, "pinball": PINBALL, "popups": 21.0, "zombies": zombies.LENGTH, "quake": 7.0}   # seconds, as in chaos-scene.js
+CAMERA = ("theft", "pinball", "quake")   # these need the control program; an earthquake also goes without
 LEAD = 2.5          # seconds between the report of the program and the start, so that both sides know about it
 PATIENCE = 7.0      # seconds the program has to report the camera
+QUICK = 4.0         # the same for an earthquake
 REVEAL = 4.6        # seconds after the press until its consequence starts
 SEEN = 12 * 3600    # the button only uses the camera if the program has answered recently
 RATE = 20           # places of the camera per second
@@ -71,15 +72,15 @@ def zombies_now(store: Store, now: float) -> dict[str, Any] | None:
     return {"id": show["id"], "game": zombies.on_stream(show["game"], now - show["at"])} if show and show["kind"] == "zombies" else None
 
 
-def chaos_start(store: Store, kind: str, now: float) -> bool:
-    """False if something else is still running."""
+def chaos_start(store: Store, kind: str, now: float, promised: bool = False) -> bool:
+    """False if something else is still running. promised: if no camera answers, there have to be chickens instead."""
     if kind in CAMERA and giant_busy(store, now):
         return False
 
     def start(chaos: dict[str, Any]) -> bool:
         if running(chaos, now):
             return False
-        chaos.update(show=new(kind, now, **more(kind, chaos)), problem="")
+        chaos.update(show=new(kind, now, **({"fate": True} if promised else {}), **more(kind, chaos)), problem="")
         return True
     return store.edit("chaos", start)
 
@@ -124,6 +125,8 @@ def chaos_step(store: Store, now: float, fire: Callable[[str], None]) -> None:
             if what[1:] in LENGTH:
                 chaos["show"] = new(what[1:], now, fate=True, **more(what[1:], chaos))
             return what
+        elif show.get("kind") == "quake" and not show["at"] and now >= show["asked"] + QUICK:
+            show.update(at=now, until=now + LENGTH["quake"], done=True)   # then only the picture around it shakes
         elif show.get("kind") in CAMERA and not show["at"] and now >= show["asked"] + PATIENCE:
             show.update(done=True, until=0)
             chaos["problem"] = "Das Programm auf dem Streaming-PC hat keine Facecam gemeldet. Ist es offen, in Version 1.6, und ist die Kamera in der Szene zu sehen?"
@@ -173,6 +176,8 @@ def camera_now(store: Store, now: float) -> dict[str, Any] | None:
         return None
     if not show["at"]:
         return {"id": show["id"]}
+    if "home" not in show:
+        return None
     return {"id": show["id"], "in": round(show["at"] - now, 3), **{k: v for k, v in moves(show).items() if k in ("rate", "way")}}
 
 
@@ -180,12 +185,21 @@ def moves(show: dict[str, Any]) -> dict[str, Any]:
     """The way of the camera, and what happens on it."""
     if show["kind"] == "pinball":
         return {**game(tuple(show["home"]), show["id"]), "best": show["best"]}
-    return {"rate": RATE, "way": way(show["home"])}
+    return {"rate": RATE, "way": (quake if show["kind"] == "quake" else way)(show["home"])}
 
 
 def soft(x: float) -> float:
     x = min(1.0, max(0.0, x))
     return x * x * (3 - 2 * x)
+
+
+def quake(home: list[float]) -> list[list[float]]:
+    """The camera trembles, is shaken harder and harder, and calms down again exactly where it was."""
+    def at(t: float) -> list[float]:
+        k = soft(t / 3) * (1 - soft((t - 4.6) / 2.2))
+        return [round(home[0] + (math.sin(t * 23) + math.sin(t * 37 + 1)) * 13 * k / W, 5), round(home[1] + (math.sin(t * 29 + 2) + math.sin(t * 41)) * 11 * k / H, 5),
+                round((math.sin(t * 17) * 5 + math.sin(t * 31) * 2.5) * k, 2), round(1 + 0.05 * k * math.sin(t * 9), 4)]
+    return [at(n / RATE) for n in range(int(LENGTH["quake"] * RATE) + 1)]
 
 
 def way(home: list[float]) -> list[list[float]]:
@@ -245,7 +259,7 @@ def chaos_on_stream(chaos: dict[str, Any], now: float) -> dict[str, Any] | None:
         answer.update(name=show["name"], text=show["text"])
     if show["kind"] == "zombies":
         answer.update(game=zombies.on_stream(show["game"], now - show["at"]))
-    if show["kind"] in CAMERA:
+    if show["kind"] in CAMERA and "home" in show:
         answer.update(home=show["home"], **moves(show))
     return answer
 

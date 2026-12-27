@@ -30,12 +30,14 @@ from .twitch_bot_client import AUTH, CLIENT_ID, DEVICE_GRANT, SCOPES, NotReady, 
 from .twitch_bot_extras import Extras, add_quote, clean_login, count, drop_quote, pick_quote
 from .twitch_bot_cinema import LONGEST as CINEMA_LONGEST, Cinema, cinema_next, cinema_start, cinema_stop
 from .twitch_bot_birthday import birthday_answer, birthday_due, birthday_forget, cake_step
-from .twitch_bot_chaos import chaos_press, chaos_step, zombies_hear
+from .twitch_bot_chaos import LENGTH as SCENES, chaos_press, chaos_start, chaos_step, zombies_hear
+from .twitch_bot_donations import watch_donations
+from .twitch_bot_escalation import MONSTER, escalate, escalation_step, escalation_text, sub_points
 from .twitch_bot_raid import raid_start, raid_step
 from .twitch_bot_clock import clock_add, clock_pause, clock_start, clock_step, clock_stop, length_of
 from .twitch_bot_credits import credits_prepare
 from .twitch_bot_discord import link as link_discord, unlink as unlink_discord, watch_discord
-from .twitch_bot_flock import Combo, Flock, bus as flock_bus, emotes_in, protect, watch_flock, good_morning, good_night, zilla_start, zilla_stop
+from .twitch_bot_flock import Combo, Flock, Line, bus as flock_bus, emotes_in, protect, watch_flock, good_morning, good_night, zilla_start, zilla_stop
 from .twitch_bot_hats import answer as hat_answer, claim, earn, forget as forget_hats, thank, typed, won_text
 from .twitch_bot_quiet import Quiet
 from .twitch_bot_recap import raid_text, recap_add, recap_drop, recap_forget, recap_game, recap_text, star_text
@@ -45,7 +47,7 @@ from .twitch_bot_show import SAME_PERSON, Raffle, RaffleProblem, goal_add, raffl
 from .twitch_bot_spotify import SongProblem, Spotify, title
 from .twitch_bot_stats import BOTS, Stats, on_follow, on_moderation, on_notice, some
 from .twitch_bot_trips import trip_forget, trip_step
-from .twitch_bot_tts import TtsProblem, speak
+from .twitch_bot_tts import TtsProblem, forbidden, speak
 from .twitch_bot_video import VideoProblem, settle_clips, share
 from .twitch_bot_store import Store, plain, put_command
 
@@ -87,7 +89,7 @@ RESERVED = {"hilfe", "effekte", "sounds", "sound", "bot", "befehl", "stopp", "st
             "tanz", "spring", "duell", "buh", "snipe", "heirate", "scheidung", "ja", "nein",
             "fremdgehen", "rache", "liebe", "lurk", "ei", "nuklear", "gutenacht", "trinken", "grillen", "wurst", "freunde",
             "koerner", "huete", "hut", "kaufen", "claim", "geburtstag", "verpasst", "notiz", "verbinden",
-            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken"}
+            "huhnzilla", "ducken", "springen", "laser", "stampfen", "druecken", "pegel"}
 
 
 WORDS = {plain(word): value for word, value in EFFECTS.items()}
@@ -157,6 +159,9 @@ class Commands:
             self.stats.add("command", "Zombie-Wort")   # first of all, every moment counts
         self.stats.message(message["user"], message["login"], message["name"])
         self.stats.add("bits", n=message.get("bits", 0))
+        stage = 0
+        if settings["on"] and message.get("bits"):
+            stage = escalate(self.store, settings["escalation"], message["name"], message["bits"], f"{message['bits']} Bits", time.time())
         paid = message.get("reward") in settings["rewards"]   # texts and links for our own rewards also appear in the chat
         message["combo"] = settings["combo"]["on"]
         if settings["on"] and not paid and self.extras.protect(settings, message):
@@ -169,7 +174,7 @@ class Commands:
             self.flock.seen(settings["flock"], message)
             if self.flock.zilla(message["user"], message["text"]):
                 return
-            if message.get("bits") and settings["flock"]["bits"]:
+            if message.get("bits") and settings["flock"]["bits"] and stage not in MONSTER:
                 self.flock.feed(message["name"], message["bits"])
             if self.flock.answer(settings["flock"], message["user"], message["text"]):
                 return
@@ -245,6 +250,8 @@ class Commands:
             if chaos_press(self.store, name, time.time()):
                 self.stats.add("command", "!drücken")
                 self.say(f"🔴 @{name} hat gedrückt! Ich hab doch gesagt: NICHT DRÜCKEN! 😱")
+        elif word == "pegel" and self.settings["escalation"]["on"]:
+            self.info(word, level, lambda: [escalation_text(self.store, self.settings["escalation"])])
         elif word == "los":
             self.enter_raffle(user_id, level, name)
         elif word == "party":
@@ -869,6 +876,10 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             recap_add(commands.store, raid_text(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0)))
         elif (star := new_star(event)) and (not star[2] or commands.stats.public(star[2], star[0])):
             recap_add(commands.store, star_text(star[0], star[1]))
+        stage = 0
+        if settings["on"]:
+            who, points, what = sub_points(event, settings["escalation"]["sub"])
+            stage = escalate(commands.store, settings["escalation"], who, points, what, time.time())
         flock_on = settings["on"] and settings["flock"]["on"]
         if event.get("notice_type") == "raid" and settings["on"] and settings["raid"]["on"]:   # the raid show; the bus comes after it
             r = event["raid"]
@@ -877,7 +888,7 @@ def on_other(kind: str, event: dict[str, Any], twitch: Twitch, commands: Command
             thank(commands.store, settings["hats"], event)
             if event.get("notice_type") == "raid" and not settings["raid"]["on"]:
                 commands.flock.raid(event["raid"].get("user_name") or "", int(event["raid"].get("viewer_count") or 0))
-            elif settings["flock"]["star"] and (star := new_star(event)):
+            elif settings["flock"]["star"] and stage not in MONSTER and (star := new_star(event)):
                 commands.flock.star(*star)
     elif kind == "channel.moderate":
         on_moderation(event, commands.stats, twitch.user_id)
@@ -972,7 +983,7 @@ def report(twitch: Twitch, connected: bool, reason: str = "") -> None:
 
 def watch_extras(store: Store) -> None:
     """Clip cinema and timer, one step a second in their own thread."""
-    cinema, last = Cinema(Twitch(store)), ""
+    cinema, line, last = Cinema(Twitch(store)), Line(store), ""
 
     def fire(action: str) -> None:
         found = find(plain(action), sound_list())
@@ -982,7 +993,8 @@ def watch_extras(store: Store) -> None:
         problem = ""
         for step in (cinema.step, lambda: clock_step(store, fire), lambda: cake_step(store, time.time()), lambda: trip_step(store, time.time()),
                      lambda: raid_step(store, time.time(), lambda name, people: raid_bus(store, name, people)),
-                     lambda: chaos_step(store, time.time(), fire)):
+                     lambda: chaos_step(store, time.time(), fire),
+                     lambda: escalation_step(store, store.settings()["escalation"], time.time(), lambda what: escalation_act(store, what, fire), line.say)):
             try:
                 step()
             except Exception as error:   # never let an extra end the bot
@@ -991,6 +1003,31 @@ def watch_extras(store: Store) -> None:
             log(f"Kino, Timer oder Torte: {problem}")
         last = problem
         time.sleep(1)
+
+
+def escalation_act(store: Store, what: str, fire: Callable[[str], None]) -> bool:
+    """One act of a stage (twitch_bot_escalation.py). False if something is in its way."""
+    settings, now = store.settings(), time.time()
+    if what == "!zilla":
+        if settings["flock"]["on"]:
+            return bool(zilla_start(store, settings["flock"], now, force=True))
+        what = "!end"   # without chickens the world ends instead
+        if store.get("chaos").get("show", {}).get("until", 0) > now:
+            return False
+    if what[1:] in SCENES:
+        return chaos_start(store, what[1:], now, promised=True)
+    if what not in settings["off"]:
+        fire(what)
+    return True
+
+
+def donated(store: Store, one: dict[str, Any]) -> None:
+    settings = store.settings()
+    if forbidden(one["name"], settings["tts"]["blocked"]):   # anybody may choose any name there
+        one = {**one, "name": "Jemand"}
+    store.add_log(one["name"], f"💶 {one['what']}")
+    if settings["on"]:
+        escalate(store, settings["escalation"], one["name"], one["points"], one["what"], time.time())
 
 
 def raid_bus(store: Store, name: str, people: int) -> None:
@@ -1053,6 +1090,7 @@ if __name__ == "__main__":
         threading.Thread(target=watch_party, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_flock, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_extras, args=(Store(),), daemon=True).start()
+        threading.Thread(target=watch_donations, args=(Store(), lambda one: donated(Store(), one)), daemon=True).start()
         threading.Thread(target=watch_discord, args=(Store(),), daemon=True).start()
         threading.Thread(target=watch_song, args=(Store(),), daemon=True).start()
         keep("bot")
